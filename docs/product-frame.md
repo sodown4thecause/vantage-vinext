@@ -113,6 +113,15 @@ Two standing duties off the back of it:
   store fit/intent/evidence/momentum/timing per conversation.
 - **Grounded draft replies** cite the knowledge base — drafts carry citations;
   no invention. This is a content-quality requirement on the scan agent.
+  **Reply policy (Liam, 7 Nov):** drafts are expert-first, never promotional.
+  Each suggested reply should read as the most informative answer on the
+  thread — tailored to the actual question, grounded in the KB, so it earns
+  its way to the top (upvotes on Reddit/HN, prominence on X). No site
+  promotion, no link drops: a link appears **only when someone explicitly
+  asks for one**; otherwise the name/connection comes from the answer being
+  good. The scorer and digest should rank *draftability* the same way: a
+  thread where a genuinely helpful answer can win beats one where a link can
+  be inserted.
 - The SEO and GEO tabs' **paid-call approval** flow is the flagship consumer
   of the tiered DataForSEO router (AGENTS.md architecture section). SEO and
   GEO are **separate tabs with separate owning agents**, even though both ride
