@@ -8,6 +8,8 @@ Read `AGENTS.md` before doing anything here. Short version: no deploys, no Cloud
 - **Workers Paid plan is available and features are approved.** Durable Objects, Queues, Workflows, cron triggers and the like are first-choice, not fallbacks. Resource creation (bindings, queues, DO classes, secrets) is still listed in the slice PR before it happens — approval to *use* is not approval to skip the checkpoint list (AGENTS.md rule 2).
 - **Blog is in-repo MDX content collections**, replacing the Sanity plan. No external CMS, no Sanity env/credentials. Blog code stays runtime-agnostic anyway (no `getCloudflareContext` inside blog components).
 - **Neon stays.** Free-tier usage is fine; Neon Paid upgrades or new branches are still routed through rule 2.
+- **Agent engine is Pi Durable (`PiHarness`, Agents SDK >= 0.33 / Pi 1.5).** Durable turn loops in Durable Objects; approvals stay in our runtime (see AGENTS.md architecture section). AI SDK `createAI` is the fallback.
+- **DataForSEO via Pi's MCP code-mode adapter with a classifier/executor pair** — searchable catalog + sandboxed executor, not 100 individual endpoints; paid calls gated behind the approval runtime with a cost estimate.
 
 ## Slice board
 
