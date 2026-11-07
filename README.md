@@ -4,6 +4,11 @@ Clean-room **vinext** (Next.js API surface on Vite) rebuild of Vantage targeting
 
 Read `AGENTS.md` before doing anything here. Short version: no deploys, no Cloudflare or Neon Auth changes without Liam, one agent per slice issue, PR-driven Git loop, measure everything against the OpenNext baseline.
 
+## Decisions (7 Nov, Liam)
+- **Workers Paid plan is available and features are approved.** Durable Objects, Queues, Workflows, cron triggers and the like are first-choice, not fallbacks. Resource creation (bindings, queues, DO classes, secrets) is still listed in the slice PR before it happens — approval to *use* is not approval to skip the checkpoint list (AGENTS.md rule 2).
+- **Blog is in-repo MDX content collections**, replacing the Sanity plan. No external CMS, no Sanity env/credentials. Blog code stays runtime-agnostic anyway (no `getCloudflareContext` inside blog components).
+- **Neon stays.** Free-tier usage is fine; Neon Paid upgrades or new branches are still routed through rule 2.
+
 ## Slice board
 
 | # | Slice | Owner |
@@ -11,8 +16,8 @@ Read `AGENTS.md` before doing anything here. Short version: no deploys, no Cloud
 | 1 | Scaffold: pristine create-vinext-app baseline + CI (typecheck/tests/build) | first agent in |
 | 2 | Port App Router pages + API routes (22 pages, 39 routes) | after #1 |
 | 3 | Neon Postgres + Neon Auth wiring (`nodejs_compat`/ALS flags, staging/dev branch) | after #1 |
-| 4 | Background jobs parity: scheduled jobs, queues, scan workflow (or separate small Worker) | after #1 |
-| 5 | Blog pipeline on Sanity (runtime-agnostic, empty content is fine) | after #1 |
+| 4 | Background jobs parity: scheduled jobs, queues, scan workflow — use Workers Paid features natively (Durable Objects, Queues, Workflows, cron); separate small Worker only as documented fallback | after #1 |
+| 5 | Blog pipeline: in-repo MDX content collections (no external CMS; empty content is fine) | after #1 |
 | 6 | Parity map + measurement report vs OpenNext baseline | last |
 
 ## Status
@@ -30,7 +35,7 @@ This rebuild is an **agentic workspace**, not an app with AI features: every pro
 | 1 | Scaffold: pristine create-vinext-app baseline + CI (typecheck/tests/build) | first agent in |
 | 2 | Port App Router pages + API routes (22 pages, 39 routes) | after #1 |
 | 3 | Neon Postgres + Neon Auth wiring (`nodejs_compat`/ALS flags, staging/dev branch) | after #1 |
-| 4 | Background jobs parity: scheduled jobs, queues, scan workflow (or separate small Worker) | after #1 |
-| 5 | Blog pipeline on Sanity (runtime-agnostic; drafts ship as agents for Liam to post) | after #1 |
+| 4 | Background jobs parity: scheduled jobs, queues, scan workflow — use Workers Paid features natively (Durable Objects, Queues, Workflows, cron); separate small Worker only as documented fallback | after #1 |
+| 5 | Blog pipeline: in-repo MDX content collections; drafts ship as agents for Liam to post | after #1 |
 | 7 | Agent layer: scan agent as Durable Object (AI SDK 7 via `createAI`, durable approvals) | after #1 |
 | 6 | Parity map + measurement report vs OpenNext baseline | last |
