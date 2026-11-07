@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+        env:
+          # postinstall scripts (workerd, esbuild) are allowlisted in pnpm-workspace.yaml;
+          # approve-builds state is project-local, not needed when the allowlist is committed.
+          PNPM_IGNORE_WARNING: "1"
+
+      # .cloudflare/types is generated during dev/build; generate before typecheck.
+      - name: Generate Worker types
+        run: pnpm exec cf workers types
+
+      - name: Typecheck
+        run: pnpm exec tsc --noEmit
+
+      - name: Test
+        run: pnpm test
+
+      - name: Build
+        run: pnpm run build
+
+      - name: Report build size
+        run: |
+          echo "## Build output sizes" >> "$GITHUB_STEP_SUMMARY"
+          du -sk dist .cloudflare 2>/dev/null | awk '{printf "- %s - %.1f KiB\n", $2, $1/1024}' >> "$GITHUB_STEP_SUMMARY" || true
