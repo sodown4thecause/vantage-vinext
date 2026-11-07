@@ -129,6 +129,14 @@ Two standing duties off the back of it:
 - The **blader/humanizer** rubric runs on the content tab before anything
   leaves; blog drafts land as MDX pieces for Liam to post (Slice 5). It edits
   articles and wiki-style content, not community replies.
+- **Generative UI (Liam, 7 Nov):** answers in every tab stream as text plus
+  **json-render** specs (`vercel-labs/json-render`) rendered progressively and
+  constrained to the lane catalog — thread cards, keyword/backlink tables,
+  AI-visibility graphs, digest cards, and inline ApprovalCards for the
+  durable-approval flow. Same specs drive MCP Apps cards (`@json-render/mcp`)
+  and digest emails (`@json-render/react-email`). See AGENTS.md architecture
+  section. Port note: the main repo's "text plus visuals" answer format is
+  realized here as json-render, not ad-hoc widgets.
 - **Daily budget** caps collector activity — collectors are budget-aware
   checkable in the parity report.
 - Onboarding from a URL (profile, competitors, source proposal) is the
