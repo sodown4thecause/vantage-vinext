@@ -4,6 +4,7 @@
 A **clean-room rebuild** of `sodown4thecause/vantage` running on **vinext** (Next.js API surface on Vite) targeting **Cloudflare Workers** natively. Production Vantage remains on OpenNext in the main repo and is **untouched by this repo**. Work here never deploys anywhere without Liam.
 
 ## Source of truth
+- The product story: `docs/product-frame.md` — the GTM workspace for dev tools, three lanes (GTM listening / SEO-GEO / content), five ranking signals, morning digest, grounded drafts, paid-call approvals. The port delivers this product, not just pages.
 - The app to port: `sodown4thecause/vantage` (OpenNext / Next 16.3.8), 22 pages, 39 API routes, all pages dynamic, no `use cache`, no middleware, 3 files use `getCloudflareContext`.
 - Read the main repo for code; port features in vertical slices labeled in Issues. Do not copy build/CI configs wholesale — vinext uses `cloudflare.config.ts` and the Cloudflare Vite plugin, not wrangler.toml.
 
