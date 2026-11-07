@@ -81,6 +81,30 @@ able to do end-to-end — that's what auth.md is for. Constraint: registration
 and OAuth wiring touch Neon Auth settings, so the flows land through Liam's
 rule-2 checkpoint before anything is turned on outside preview.
 
+## Client zero (Liam, 7 Nov)
+
+**contextfor.dev is client 0.** We dogfood the product on ourselves: our own
+GTM lane runs live scans to find *Vantage's* first users, under the same
+budget and approval rules as any customer. Nothing about this is a special
+case — it is the workspace doing its job for account 1.
+
+Two standing duties off the back of it:
+
+- **First campaign → first story.** We use the site to find users, then write
+  the **client-zero blog post** — how Vantage found its own users — through
+  the content tab's normal pipeline: draft agent, knowledge-base grounding,
+  blader/humanizer, MDX draft for Liam to post. This story is the first
+  end-to-end exercise of the whole pipeline and a required deliverable of
+  Slice 5 (see issue #5).
+- **Jargon-safe conversations.** Users may not know what GTM, SEO or GEO mean.
+  Above the AI input in the workspace chat there are always **three AI-generated
+  suggestions** to start a conversation — phrased in plain outcomes ("find
+  developers asking for tools like mine", "see which keywords my site is
+  losing", "check if ChatGPT ever recommends me"), never bare acronyms.
+  Suggestions are generated per user from their own profile state — a small
+  agent task owned by the workspace's onboarding/chat agent, refreshable, and
+  human-equivalent rules apply (agent-reachable via the channel parity rule).
+
 ## Bindings between this doc and the slice duties
 
 - The **morning digest** is a durable scheduled job per customer (GTM lane
