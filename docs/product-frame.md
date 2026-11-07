@@ -47,6 +47,31 @@ workspace and one knowledge base:
   and never optimize for AI-detector evasion. You publish; Vantage points you
   to open-source schedulers if you want.
 
+## Agent-friendly by construction (Liam, 7 Nov)
+
+An agent (e.g. Claude Code) must be able to use Vantage the way a human does —
+including **signing up**: no forms, no CAPTCHA-circus, no hand-copying API
+keys. Concretely:
+
+- **Host `auth.md`** (WorkOS open protocol, github.com/workos/auth.md) at the
+  service domain: a Markdown manifest with machine-readable OAuth discovery so
+  an agent in a terminal can discover registration, verify identity, and
+  exchange assertions for scoped access on the user's behalf. Agent-verified
+  signups are metered from day one.
+- **Skills.** Publish installable skills (the `npx skills add <ref>` pattern)
+  that teach outside coding agents how to drive each lane.
+- **MCP.** Expose the workspace over MCP/WebMCP (already in the channel map)
+  so the same agents Liam runs locally can reach the same feature agents.
+- **CLI, eventually.** A thin CLI over the same surfaces when the above are
+  proven.
+
+Working principle: **every human action in the UI has an agent-reachable
+equivalent.** If a tab can do it, a chat message, webhook, MCP tool, or skill
+invocation can do it too. Signup itself is the first thing an agent should be
+able to do end-to-end — that's what auth.md is for. Constraint: registration
+and OAuth wiring touch Neon Auth settings, so the flows land through Liam's
+rule-2 checkpoint before anything is turned on outside preview.
+
 ## Bindings between this doc and the slice duties
 
 - The **morning digest** is a durable scheduled job per customer (GTM lane
