@@ -28,8 +28,9 @@ Read `docs/product-frame.md` too — it is the product story (the GTM workspace 
 
 ## Status
 - [x] Repo created with AGENTS.md spec
-- [ ] Scaffold merged
-- [ ] Slices 2-5 landed
+- [x] Scaffold merged (PR #11) — vinext 1.4.4 baseline, CI green (build 825ms)
+- [x] ADR merged (PR #12) — `docs/adr/agentic-workspace.md`
+- [ ] Slices 2-5, 7, 9, 10 landed
 - [ ] Parity report delivered to Liam
 
 ## Architecture: agentic workspace (7 Nov)
