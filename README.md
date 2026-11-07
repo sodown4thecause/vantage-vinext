@@ -4,7 +4,7 @@ Clean-room **vinext** (Next.js API surface on Vite) rebuild of Vantage targeting
 
 Read `AGENTS.md` before doing anything here. Short version: no deploys, no Cloudflare or Neon Auth changes without Liam, one agent per slice issue, PR-driven Git loop, measure everything against the OpenNext baseline.
 
-Read `docs/product-frame.md` too — it is the product story (GTM workspace for dev tools, three lanes, ranking signals, morning digest, paid-call approvals) that the port has to deliver.
+Read `docs/product-frame.md` too — it is the product story (the GTM workspace for dev tools: four AI-agentic tabs — GTM, SEO, GEO, Content — ranking signals, morning digest, paid-call approvals) that the port has to deliver.
 
 ## Decisions (7 Nov, Liam)
 - **Workers Paid plan is available and features are approved.** Durable Objects, Queues, Workflows, cron triggers and the like are first-choice, not fallbacks. Resource creation (bindings, queues, DO classes, secrets) is still listed in the slice PR before it happens — approval to *use* is not approval to skip the checkpoint list (AGENTS.md rule 2).

@@ -20,21 +20,32 @@ each with a grounded draft reply — replies cite your own docs and knowledge
 base, not invented claims. Agents draft; you adapt and post in your own voice.
 Vantage never posts for you.
 
-## How the lanes connect
+## How the workspace is organized (four tabs, 7 Nov)
 
-The three lanes share one chat workspace and one knowledge base:
+The workspace has **four tabs, each AI-agentic — a console over its owning
+agents, leveraging as many features as possible**. All four share one chat
+workspace and one knowledge base:
 
-- **GTM lane (listening → opportunities).** URL onboarding profiles your
+- **GTM tab (listening → opportunities).** URL onboarding profiles your
   product, finds competitors and proposes sources; hourly, diligent collectors
-  scan within your daily budget and score what's new.
-- **SEO / GEO lane.** An agent over DataForSEO and Google Search Console
-  covers keywords, SERPs, backlinks and referring domains — and checks whether
-  ChatGPT, Perplexity and Google AI Overviews actually cite you (GEO). Paid
-  provider calls need your approval before they run.
-- **Content lane.** It turns what listening and SEO/GEO found into blog
-  posts, X articles and social copy, grounded in your knowledge base and run
-  through the humanizer plugin before it leaves. You publish; Vantage points
-  you to open-source schedulers if you want.
+  scan X, Reddit, Hacker News and other dev forums within your daily budget
+  and score what's new on five signals (fit, intent, evidence, momentum,
+  timing); morning digest with grounded draft replies.
+- **SEO tab.** Uses DataForSEO (keywords, SERPs, backlinks, referring
+  domains) and Google Search Console. Answers the user's SEO questions from
+  real data — paid provider calls need approval before they run.
+- **GEO tab.** Also uses DataForSEO, but its AI-visibility/scraper endpoints
+  (ChatGPT, Perplexity, Google AI Overviews) — a separate tab and separate
+  owning agents from SEO, since the questions and evidence differ: does the
+  answer engines' world actually cite you, and for what queries.
+- **Content tab.** Turns what GTM and SEO/GEO found into blog posts, X
+  articles and social copy, grounded in your knowledge base and run through
+  the **blader/humanizer** plugin before it leaves: meaning-preserving rewrite
+  that removes generic AI patterns so the writing sounds natural — for blog
+  posts especially (it also humanizes wiki pages). The main repo's standing
+  decision applies: borrow the rubric, fold it into the existing draft call,
+  and never optimize for AI-detector evasion. You publish; Vantage points you
+  to open-source schedulers if you want.
 
 ## Bindings between this doc and the slice duties
 
@@ -44,10 +55,13 @@ The three lanes share one chat workspace and one knowledge base:
   store fit/intent/evidence/momentum/timing per conversation.
 - **Grounded draft replies** cite the knowledge base — drafts carry citations;
   no invention. This is a content-quality requirement on the scan agent.
-- The SEO/GEO lane's **paid-call approval** flow is the flagship consumer of
-  the tiered DataForSEO router (AGENTS.md architecture section).
-- The **humanizer plugin** runs on the content lane before anything leaves;
-  blog drafts land as MDX pieces for Liam to post (Slice 5).
+- The SEO and GEO tabs' **paid-call approval** flow is the flagship consumer
+  of the tiered DataForSEO router (AGENTS.md architecture section). SEO and
+  GEO are **separate tabs with separate owning agents**, even though both ride
+  the same router — different endpoint families, different questions.
+- The **blader/humanizer** rubric runs on the content tab before anything
+  leaves; blog drafts land as MDX pieces for Liam to post (Slice 5). It edits
+  articles and wiki-style content, not community replies.
 - **Daily budget** caps collector activity — collectors are budget-aware
   checkable in the parity report.
 - Onboarding from a URL (profile, competitors, source proposal) is the
