@@ -31,3 +31,13 @@ Track against the OpenNext baseline: cold build time, bundle size, cold-start CP
 
 ## What "done" means
 A parity map: every page/route/job in the main repo either ports cleanly here or has a documented reason (e.g. move background jobs to a small separate Worker). Decisions and gaps go into `notes/handoff.md` and the tracking issue.
+
+## Architecture intent: an agentic workspace, not an app with AI features
+Liam's directive (7 Nov): every product feature first exists as an agent. The UI is a workspace console over live agents, not a marketing site with AI widgets.
+
+- **Every feature is an agent.** A Cloudflare Agents SDK `Agent` (Durable Object) with its own state, SQLite storage, schedule, tools, and resumable runs: scan/research agent, blog-draft agent, outreach agent, onboarding agent, etc. When porting a feature in a slice, name its owning Agent class in the PR. No feature slice merges without an agent owning it.
+- **One orchestrator, agents-as-tools.** A foreground orchestrator agent drives feature agents through the agents-as-tools / sub-agents pattern with streaming child timelines; long scans are detached background runs with durable milestones and live progress.
+- **Channels, not screens.** Feature agents are reachable from chat (`useAgent`/`useAgentChat`), webhooks, and MCP/WebMCP surfaces so Liam's fleet (CLI agents, phone) can drive the same agents directly.
+- **Model boundary stays the AI SDK.** Agents call models through `createAI` from `agents/models/ai-sdk` on Liam's existing AI workers gateway only.
+- **Every ship-step is durably gated.** Emails, paid providers, publishing: route through Cloudflare's durable approval runtime / human-in-the-loop per the "agents draft, Liam posts" rule.
+- See issue #8 (agentic workspace ADR + agent registry) for the decision record this expands into.
