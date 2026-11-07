@@ -30,7 +30,16 @@ workspace and one knowledge base:
   product, finds competitors and proposes sources; hourly, diligent collectors
   scan X, Reddit, Hacker News and other dev forums within your daily budget
   and score what's new on five signals (fit, intent, evidence, momentum,
-  timing); morning digest with grounded draft replies.
+  timing); morning digest with grounded draft replies. Source policy (7 Nov):
+  **Firecrawl** searches all dev forums, AI forums and subreddits
+  (site-scoped `includeDomains`: HN, Stack Overflow, GitHub, Reddit,
+  community.openai.com, Hugging Face forums, Dev Community, LMArena, etc.);
+  **X runs without the official API** — Scavio's X API (free tier, structured
+  JSON, no X dev account; already proven + metered in the OpenNext repo) is
+  the primary provider, Scrape Creators (100 free credits then credit-per-
+  request) the fallback, per-post providers (twitterapi.io / socialdata.tools
+  class) only for bulk jobs. Frequency comes free via incremental
+  since-last-post polling over a small query basket, not via bigger polls.
 - **SEO tab.** Uses DataForSEO (keywords, SERPs, backlinks, referring
   domains) and Google Search Console. Answers the user's SEO questions from
   real data — paid provider calls need approval before they run.

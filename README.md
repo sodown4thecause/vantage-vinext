@@ -23,6 +23,7 @@ Read `docs/product-frame.md` too — it is the product story (the GTM workspace 
 | 4 | Background jobs parity: scheduled jobs, queues, scan workflow — use Workers Paid features natively (Durable Objects, Queues, Workflows, cron); separate small Worker only as documented fallback | after #1 |
 | 5 | Blog pipeline: in-repo MDX content collections (no external CMS; empty content is fine) | after #1 |
 | 9 | Agent surfaces: `auth.md` signup, installable skills, MCP tools (+ thin CLI later) | after #8 |
+| 10 | Source adapters: Firecrawl dev/AI-forum/subreddit sweep, X ladder (Scavio free tier primary, no official API) | after #1 |
 | 6 | Parity map + measurement report vs OpenNext baseline | last |
 
 ## Status
@@ -38,6 +39,7 @@ This rebuild is an **agentic workspace**, not an app with AI features: every pro
 |---|-------|-------|
 | 8 | Agentic workspace ADR + agent registry (write first, alongside #1) | any agent, now |
 | 9 | Agent surfaces: `auth.md` signup, installable skills, MCP tools (+ thin CLI later) | after #8 |
+| 10 | Source adapters: Firecrawl dev/AI-forum/subreddit sweep, X ladder (Scavio free tier primary, no official API) | after #1 |
 | 1 | Scaffold: pristine create-vinext-app baseline + CI (typecheck/tests/build) | first agent in |
 | 2 | Port App Router pages + API routes (22 pages, 39 routes) | after #1 |
 | 3 | Neon Postgres + Neon Auth wiring (`nodejs_compat`/ALS flags, staging/dev branch) | after #1 |
