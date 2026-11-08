@@ -8,6 +8,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-server-dom-webpack": "19.3.1",
+    "scavio": "^0.16.0",
     "vinext": "1.4.4"
   },
   "devDependencies": {
