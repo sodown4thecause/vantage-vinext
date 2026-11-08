@@ -1,24 +1,20 @@
 import { obj, str } from "@earendil-works/pi-schema";
 import type { Registry } from "@earendil-works/pi-durable";
 import { buildMorningDigest, type DigestInput, type MorningDigest } from "@/lib/agents/digest";
-import { FeatureAgent } from "@/lib/agents/feature-agent";
+import { FeatureAgent, type FeatureAgentEnv } from "@/lib/agents/feature-agent";
+import type { RankedScorerNamespace } from "@/lib/agents/rpc";
+
+export type MorningDigestEnv = FeatureAgentEnv & {
+  FIVE_SIGNAL_SCORER?: RankedScorerNamespace;
+};
 
 /**
- * `MorningDigestAgent` skeleton (ADR Section 1, issue #7): reads the scorer's
- * ranked output and produces the morning digest as a json-render spec
- * (DigestCard + ThreadCards) with a plain-text summary.
- *
- * Deliberately NOT wired here:
- * - Email/push delivery — `NotificationsAgent` and Liam own that; every
- *   external send is a durably approved ship-step. This agent only renders.
- * - KB-grounded drafting — drafts arrive via `DigestInput.drafts` from the
- *   KnowledgeBaseAgent-grounded drafting tool (later slice); ungrounded
- *   drafts are dropped by the builder.
- * - Cron — the per-customer morning schedule is stored as config
- *   (`setSchedule`), but the actual Worker cron trigger is on the rule-2
- *   checkpoint list, not created in this slice.
+ * `MorningDigestAgent`: reads the scorer's ranked rows through typed DO RPC,
+ * applies the requested postedAt window, then renders the digest spec.
+ * Digest-local DO conversation tables are never a fallback data source.
+ * Email/push and KB-grounded drafting remain separate owning-agent work.
  */
-export class MorningDigestAgent extends FeatureAgent {
+export class MorningDigestAgent extends FeatureAgent<MorningDigestEnv> {
   readonly agentName = "MorningDigestAgent";
 
   protected registerExtensions(registry: Registry): void {
@@ -30,15 +26,16 @@ export class MorningDigestAgent extends FeatureAgent {
           key: "preamble",
           tag: false,
           render: () =>
-            "You are Vantage's morning digest agent. Render the top ranked conversations as a " +
-            "DigestCard spec with expert-first, KB-grounded draft replies. You never send " +
-            "email, never post to communities, and never include a draft that lacks citations.",
+            "You are Vantage's morning digest agent. Read ranked conversations from the " +
+            "five-signal scorer handoff, filter to the requested window, and render expert-first " +
+            "KB-grounded drafts. Never send email, post to communities, attach an uncited draft, " +
+            "or include a link unless the thread explicitly requested one.",
         },
       ],
       tools: [
         {
           name: "build_digest",
-          description: "Build the morning digest json-render spec from ranked conversations.",
+          description: "Build a time-windowed digest from FiveSignalScorerAgent's ranked rows.",
           parameters: obj({ windowStart: str(), windowEnd: str() }),
           replay: "safe",
           async execute({ windowStart, windowEnd }) {
@@ -61,14 +58,29 @@ export class MorningDigestAgent extends FeatureAgent {
   async buildDigest(
     input: Partial<DigestInput> & Pick<DigestInput, "windowStart" | "windowEnd">,
   ): Promise<MorningDigest> {
-    const ranked = input.ranked ?? this.conversations.listRanked(input.maxItems ?? 10);
+    let ranked = input.ranked;
+    if (!ranked) {
+      const scorer = this.env.FIVE_SIGNAL_SCORER;
+      if (!scorer) {
+        throw new Error(
+          "Digest is inert: FIVE_SIGNAL_SCORER Durable Object binding is awaiting Liam's approval.",
+        );
+      }
+      // Fetch the complete set before filtering; a global top-N query could
+      // otherwise hide every in-window row behind old high-scoring threads.
+      ranked = await scorer.get(scorer.idFromName(this.workspaceId)).listRanked(null);
+    }
     const digest = buildMorningDigest({ ...input, ranked });
-    // Restart-safe: the latest digest is derived state; regenerating the same
-    // window never duplicates a delivery because delivery is not ours.
     await this.ctx.storage.put("vantage:last-digest", {
-      windowStart: input.windowStart, windowEnd: input.windowEnd, digest,
+      windowStart: input.windowStart,
+      windowEnd: input.windowEnd,
+      digest,
     });
     return digest;
+  }
+
+  get workspaceId(): string {
+    return this.ctx.id.name ?? this.ctx.id.toString();
   }
 
   async lastDigest(): Promise<unknown> {

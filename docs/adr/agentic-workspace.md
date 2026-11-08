@@ -18,7 +18,7 @@ Every product feature has a named Agent class backed by a Durable Object. Curren
 | GTM / chat | `UrlOnboardingAgent` | URL, product profile, competitors, proposed sources, exactly three suggestions | On URL/profile change; crawl/read, KB, suggestion generation | Checkpoint profile → competitors → sources → suggestions | Metered crawling; no publication |
 | GTM | `GtmCollectorAgent` | Query basket, source cursors, daily cap/reservations/spend, seen threads | Hourly cron; Firecrawl, Scavio X, fallback source adapters | Detached per-source scans; cursor and dedupe checkpoints | Metered provider fallback before invocation |
 | GTM | `FiveSignalScorerAgent` | Thread evidence, fit/intent/evidence/momentum/timing, draftability, rationale, scorer version | On collected batch; scoring and KB-evidence tools | Idempotent thread/scorer-version batches | External paid enrichment, if ever added |
-| GTM | `MorningDigestAgent` | Digest window, ranked threads, expert-first drafts, KB citations, delivery state | Per-customer morning cron; rank, KB search, grounded drafting | Restart per thread/draft without duplicate digest | External delivery via `NotificationsAgent`; never community posting |
+| GTM | `MorningDigestAgent` | Digest window/spec, expert-first drafts, KB citations, delivery state; ranked threads read from scorer RPC | Per-customer morning cron; scorer reads, KB search, grounded drafting | Restart per thread/draft without duplicate digest | External delivery via `NotificationsAgent`; never community posting |
 | SEO | `SeoResearchAgent` | GSC properties, questions, cached evidence, selected routes, estimates | On demand/scheduled report; DataForSEO router, keywords/SERP/backlinks, GSC | Detached multi-endpoint routes and task polling | Every billable DataForSEO call with estimate |
 | GEO | `ChatGptGeoAgent`, `PerplexityGeoAgent`, `AiOverviewsGeoAgent` | Engine, query set, answers, citations/competitors, observed-at, evidence lineage | On demand/scheduled visibility pass; engine-specific router templates | Detached prompts/tasks; resume polling and citation extraction | Every billable DataForSEO call with estimate |
 | Content | `BlogDraftAgent` | Brief, evidence/citations, MDX draft, humanizer report, versions | On demand; GTM/SEO/GEO evidence, KB, MDX, blader/humanizer | Checkpoint research → draft → rewrite → MDX | Publishing/export to an external system; Liam posts |
@@ -46,6 +46,16 @@ Sources: [Pi harness](https://developers.cloudflare.com/agents/harnesses/pi/), [
 One foreground `WorkspaceOrchestratorAgent` owns each root conversation. Feature agents appear as callable Pi tools (agents-as-tools), with child `session.watch()` timelines streamed into the parent console. Long scans detach immediately, return a `runId`, and report live progress plus durable milestones; completion handlers are idempotent.
 
 Cloudflare's retained `agentTool()`/`runAgentTool()` helpers currently document Think/`AIChatAgent`, not `PiHarness`. A Pi-to-feature-DO adapter, timeline forwarding, and detached milestone bridge are **verify at implementation** against [Agents as tools](https://developers.cloudflare.com/agents/agent-class/agent-tools/). Until that spike passes, use explicit typed DO RPC and our run registry; do not claim `agentTool()` supports Pi.
+
+**Issue #20 implementation clarification.** Queue ingress terminates at a Worker
+`queue()` handler, which authenticates and workspace-scopes messages before a
+typed collector-DO RPC; a Durable Object is not a direct queue consumer. The
+collector owns raw/scored source checkpoints and durable cursors, while the
+scorer owns ranked rows and the digest reads them by RPC. Approval records are
+operation-scoped single-use attempts: an ambiguous thrown call requires a new
+explicit approval, never an automatic second spend. Digest drafts default to
+no link unless the thread explicitly requested one. These boundaries refine
+the ADR without creating or wiring Cloudflare resources.
 
 ## 4. Channels and agent-friendly construction
 

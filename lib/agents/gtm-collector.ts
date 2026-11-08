@@ -1,41 +1,43 @@
 import { obj, str } from "@earendil-works/pi-schema";
 import type { Registry } from "@earendil-works/pi-durable";
 import { createDurableApprovalGate } from "@/lib/agents/approvals";
-import { FeatureAgent } from "@/lib/agents/feature-agent";
+import { FeatureAgent, type FeatureAgentEnv } from "@/lib/agents/feature-agent";
+import type { RankedScorerNamespace } from "@/lib/agents/rpc";
 import { runScan } from "@/lib/agents/scan";
-import type { ScanQueueMessage, ScanRequest, ScanResult } from "@/lib/agents/types";
+import { SqliteSourceCursorStore } from "@/lib/agents/store";
+import type { ScanRequest, ScanResult } from "@/lib/agents/types";
 import type { AdapterEnv } from "@/lib/env";
 import type { ProductProfile } from "@/lib/scoring/five-signals";
 
 /**
- * `GtmCollectorAgent` — Slice 7's scan-agent prototype (issue #7, ADR
- * Section 1). One DO per workspace. PiHarness owns the turn loop; the
- * deterministic collect → score → store pipeline lives in lib/agents/scan.ts
- * so it is testable without a Workers pool.
+ * `GtmCollectorAgent`: one DO per workspace. Collection state and cursors live
+ * here; ranked conversations are written through a real typed RPC handoff to
+ * the workspace's `FiveSignalScorerAgent`. No silent single-DO fallback: a
+ * missing scorer binding makes scans inert with an actionable error.
  *
- * Entry points (channel parity: queue, RPC/chat and cron all call the same
- * `runScan` with the same idempotent operationId):
- * - `queue()` — first-scan queue handoff: producers enqueue `{ agentId, scan }`
- *   with the DO id; the queue message id doubles as the scan operationId.
- * - `runScan()` — typed DO RPC for the orchestrator / MCP / webhook surfaces.
- * - Pi tool `run_scan` — the conversational surface; `replay: "unsafe"`
- *   because collectors spend metered provider budget. Every metered call is
- *   durably approval-gated before it runs; Pi itself has no approvals step.
- *
- * Scheduling: hourly/daily cron arrives via a Worker cron trigger (listed in
- * the rule-2 checkpoint, NOT created here) which calls `runScan` with a
- * deterministic operationId like `cron:<workspace>:<hour>`, so overlapping
- * triggers replay instead of double-spending.
+ * Queues authenticate and dispatch in the Worker queue entrypoint
+ * (lib/agents/queue-consumer.ts). A Durable Object is not a queue consumer.
+ * Both GTM_COLLECTOR and FIVE_SIGNAL_SCORER bindings remain rule-2 checkpoint
+ * items; this class is not exported by cloudflare.config.ts in this slice.
  */
-
 function adapterEnv(env: Record<string, unknown>): AdapterEnv {
   return Object.fromEntries(
     Object.entries(env).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
   );
 }
 
-export class GtmCollectorAgent extends FeatureAgent {
+export type GtmCollectorEnv = FeatureAgentEnv & {
+  FIVE_SIGNAL_SCORER?: RankedScorerNamespace;
+};
+
+export class GtmCollectorAgent extends FeatureAgent<GtmCollectorEnv> {
   readonly agentName = "GtmCollectorAgent";
+  protected readonly cursors: SqliteSourceCursorStore;
+
+  constructor(ctx: DurableObjectState, env: GtmCollectorEnv) {
+    super(ctx, env);
+    this.cursors = new SqliteSourceCursorStore(ctx.storage.sql);
+  }
 
   protected registerExtensions(registry: Registry): void {
     const agent = this;
@@ -46,25 +48,19 @@ export class GtmCollectorAgent extends FeatureAgent {
           key: "preamble",
           tag: false,
           render: () =>
-            "You are Vantage's GTM collector. You run scheduled scans over dev forums and X, " +
-            "and every collected thread is scored on fit, intent, evidence, momentum and timing. " +
-            "You never post replies and never run metered provider calls without an approved " +
-            "durable approval record. When a scan is approval-blocked, report the pending " +
-            "approval id and its cost estimate instead of retrying.",
+            "You are Vantage's GTM collector. Scheduled scans sweep configured forums and X; " +
+            "each source is checkpointed before its scorer handoff. Never retry an ambiguous " +
+            "metered call without a newly approved operation attempt. Report pending approvals " +
+            "and terminal partial failures without claiming they are settled spend.",
         },
       ],
       tools: [
         {
           name: "run_scan",
           description:
-            "Run a scan over the workspace's configured sources and store five-signal-ranked " +
-            "conversations. Idempotent by operationId. Metered sources require prior approval.",
-          parameters: obj({
-            operationId: str(),
-            queries: str(),
-          }),
-          // Spends metered provider budget: Pi must never replay it after a
-          // crash; our approval gate consumes approvals exactly once.
+            "Run a resumable scan and hand every source batch to FiveSignalScorerAgent. " +
+            "Idempotent by operationId; metered sources require operation-scoped approval.",
+          parameters: obj({ operationId: str(), queries: str() }),
           replay: "unsafe",
           async execute({ operationId, queries }) {
             const result = await agent.runScan({
@@ -73,15 +69,19 @@ export class GtmCollectorAgent extends FeatureAgent {
               sources: [{
                 collector: "firecrawl-forum-sweep",
                 sourceId: "forum-sweep",
-                config: { queries: queries.split(",").map((q: string) => q.trim()).filter(Boolean) },
+                config: { queries: queries.split(",").map((query: string) => query.trim()).filter(Boolean) },
               }],
             });
             return {
               output: [{
                 type: "text",
                 text: JSON.stringify({
-                  collected: result.collected, scored: result.scored,
-                  partial: result.partial, failures: result.failures,
+                  operationId: result.operationId,
+                  replayed: result.replayed,
+                  collected: result.collected,
+                  scored: result.scored,
+                  partial: result.partial,
+                  failures: result.failures,
                 }),
               }],
             };
@@ -100,16 +100,36 @@ export class GtmCollectorAgent extends FeatureAgent {
     return (await this.ctx.storage.get<ProductProfile>("vantage:profile")) ?? { keywords: [] };
   }
 
-  /** URL-onboarding output lands here; scans score against it. */
   async setProfile(profile: ProductProfile): Promise<void> {
     await this.ctx.storage.put("vantage:profile", profile);
   }
 
+  private scorer(): RankedScorerNamespace {
+    const scorer = this.env.FIVE_SIGNAL_SCORER;
+    if (!scorer) {
+      throw new Error(
+        "Scan is inert: FIVE_SIGNAL_SCORER Durable Object binding is awaiting Liam's approval.",
+      );
+    }
+    return scorer;
+  }
+
   async runScan(request: ScanRequest): Promise<ScanResult> {
+    if (request.workspaceId !== this.workspaceId) {
+      throw new Error("A collector DO can only run scans for its own workspace.");
+    }
+    const namespace = this.scorer();
+    const scorer = namespace.get(namespace.idFromName(this.workspaceId));
     return runScan(request, {
-      conversations: this.conversations,
       runs: this.runs,
+      cursors: this.cursors,
       profile: await this.getProfile(),
+      scoreBatch: (conversations, profile, operationId, context) =>
+        scorer.scoreBatch([...conversations], profile, operationId, {
+          workspaceId: context.workspaceId,
+          sourceId: context.sourceId,
+          now: context.now,
+        }),
       collectorDeps: {
         gate: createDurableApprovalGate({
           store: this.approvals,
@@ -120,23 +140,9 @@ export class GtmCollectorAgent extends FeatureAgent {
     });
   }
 
-  /** First-scan queue consumer (binding listed in the PR; not created here). */
-  async queue(batch: MessageBatch<ScanQueueMessage>): Promise<void> {
-    for (const message of batch.messages) {
-      const scan = message.body.scan;
-      try {
-        await this.runScan({ ...scan, operationId: scan.operationId || message.id });
-        message.ack();
-      } catch (error) {
-        // Paid-call denial already surfaced as a partial scan result; reaching
-        // here means a real failure worth a queue retry (idempotent replay).
-        console.error(`Scan failed for ${message.body.agentId}`, error);
-        message.retry();
-      }
-    }
+  async listRanked(limit: number | null = 50) {
+    const namespace = this.scorer();
+    return namespace.get(namespace.idFromName(this.workspaceId)).listRanked(limit);
   }
 
-  async listRanked(limit = 50) {
-    return this.conversations.listRanked(limit);
-  }
 }

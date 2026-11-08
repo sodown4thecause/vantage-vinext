@@ -4,47 +4,121 @@ import type { CostContext } from "@/lib/costs/meter";
 import { PaidCallDeniedError, type PaidCall, type PaidCallGate } from "@/lib/providers/paid-call";
 
 /**
- * Durable approval runtime (Slice 7 prototype of ADR Section 2's gating).
- *
- * Pi Durable has no approvals step, so every metered tool call routes through
- * this gate before its side effect runs:
- *
- * 1. First attempt records a `pending` approval carrying the cost estimate,
- *    then denies — nothing runs, nothing is spent.
- * 2. Liam (or an authorized actor) approves/denies out of band; the console's
- *    ApprovalCard is a view over these records, never the authority.
- * 3. An `approved` record is consumed exactly once, stamped with the tool
- *    call's idempotency key. Spend tools are registered with Pi as
- *    `replay: "unsafe"`, so after a crash Pi will not re-run them; even if our
- *    own code retries with the same operation id, the consumed record
- *    short-circuits instead of double-spending.
+ * Durable, operation-scoped approval attempts. A grant is consumed before the
+ * metered work runs, so overlapping calls cannot both spend. If work throws,
+ * the used grant is marked `failed`; retrying creates a new pending attempt
+ * and requires another explicit human approval. This deliberately treats a
+ * thrown provider call as an ambiguous outcome (it may already have spent),
+ * never as permission to retry automatically.
  */
-
 export type ApprovalDecision = {
   approved: boolean;
   actor: string;
 };
 
-/** Deterministic approval id for a paid call: one logical call = one record. */
-export function approvalIdFor(call: PaidCall): string {
-  const workspace = call.context.workspaceId ?? "_";
-  return [call.provider, call.action, workspace, call.context.sourceKey, call.estimateUsd.toFixed(6)].join(":");
+/** Deterministic approval id for one operation attempt of one paid call. */
+export function approvalIdFor(
+  call: PaidCall,
+  operationId: string,
+  attempt = 1,
+): string {
+  if (!operationId) throw new Error("Approval operationId is required.");
+  if (!Number.isInteger(attempt) || attempt < 1) {
+    throw new Error(`Approval attempt must be a positive integer: ${attempt}`);
+  }
+  return [
+    call.provider,
+    call.action,
+    call.context.workspaceId ?? "_",
+    call.context.sourceKey,
+    call.estimateUsd.toFixed(6),
+    operationId,
+    String(attempt),
+  ].map(part => encodeURIComponent(part || "_")).join(":");
+}
+
+function sameAttemptIdentity(record: ApprovalRecord, call: PaidCall, operationId: string): boolean {
+  return record.operationId === operationId
+    && record.provider === call.provider
+    && record.action === call.action
+    && record.context.sourceKey === call.context.sourceKey
+    && record.context.workspaceId === call.context.workspaceId
+    && record.estimateUsd === call.estimateUsd;
+}
+
+function latestAttempt(
+  store: ApprovalStore,
+  call: PaidCall,
+  operationId: string,
+): ApprovalRecord | undefined {
+  return store.listApprovals()
+    .filter(record => sameAttemptIdentity(record, call, operationId))
+    .sort((a, b) => b.attempt - a.attempt)[0];
+}
+
+function callFromApproval(record: ApprovalRecord): PaidCall {
+  return {
+    context: { ...record.context },
+    provider: record.provider,
+    action: record.action,
+    estimateUsd: record.estimateUsd,
+  };
 }
 
 export function requestApproval(
   store: ApprovalStore,
   call: PaidCall,
+  operationId: string,
   now = new Date(),
 ): ApprovalRecord {
-  const id = approvalIdFor(call);
+  const id = approvalIdFor(call, operationId);
   const existing = store.getApproval(id);
   if (existing) return existing;
   const record: ApprovalRecord = {
     id,
-    context: call.context,
+    context: { ...call.context },
     provider: call.provider,
     action: call.action,
     estimateUsd: call.estimateUsd,
+    operationId,
+    attempt: 1,
+    status: "pending",
+    requestedAt: now.toISOString(),
+  };
+  store.putApproval(record);
+  return record;
+}
+
+/**
+ * Create the next pending attempt after a failed execution. This function is
+ * idempotent, but it never approves the attempt: `decideApproval` remains the
+ * explicit, workspace-authorized human decision.
+ */
+export function requestReapproval(
+  store: ApprovalStore,
+  previousAttemptId: string,
+  now = new Date(),
+): ApprovalRecord {
+  const previous = store.getApproval(previousAttemptId);
+  if (!previous) throw new Error(`Unknown approval: ${previousAttemptId}`);
+  if (previous.status !== "failed") {
+    throw new Error(
+      `Approval ${previousAttemptId} is ${previous.status}; only a failed attempt can be re-approved.`,
+    );
+  }
+  const attempt = previous.attempt + 1;
+  const id = approvalIdFor(callFromApproval(previous), previous.operationId, attempt);
+  const existing = store.getApproval(id);
+  if (existing) return existing;
+  const record: ApprovalRecord = {
+    id,
+    context: { ...previous.context },
+    provider: previous.provider,
+    action: previous.action,
+    estimateUsd: previous.estimateUsd,
+    operationId: previous.operationId,
+    attempt,
+    previousAttemptId: previous.id,
     status: "pending",
     requestedAt: now.toISOString(),
   };
@@ -60,8 +134,10 @@ export function decideApproval(
 ): ApprovalRecord {
   const record = store.getApproval(id);
   if (!record) throw new Error(`Unknown approval: ${id}`);
-  if (record.status === "consumed") {
-    throw new Error(`Approval ${id} already consumed; a spent approval cannot be re-decided.`);
+  if (record.status === "consumed" || record.status === "failed") {
+    throw new Error(
+      `Approval ${id} was already used by operation ${record.operationId}; request a new attempt instead.`,
+    );
   }
   const next: ApprovalRecord = {
     ...record,
@@ -77,23 +153,22 @@ export type DurableApprovalGateOptions = {
   store: ApprovalStore;
   /** Injectable clock (tests). */
   now?: () => Date;
-  /**
-   * Idempotency key of the surrounding tool operation, when known. Recorded
-   * on consumption so an approved spend can be matched to exactly one run.
-   */
-  operationId?: string;
+  /** Required idempotency scope for the surrounding paid operation. */
+  operationId: string;
 };
 
-/**
- * A `PaidCallGate` (the Slice 10 seam) backed by durable approval records.
- * Fail-closed by construction: pending or denied means `PaidCallDeniedError`,
- * and the wrapped work function is never invoked.
- */
+/** Fail-closed PaidCallGate backed by durable single-use attempts. */
 export function createDurableApprovalGate(options: DurableApprovalGateOptions): PaidCallGate {
-  const { store } = options;
+  const { store, operationId } = options;
+  if (!operationId) throw new Error("Durable approval gate requires an operationId.");
   const now = options.now ?? (() => new Date());
   return async (call, work) => {
-    const record = requestApproval(store, call, now());
+    let record = latestAttempt(store, call, operationId)
+      ?? requestApproval(store, call, operationId, now());
+
+    if (record.status === "failed") {
+      record = requestReapproval(store, record.id, now());
+    }
     if (record.status === "denied") {
       throw new PaidCallDeniedError(
         `Paid call denied by ${record.actor ?? "policy"}: ${call.provider}/${call.action}`,
@@ -107,24 +182,47 @@ export function createDurableApprovalGate(options: DurableApprovalGateOptions): 
       );
     }
     if (record.status === "consumed") {
-      // Same operation retrying after a crash must not spend again. The
-      // caller treats this as terminal and resumes from its own checkpoint.
       throw new PaidCallDeniedError(
         `Approval ${record.id} already consumed by operation ${record.idempotencyKey ?? "unknown"}; refusing to re-spend.`,
         call.provider,
       );
     }
-    // Approved: consume before running so a concurrent/duplicate call loses.
-    store.putApproval({
+    if (record.status === "failed") {
+      // requestReapproval above always returns pending; this is defensive.
+      throw new PaidCallDeniedError(`Approval ${record.id} requires re-approval.`, call.provider);
+    }
+
+    // Approved: synchronously persist consumption before the first await.
+    // Another in-flight caller therefore sees `consumed`, never `approved`.
+    const consumed: ApprovalRecord = {
       ...record,
       status: "consumed",
-      idempotencyKey: options.operationId ?? record.id,
-    });
-    return (await work()).value;
+      idempotencyKey: `${operationId}:attempt:${record.attempt}`,
+      consumedAt: now().toISOString(),
+    };
+    store.putApproval(consumed);
+
+    try {
+      return (await work()).value;
+    } catch (error) {
+      // A used grant cannot be reused even when the provider reports a
+      // transient error: the side effect may already have happened.
+      store.putApproval({
+        ...consumed,
+        status: "failed",
+        failedAt: now().toISOString(),
+        failure: error instanceof Error ? error.message : String(error),
+      });
+      throw error;
+    }
   };
 }
 
-/** Sum of estimates for a workspace's approvals, for budget displays. */
+/**
+ * Reporting is explicitly estimated spend for successful consumed attempts,
+ * not settled/actual spend. Failed attempts have ambiguous provider outcomes
+ * and are intentionally not presented as settled charges.
+ */
 export function estimatedSpendByWorkspace(approvals: ApprovalRecord[]): Map<string, number> {
   const totals = new Map<string, number>();
   for (const record of approvals) {
