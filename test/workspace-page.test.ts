@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 const DEV_WORKSPACE_ID = "00000000-0000-4000-8000-000000000001";
 
 beforeEach(async () => {
-  process.env.VANTAGE_SCAN_BACKEND = "memory";
+  process.env.VANTAGE_BACKEND = "memory";
   vi.resetModules();
   const { resetMemoryScanStore } = await import("@/lib/scan/memory-repository");
   resetMemoryScanStore();
@@ -41,5 +41,34 @@ describe("workspace console page", () => {
       }),
     });
     expect(renderToStaticMarkup(element)).toContain("Unable to load this workspace");
+  });
+});
+
+describe("workspace console saved items", () => {
+  it("lists saved artifacts and shows an empty state", async () => {
+    process.env.VANTAGE_BACKEND = "memory";
+    vi.resetModules();
+    const { resetMemoryStores } = await import("@/lib/workspace/memory-backend");
+    resetMemoryStores();
+
+    const { default: WorkspacePage } = await import("@/app/workspace/page");
+    const empty = renderToStaticMarkup(
+      await WorkspacePage({ searchParams: Promise.resolve({ workspaceId: DEV_WORKSPACE_ID }) }),
+    );
+    expect(empty).toContain("Saved items");
+    expect(empty).toContain("Nothing saved yet");
+
+    const { createArtifact } = await import("@/lib/workspace/memory-backend");
+    await createArtifact(DEV_WORKSPACE_ID, {
+      lane: "gtm",
+      title: "Board refresh: pricing page",
+      blocks: [{ type: "text", text: "Keep this." }],
+    });
+
+    const filled = renderToStaticMarkup(
+      await WorkspacePage({ searchParams: Promise.resolve({ workspaceId: DEV_WORKSPACE_ID }) }),
+    );
+    expect(filled).toContain("Board refresh: pricing page");
+    expect(filled).toContain("GTM");
   });
 });

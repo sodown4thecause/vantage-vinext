@@ -26,7 +26,7 @@ function post(body: unknown) {
 }
 
 beforeEach(async () => {
-  process.env.VANTAGE_SCAN_BACKEND = "memory";
+  process.env.VANTAGE_BACKEND = "memory";
   vi.resetModules();
   const { resetMemoryScanStore } = await import("@/lib/scan/memory-repository");
   resetMemoryScanStore();

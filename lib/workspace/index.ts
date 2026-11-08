@@ -1,0 +1,23 @@
+import { memoryBackend } from "./access";
+import type { ArtifactsService } from "./artifacts";
+import { memoryArtifactsService } from "./memory-backend";
+
+/**
+ * No Neon wiring yet (Slice 3). The default refuses rather than inventing saved
+ * items for an unknown caller; the route turns that into a 500 request_failed.
+ */
+const unavailableArtifactsService: ArtifactsService = {
+  async list() {
+    throw new Error("Artifacts backend is not configured");
+  },
+  async count() {
+    throw new Error("Artifacts backend is not configured");
+  },
+  async create() {
+    throw new Error("Artifacts backend is not configured");
+  },
+};
+
+export function getArtifactsService(): ArtifactsService {
+  return memoryBackend() ? memoryArtifactsService : unavailableArtifactsService;
+}
