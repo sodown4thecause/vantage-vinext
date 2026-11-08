@@ -20,10 +20,13 @@ describe("scaffold baseline", () => {
     expect(src).toContain("nodejs_compat");
   });
 
-  it("keeps the Agents SDK out until Slice 7 (pinning lands there)", async () => {
+  it("pins the Agents SDK to one Pi minor (Slice 7: agents 0.33 = Pi 1.5, roll-forward only)", async () => {
     const pkg = JSON.parse(
       await readFile(new URL("../package.json", import.meta.url), "utf8"),
     );
-    expect(Object.keys(pkg.dependencies)).not.toContain("agents");
+    expect(pkg.dependencies.agents).toBe("0.33.0");
+    for (const name of ["pi-durable", "pi-ai", "pi-schema", "chord"]) {
+      expect(pkg.dependencies[`@earendil-works/${name}`]).toBe("1.5.0");
+    }
   });
 });

@@ -2,3 +2,8 @@ allowBuilds:
   workerd: true
   # esbuild binary install, needed by mdx-bundler in the Slice 5 MDX content build.
   esbuild: true
+  # Transitive via `agents` (Slice 7): install-time scripts are not required at
+  # runtime on Workers — explicitly ignored, never approved to execute.
+  "@google/genai": false
+  core-js-pure: false
+  protobufjs: false
