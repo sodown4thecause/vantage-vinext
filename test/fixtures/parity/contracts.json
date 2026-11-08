@@ -1,0 +1,109 @@
+{
+  "routes": [
+    {
+      "id": "auth-catchall",
+      "methods": ["GET", "POST"],
+      "path": "/api/auth/[...path]",
+      "module": "@/app/api/auth/[...path]/route",
+      "auth": "public (Neon Auth handler; session-mutating)",
+      "request": { "note": "Delegated to Neon Auth handler; path segments drive auth operations." },
+      "response": { "status": "2xx/3xx/4xx delegated", "contentType": "delegated", "shape": "opaque (auth provider)" },
+      "baseline": "unknown",
+      "kind": "auth-callback"
+    },
+    {
+      "id": "workspace-first-scan",
+      "methods": ["GET", "POST"],
+      "path": "/api/workspace/first-scan",
+      "module": "@/app/api/workspace/first-scan/route",
+      "auth": "workspace member (authorizeWorkspace); 404 on unauthorized to avoid leaking existence",
+      "request": {
+        "GET": { "query": { "workspaceId": "uuid (required)" } },
+        "POST": { "json": { "workspaceId": "uuid (required)" } }
+      },
+      "response": {
+        "GET": { "status": 200, "contentType": "application/json", "shape": { "run": "object|null", "nextScanAt": "string (ISO)", "timeZone": "string", "scanHealth": "unknown", "reason": "string" } },
+        "POST": { "status": 202, "contentType": "application/json", "shape": { "status": "string" }, "errorStatus": 503 }
+      },
+      "baseline": "unknown",
+      "kind": "scan-trigger"
+    },
+    {
+      "id": "workspace-artifacts",
+      "methods": ["GET", "POST"],
+      "path": "/api/workspace/artifacts",
+      "module": "@/app/api/workspace/artifacts/route",
+      "auth": "workspace member; GET returns 400 invalid_request, 403 forbidden; POST returns 400/403/409/201",
+      "request": {
+        "GET": { "query": { "workspaceId": "uuid (required)" } },
+        "POST": { "json": { "workspaceId": "uuid", "lane": "enum(SAVED_ARTIFACT_LANES)", "title": "string 1-200", "blocks": "blockListSchema" } }
+      },
+      "response": {
+        "GET": { "status": 200, "contentType": "application/json", "shape": { "artifacts": "array" } },
+        "POST": { "status": 201, "contentType": "application/json", "shape": { "artifact": "object" }, "conflictStatus": 409 }
+      },
+      "baseline": "unknown",
+      "kind": "workspace-read"
+    },
+    {
+      "id": "workspace-artifact-by-id",
+      "methods": ["DELETE"],
+      "path": "/api/workspace/artifacts/[id]",
+      "module": "@/app/api/workspace/artifacts/[id]/route",
+      "auth": "workspace member; 400 invalid_request, 403 forbidden, 404 not_found",
+      "request": { "DELETE": { "params": { "id": "uuid" }, "query": { "workspaceId": "uuid (required)" } } },
+      "response": { "DELETE": { "status": 204, "contentType": null, "shape": null } },
+      "baseline": "unknown",
+      "kind": "workspace-write"
+    },
+    {
+      "id": "workspace-interview",
+      "methods": ["POST"],
+      "path": "/api/workspace/interview",
+      "module": "@/app/api/workspace/interview/route",
+      "auth": "workspace member; 400/403/404/409 on invalid state",
+      "request": { "POST": { "json": { "workspaceId": "uuid", "conversationId": "uuid?", "answer": "string?", "confirm": "object?", "timeZone": "string?" } } },
+      "response": { "POST": { "status": 200, "contentType": "application/json", "shape": { "conversationId": "string", "complete": "boolean", "message": "string?" } } },
+      "baseline": "unknown",
+      "kind": "workspace-flow"
+    },
+    {
+      "id": "mcp",
+      "methods": ["POST", "GET", "DELETE"],
+      "path": "/api/mcp",
+      "module": "@/app/api/mcp/route",
+      "auth": "bearer token (MCP agent auth) + workspace scoping; 404 when agent registration disabled",
+      "request": { "POST": { "json": "JSON-RPC/MCP message" } },
+      "response": { "POST": { "status": "200/4xx", "contentType": "application/json", "shape": "JSON-RPC envelope or MCP response" }, "GET": { "status": "405/404", "note": "no server-initiated SSE" }, "DELETE": { "status": "405/404", "note": "stateless" } },
+      "baseline": "unknown",
+      "kind": "agent-surface"
+    },
+    {
+      "id": "auth-md",
+      "methods": ["GET"],
+      "path": "/auth.md",
+      "module": "@/app/auth.md/route",
+      "auth": "public discovery document for agent registration surface",
+      "request": { "GET": {} },
+      "response": { "GET": { "status": 200, "contentType": "text/markdown or text/plain (public doc)", "shape": "markdown document describing agent auth/registration" } },
+      "baseline": "unknown",
+      "kind": "agent-surface"
+    },
+    {
+      "id": "public-ping",
+      "methods": ["POST"],
+      "path": "/api/public/ping",
+      "module": "@/app/api/public/ping/route",
+      "auth": "guarded public; 404 unless ENABLE_PUBLIC_PING==='true' (test/staging only)",
+      "request": { "POST": {} },
+      "response": { "POST": { "status": 200, "contentType": "application/json", "shape": { "ok": true } }, "disabledStatus": 404 },
+      "baseline": "unknown",
+      "kind": "public-guarded"
+    }
+  ],
+  "measured": {
+    "note": "No committed OpenNext staging/prod baseline measurements available in this repo or the OpenNext source snapshot at ~/work/repos/vantage-opennext (HEAD 71c667a). Timing/payload/CPU numbers require a deployed baseline; rows marked unknown until measured against OpenNext staging.",
+    "sourceSnapshot": "sodown4thecause/vantage@71c667aef99573b32ea690255318ddbac727869a",
+    "inventoryDate": "2026-11-08"
+  }
+}
