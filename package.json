@@ -18,6 +18,7 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "2.0.0-beta.v.12",
+    "@cloudflare/vitest-pool-workers": "0.23.0",
     "@content-collections/core": "^0.15.3",
     "@content-collections/mdx": "^0.2.2",
     "@content-collections/vite": "^0.3.1",
