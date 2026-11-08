@@ -4,17 +4,24 @@
   "private": true,
   "packageManager": "pnpm@12.18.0",
   "dependencies": {
+    "@ai-sdk/react": "4.0.169",
+    "@cloudflare/ai-chat": "0.12.2",
     "@earendil-works/chord": "1.5.0",
     "@earendil-works/pi-ai": "1.5.0",
     "@earendil-works/pi-durable": "1.5.0",
     "@earendil-works/pi-schema": "1.5.0",
+    "@json-render/core": "0.21.4",
+    "@json-render/react": "0.21.4",
+    "@json-render/yaml": "0.21.4",
     "@vinext/cloudflare": "1.3.3",
     "agents": "0.33.0",
+    "ai": "7.0.165",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-server-dom-webpack": "19.3.1",
     "scavio": "^0.16.0",
-    "vinext": "1.4.4"
+    "vinext": "1.4.4",
+    "yaml": "2.9.1"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "2.0.0-beta.v.12",
