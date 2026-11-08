@@ -33,6 +33,9 @@ Track against the OpenNext baseline: cold build time, bundle size, cold-start CP
 ## What "done" means
 A parity map: every page/route/job in the main repo either ports cleanly here or has a documented reason (e.g. move background jobs to a small separate Worker). Decisions and gaps go into `notes/handoff.md` and the tracking issue.
 
+## Observability (Liam, 8 Nov)
+No third-party error tracking — **Sentry is dropped** (the OpenNext repo had `SENTRY_DSN` env vars but never wired a reader). Cloudflare's native Workers Observability is the error/log path, and the `cloudflare-observability` MCP server (`observability.mcp.cloudflare.com/mcp`) is the agent-facing surface for querying it. Console logs, `console.error`, thrown exceptions, and `requestId`-tagged events all reach the dashboard without any SDK. PostHog (Slice #11) handles product analytics; it may be used as an *optional* secondary error capture via `captureException`, but it is not required for parity.
+
 ## Architecture intent: an agentic workspace, not an app with AI features
 Liam's directive (7 Nov): every product feature first exists as an agent. The UI is a workspace console over live agents, not a marketing site with AI widgets.
 
