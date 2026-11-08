@@ -1,4 +1,4 @@
-import { obj, str } from "@earendil-works/pi-schema";
+import { obj } from "@earendil-works/pi-schema";
 import type { Registry } from "@earendil-works/pi-durable";
 import { FeatureAgent } from "@/lib/agents/feature-agent";
 import type { RankedConversation } from "@/lib/agents/types";
@@ -45,7 +45,7 @@ export class FiveSignalScorerAgent extends FeatureAgent {
         {
           name: "list_ranked",
           description: "List the top five-signal-ranked conversations stored in this workspace.",
-          parameters: obj({ workspaceNote: str() }),
+          parameters: obj({}),
           replay: "safe",
           async execute() {
             const ranked = await agent.listRanked(20);
