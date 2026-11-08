@@ -22,6 +22,14 @@ Selection covers the user-specified high-value surfaces: auth callback, workspac
 | 7 | GET | `/auth.md` | Public discovery document (404 when agent registration disabled; 503 when origin unconfigured). | none. | 200 `text/markdown; charset=utf-8` body (agent registration/auth skill doc), `cache-control: public, max-age=300`. | unknown |
 | 8 | POST | `/api/public/ping` | Guarded public, **test/staging only**: 404 unless `ENABLE_PUBLIC_PING==="true"` (never gate on `NODE_ENV`). | none (guarded). | 200 JSON `{ ok: true }` when enabled+allowed; guard error JSON/status otherwise. | unknown |
 
+## Ported so far
+
+| Baseline route | vinext implementation | Evidence |
+|---|---|---|
+| `GET,POST /api/workspace/first-scan` | `app/api/workspace/first-scan/route.ts` behind `lib/scan` (`ScanService`); page at `app/workspace/page.tsx` | `test/first-scan-route.test.ts`, `test/workspace-page.test.ts`, parity contract test |
+
+The data adapter (`lib/scan/memory-repository.ts`) is in-memory and selected only by `VANTAGE_SCAN_BACKEND=memory`; the production default refuses every workspace (404), so nothing is invented before Slice 3 wires Neon.
+
 ## Measurement policy
 
 - Record `unknown` rather than estimating. Fill a cell only with a number captured from the OpenNext baseline deployment (method: cold/warm latency p50/p95, response payload bytes, Worker CPU/request where available) and note the capture date/environment.
