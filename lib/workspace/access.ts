@@ -18,7 +18,7 @@ export function memoryBackend(): boolean {
   return process.env.VANTAGE_BACKEND === "memory";
 }
 
-async function requestFromHeaders(): Promise<Request | null> {
+export async function requestFromHeaders(): Promise<Request | null> {
   try {
     // Imported lazily so route tests that pass a Request never load it.
     const { headers } = await import("next/headers");

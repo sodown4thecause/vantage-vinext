@@ -130,13 +130,19 @@ export async function validateAuthorizeRequest(
     return fail("invalid_request", "code_challenge is missing or malformed.");
   }
 
-  // Registration is advisory about scopes; the grant is what this server issues.
-  const requested = request.scope ? parseScopes(request.scope) : [...AGENT_SCOPES];
-  if (requested.length === 0) {
-    return fail("invalid_scope", "No requested scope is issued by this server.");
+  // Strict here, unlike registration: an agent that asks for a scope we do not
+  // have should learn that now, not silently receive less than it requested.
+  let scopes: AgentScope[] = [...AGENT_SCOPES];
+  if (request.scope) {
+    const asked = new Set(request.scope.split(/\s+/).filter(Boolean));
+    const granted = parseScopes(request.scope);
+    if (granted.length === 0 || granted.length !== asked.size) {
+      return fail("invalid_scope", "A requested scope is not issued by this server.");
+    }
+    scopes = granted;
   }
 
-  return { ok: true, client, scopes: requested, request };
+  return { ok: true, client, scopes, request };
 }
 
 /** Issues a single-use code. The raw value is returned once; only its hash is stored. */
