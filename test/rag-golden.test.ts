@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describeWithDb } from "./helpers/db";
 import { inArray, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
@@ -112,7 +113,7 @@ const deps = {
 };
 
 // Seeding writes every chunk over the HTTP driver, so this suite runs long.
-describe("retrieval golden set", { timeout: 120_000 }, () => {
+describeWithDb("retrieval golden set", { timeout: 120_000 }, () => {
   let seeded: { workspaceId: string; ids: Map<string, string> };
 
   beforeAll(async () => {

@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describeWithDb } from "./helpers/db";
 import { inArray } from "drizzle-orm";
 
 import { DELETE, GET, POST } from "@/app/api/mcp/route";
@@ -66,7 +67,7 @@ afterAll(async () => {
   await getDb().delete(oauthTokens).where(inArray(oauthTokens.tokenHash, hashes));
 });
 
-describe("POST /api/mcp", () => {
+describeWithDb("POST /api/mcp", () => {
   it("challenges without a bearer and points at the resource metadata", async () => {
     const res = await call({ jsonrpc: "2.0", id: 1, method: "ping" });
     expect(res.status).toBe(401);

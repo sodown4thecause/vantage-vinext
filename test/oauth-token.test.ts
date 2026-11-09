@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describeWithDb } from "./helpers/db";
 import { inArray, like } from "drizzle-orm";
 
 import { POST as revokeRoute } from "@/app/oauth/revoke/route";
@@ -102,7 +103,7 @@ afterAll(async () => {
   }
 });
 
-describe("POST /oauth/token", () => {
+describeWithDb("POST /oauth/token", () => {
   it("exchanges a code once and reports the granted scope", async () => {
     const clientId = await createClient();
     const { verifier, challenge } = await pkce();
@@ -252,7 +253,7 @@ describe("POST /oauth/token", () => {
   });
 });
 
-describe("POST /oauth/revoke", () => {
+describeWithDb("POST /oauth/revoke", () => {
   it("answers 200 for unknown tokens and kills a live one", async () => {
     const clientId = await createClient();
     const { verifier, challenge } = await pkce();

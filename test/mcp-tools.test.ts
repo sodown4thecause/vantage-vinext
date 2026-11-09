@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { describeWithDb } from "./helpers/db";
 import { inArray } from "drizzle-orm";
 
 import { AGENT_DRAFT_SCOPE, AGENT_READ_SCOPE } from "@/lib/agent/config";
@@ -77,7 +78,7 @@ describe("tool registry", () => {
   });
 });
 
-describe("get_workspace_context", () => {
+describeWithDb("get_workspace_context", () => {
   itDb("reports an unconfigured workspace without inventing one", async () => {
     const workspaceId = await createWorkspace();
     const value = await tool("get_workspace_context").run({}, readCtx(workspaceId));
@@ -110,7 +111,7 @@ describe("get_workspace_context", () => {
   });
 });
 
-describe("list_saved_artifacts", () => {
+describeWithDb("list_saved_artifacts", () => {
   itDb("never returns another workspace's artifact", async () => {
     const workspaceId = await createWorkspace();
     const otherId = await createWorkspace();
@@ -127,7 +128,7 @@ describe("list_saved_artifacts", () => {
   });
 });
 
-describe("search_evidence", () => {
+describeWithDb("search_evidence", () => {
   itDb("asks the retriever for this workspace, whatever the arguments say", async () => {
     const workspaceId = await createWorkspace();
     const otherId = await createWorkspace();
@@ -151,7 +152,7 @@ describe("search_evidence", () => {
   });
 });
 
-describe("draft_reply", () => {
+describeWithDb("draft_reply", () => {
   it("is the only tool behind vantage.draft", () => {
     expect(tool("draft_reply").requiredScope).toBe(AGENT_DRAFT_SCOPE);
     for (const name of ["get_workspace_context", "list_saved_artifacts", "search_evidence"]) {

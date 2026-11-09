@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { describeWithDb } from "./helpers/db";
 
 import {
   isAllowedRedirectUri,
@@ -87,7 +88,7 @@ describe("redirect URI validation", () => {
   });
 });
 
-describe("POST /oauth/register", () => {
+describeWithDb("POST /oauth/register", () => {
   itDb("registers a public client with a UUID id and no secret", async () => {
     const res = await register({
       client_name: "Claude Code",

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { describeWithDb } from "./helpers/db";
 import { getAuth } from "@/lib/auth/server";
 
 /** The dev email sink logs the code; the test reads it back from there. */
@@ -16,7 +17,7 @@ function uniqueEmail(): string {
   return `otp-${crypto.randomUUID()}@example.com`;
 }
 
-describe("email OTP sign-in", () => {
+describeWithDb("email OTP sign-in", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("creates a user on first sign-in with the emailed code", async () => {

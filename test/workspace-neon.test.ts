@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { describeWithDb } from "./helpers/db";
 
 import { authorizeWorkspace } from "@/lib/workspace/access";
 import { neonArtifactsService } from "@/lib/workspace/neon-backend";
 import { requestWith, signInTestUser } from "./helpers/session";
 
-describe("neon artifacts", () => {
+describeWithDb("neon artifacts", () => {
   it("scopes every operation to the owning workspace", async () => {
     const a = await signInTestUser();
     const b = await signInTestUser();

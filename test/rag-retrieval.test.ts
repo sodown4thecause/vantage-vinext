@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, it } from "vitest";
+import { describeWithDb } from "./helpers/db";
 import { inArray, sql } from "drizzle-orm";
 
 import { sha256Hex } from "@/lib/agent/crypto";
@@ -80,7 +81,7 @@ describe("rrf", () => {
   });
 });
 
-describe("retrieve", () => {
+describeWithDb("retrieve", () => {
   it("finds an exact identifier lexically when dense is unavailable", async () => {
     const ws = await workspace("lexical");
     const evidenceId = await addEvidence(ws, {
@@ -192,6 +193,60 @@ describe("retrieve", () => {
     );
     expect(high.refused).toBe(false);
     expect(high.passages[0]?.score).toBeCloseTo(0.92);
+  });
+
+  it("drops individual passages below the threshold once reranking ran", async () => {
+    const ws = await workspace("threshold");
+    await addEvidence(ws, {
+      title: "Pricing",
+      body: "Pricing starts at ten dollars. Refunds are prorated to the day.",
+      chunks: [
+        { text: "Pricing starts at ten dollars." },
+        { text: "Refunds are prorated to the day." },
+      ],
+    });
+
+    const result = await retrieve(
+      { workspaceId: ws, query: "pricing" },
+      { embed: async () => [unit(1)], rerank: async () => [0.9, 0.2] },
+    );
+
+    // A confident top score must not drag a weak passage along with it.
+    expect(result.refused).toBe(false);
+    expect(result.passages).toHaveLength(1);
+    expect(result.passages[0]?.text).toBe("Pricing starts at ten dollars.");
+  });
+
+  it("scores a passage with its title and heading, not only its body", async () => {
+    const ws = await workspace("heading");
+    await addEvidence(ws, {
+      title: "Security and vulnerability disclosure",
+      body: "Security\n\n## Reporting a vulnerability\nEmail security@vantage.test.",
+      chunks: [
+        {
+          text: "Email security@vantage.test.",
+          headingPath: "Security › Reporting a vulnerability",
+        },
+      ],
+    });
+
+    let seen: string[] = [];
+    await retrieve(
+      { workspaceId: ws, query: "report a vulnerability" },
+      {
+        embed: async () => [unit(1)],
+        rerank: async (_query, contexts) => {
+          seen = contexts;
+          return [0.9];
+        },
+      },
+    );
+
+    // Relevance often lives in the heading ("Reporting a vulnerability"); a
+    // reranker that only reads the body would miss this passage entirely.
+    expect(seen[0]).toContain("Security and vulnerability disclosure");
+    expect(seen[0]).toContain("Reporting a vulnerability");
+    expect(seen[0]).toContain("Email security@vantage.test.");
   });
 
   it("logs a hash of the query, never the query", async () => {

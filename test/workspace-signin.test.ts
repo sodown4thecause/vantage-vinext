@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { describeWithDb } from "./helpers/db";
 import { ensureWorkspaceForUser } from "@/lib/auth/workspace";
 import { getSessionUser } from "@/lib/auth/session";
 import { getAuth } from "@/lib/auth/server";
@@ -12,7 +13,7 @@ function codeFrom(spy: ReturnType<typeof vi.spyOn>, email: string): string {
   return match[1]!;
 }
 
-describe("workspace on sign-in", () => {
+describeWithDb("workspace on sign-in", () => {
   it("creates exactly one workspace per user", async () => {
     const userId = `user-${crypto.randomUUID()}`;
     const first = await ensureWorkspaceForUser(userId, "ada@example.com");
