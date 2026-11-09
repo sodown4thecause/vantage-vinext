@@ -1,0 +1,58 @@
+import { defineCatalog } from "@json-render/core";
+import { schema } from "@json-render/react";
+import { z } from "zod";
+
+const LANES = ["gtm", "seo", "geo", "content"] as const;
+
+/**
+ * The complete vocabulary an agent may emit, and nothing else: the renderer
+ * refuses any other component, and the only actions are the two decisions an
+ * ApprovalCard can carry. Extend this when a lane needs a widget, not before.
+ */
+export const workspaceCatalog = defineCatalog(schema, {
+  components: {
+    Card: {
+      props: z.object({
+        title: z.string(),
+        tone: z.enum(["default", "warning", "success"]).nullable(),
+      }),
+      description: "A titled container that groups the answer below it.",
+    },
+    Metric: {
+      props: z.object({
+        label: z.string(),
+        value: z.string(),
+        delta: z.string().nullable(),
+      }),
+      description: "One headline number with an optional change, such as a score or count.",
+    },
+    DataTable: {
+      props: z.object({
+        columns: z.array(z.string()),
+        rows: z.array(z.array(z.string())),
+      }),
+      description: "Rows of short text for keywords, SERPs, backlinks or referring domains.",
+    },
+    ArtifactCard: {
+      props: z.object({
+        lane: z.enum(LANES),
+        title: z.string(),
+        body: z.string(),
+      }),
+      description: "A saved draft, digest item or artifact from one of the four lanes.",
+    },
+    ApprovalCard: {
+      props: z.object({
+        actionId: z.string(),
+        summary: z.string(),
+        risk: z.string().nullable(),
+      }),
+      description:
+        "Asks the human to approve or deny one gated action (sending, publishing, a paid provider call). Never describe the action as already done.",
+    },
+  },
+  actions: {
+    approve: { description: "Approve the gated action so it may run." },
+    deny: { description: "Deny the gated action; nothing runs." },
+  },
+});
