@@ -37,9 +37,16 @@ export default async function setup(): Promise<void> {
   }
 
   const sql = neon(url);
-  const [row] = await sql`select to_regclass('public.workspaces') as table`;
-  if (row?.table) return;
+  const [row] = await sql`
+    select
+      to_regclass('public.workspaces') as workspaces,
+      to_regclass('drizzle.__drizzle_migrations') as migrations
+  `;
+  if (row?.workspaces && row?.migrations) return;
 
   console.info("[test-setup] applying migrations to the test database");
+  await sql`drop schema if exists drizzle cascade`;
+  await sql`drop schema if exists public cascade`;
+  await sql`create schema public`;
   await migrate(drizzle(url), { migrationsFolder: "./drizzle" });
 }
