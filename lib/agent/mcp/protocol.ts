@@ -19,7 +19,21 @@ export type McpTool = {
   /** JSON Schema for the tool arguments. */
   inputSchema: Record<string, unknown>;
   requiredScope: AgentScope;
+  /** MCP Apps metadata; hosts read `_meta.ui.resourceUri`. */
+  meta?: Record<string, unknown>;
   run(input: Record<string, unknown>, ctx: McpContext): Promise<unknown>;
+};
+
+/**
+ * One resource the server can serve, e.g. the MCP App's `ui://` document.
+ * `read` is stripped before the descriptor reaches the client.
+ */
+export type McpResource = {
+  uri: string;
+  name: string;
+  description?: string;
+  mimeType: string;
+  read(): Promise<{ contents: Array<Record<string, unknown>> }>;
 };
 
 export type McpHttpResult = { status: number; body?: unknown };
@@ -51,6 +65,7 @@ function toolList(tools: McpTool[], scopes: readonly string[]) {
       title: tool.title,
       description: tool.description,
       inputSchema: tool.inputSchema,
+      ...(tool.meta ? { _meta: tool.meta } : {}),
     }));
 }
 
@@ -63,6 +78,7 @@ export async function handleMcpMessage(
   message: unknown,
   ctx: McpContext,
   tools: McpTool[],
+  resources: McpResource[] = [],
 ): Promise<McpHttpResult> {
   if (typeof message !== "object" || message === null || Array.isArray(message)) {
     return error(null, -32600, "Invalid Request");
@@ -87,7 +103,14 @@ export async function handleMcpMessage(
     case "initialize":
       return result(id, {
         protocolVersion: negotiateVersion(params.protocolVersion),
-        capabilities: { tools: { listChanged: false } },
+        capabilities: {
+          tools: { listChanged: false },
+          // Advertised only when there is something to read: hosts use this to
+          // decide whether to fetch the MCP App's `ui://` document.
+          ...(resources.length > 0
+            ? { resources: { listChanged: false } }
+            : {}),
+        },
         serverInfo: { name: "vantage", title: "Vantage", version: "0.1.0" },
         instructions:
           "Vantage finds conversations worth joining and drafts replies. It never posts, " +
@@ -97,6 +120,30 @@ export async function handleMcpMessage(
 
     case "ping":
       return result(id, {});
+
+    case "resources/list":
+      return result(id, {
+        resources: resources.map((resource) => ({
+          uri: resource.uri,
+          name: resource.name,
+          ...(resource.description
+            ? { description: resource.description }
+            : {}),
+          mimeType: resource.mimeType,
+        })),
+      });
+
+    case "resources/templates/list":
+      return result(id, { resourceTemplates: [] });
+
+    case "resources/read": {
+      const uri = typeof params.uri === "string" ? params.uri : "";
+      const resource = resources.find((candidate) => candidate.uri === uri);
+      if (!resource) {
+        return error(id, -32602, `Unknown resource: ${uri || "(missing)"}`);
+      }
+      return result(id, await resource.read());
+    }
 
     case "tools/list":
       return result(id, { tools: toolList(tools, ctx.scopes) });
