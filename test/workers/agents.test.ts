@@ -98,7 +98,11 @@ describe("alarm lane", () => {
     const stub = env.ALARM_PROBE.get(env.ALARM_PROBE.idFromName("probe"));
 
     expect(await stub.armCount()).toBe(0);
-    await stub.arm(0);
+    // Schedule far enough ahead that workerd cannot fire the alarm on its own
+    // before the manual trigger — a zero delay races on fast CI runners and
+    // makes runDurableObjectAlarm() report "nothing pending".
+    const at = await stub.arm(60_000);
+    expect(at).toBeGreaterThan(Date.now());
 
     expect(await runDurableObjectAlarm(stub)).toBe(true);
     expect(await stub.armCount()).toBe(1);
