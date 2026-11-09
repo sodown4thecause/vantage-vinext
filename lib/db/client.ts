@@ -7,12 +7,19 @@ type VantageDb = ReturnType<typeof drizzle<typeof schema>>;
 let cached: VantageDb | undefined;
 
 function getConnectionString(): string {
-  const url =
-    process.env.DATABASE_URL ||
-    process.env.TEST_DATABASE_URL ||
-    process.env.POSTGRES_URL;
+  // Tests must never touch the production branch, even though `.env.local` is
+  // loaded into the process by the vitest setup.
+  const url = process.env.VITEST
+    ? process.env.TEST_DATABASE_URL
+    : process.env.DATABASE_URL ||
+      process.env.TEST_DATABASE_URL ||
+      process.env.POSTGRES_URL;
   if (!url) {
-    throw new Error("DATABASE_URL is not configured");
+    throw new Error(
+      process.env.VITEST
+        ? "TEST_DATABASE_URL is not configured"
+        : "DATABASE_URL is not configured",
+    );
   }
   return url;
 }

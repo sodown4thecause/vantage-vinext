@@ -24,5 +24,8 @@ export default defineConfig({
     environment: "node",
     include: ["test/**/*.test.{ts,mts}"],
     setupFiles: ["./test/setup.ts"],
+    // The database tests share one test database; the migration test resets it,
+    // so files run in order rather than concurrently.
+    fileParallelism: false,
   },
 });
