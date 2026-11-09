@@ -24,6 +24,9 @@ export default defineConfig({
     environment: "node",
     include: ["test/**/*.test.{ts,mts}"],
     setupFiles: ["./test/setup.ts"],
+    // Applies pending migrations once, so a single database test file runs on a
+    // valid schema even when the migration test has not run first.
+    globalSetup: ["./test/global-setup.ts"],
     // The database tests share one test database; the migration test resets it,
     // so files run in order rather than concurrently.
     fileParallelism: false,
