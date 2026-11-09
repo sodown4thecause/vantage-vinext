@@ -52,7 +52,8 @@ export async function signInTestUser(): Promise<TestSession> {
       }),
     );
     if (signedIn.status !== 200) {
-      throw new Error(`sign-in failed: ${signedIn.status}`);
+      const body = await signedIn.text().catch(() => "");
+      throw new Error(`sign-in failed: ${signedIn.status} ${body}`);
     }
 
     const cookie = signedIn.headers
