@@ -123,3 +123,66 @@ describe("POST /api/workspace/artifacts", () => {
     expect(body.message).toContain("200");
   });
 });
+
+describe("DELETE /api/workspace/artifacts/[id]", () => {
+  async function loadDeleteRoute() {
+    return await import("@/app/api/workspace/artifacts/[id]/route");
+  }
+
+  const del = (id: string, query: string) =>
+    new Request(`https://vantage.test/api/workspace/artifacts/${id}${query}`, {
+      method: "DELETE",
+    });
+
+  it("400s invalid id or workspaceId before authorization", async () => {
+    const { DELETE } = await loadDeleteRoute();
+    const badId = await DELETE(del("not-a-uuid", `?workspaceId=${DEV_WORKSPACE_ID}`), {
+      params: Promise.resolve({ id: "not-a-uuid" }),
+    });
+    expect(badId.status).toBe(400);
+    expect(await badId.json()).toEqual({ error: "invalid_request" });
+
+    const badWs = await DELETE(del(DEV_WORKSPACE_ID, "?workspaceId=bad"), {
+      params: Promise.resolve({ id: DEV_WORKSPACE_ID }),
+    });
+    expect(badWs.status).toBe(400);
+    expect(await badWs.json()).toEqual({ error: "invalid_request" });
+  });
+
+  it("403s a workspace the caller cannot access", async () => {
+    const { DELETE } = await loadDeleteRoute();
+    const res = await DELETE(del(DEV_WORKSPACE_ID, `?workspaceId=${OTHER_WORKSPACE_ID}`), {
+      params: Promise.resolve({ id: DEV_WORKSPACE_ID }),
+    });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "forbidden" });
+  });
+
+  it("404s when the artifact does not exist in the workspace, and 204s on delete", async () => {
+    const { POST, GET } = await loadRoute();
+    const { DELETE } = await loadDeleteRoute();
+
+    const missingId = "00000000-0000-4000-8000-000000000099";
+    const missing = await DELETE(del(missingId, `?workspaceId=${DEV_WORKSPACE_ID}`), {
+      params: Promise.resolve({ id: missingId }),
+    });
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toEqual({ error: "not_found" });
+
+    const created = (await (await POST(post(validBody))).json()) as {
+      artifact: { id: string };
+    };
+    const deleted = await DELETE(
+      del(created.artifact.id, `?workspaceId=${DEV_WORKSPACE_ID}`),
+      { params: Promise.resolve({ id: created.artifact.id }) },
+    );
+    expect(deleted.status).toBe(204);
+    expect(await deleted.text()).toBe("");
+
+    const after = (await (await GET(get(`?workspaceId=${DEV_WORKSPACE_ID}`))).json()) as {
+      artifacts: unknown[];
+    };
+    expect(after.artifacts).toEqual([]);
+  });
+});
+

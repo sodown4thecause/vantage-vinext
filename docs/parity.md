@@ -30,6 +30,9 @@ Selection covers the user-specified high-value surfaces: auth callback, workspac
 |---|---|---|
 | `GET,POST /api/workspace/first-scan` | `app/api/workspace/first-scan/route.ts` behind `lib/scan` (`ScanService`); page at `app/workspace/page.tsx` | `test/first-scan-route.test.ts`, `test/workspace-page.test.ts`, parity contract test |
 | `GET,POST /api/workspace/artifacts` | `app/api/workspace/artifacts/route.ts` behind `lib/workspace` (`ArtifactsService`, ported `blocks.ts` schemas); saved-items section on `app/workspace/page.tsx` | `test/artifacts-route.test.ts`, `test/workspace-page.test.ts`, parity contract test |
+| `DELETE /api/workspace/artifacts/[id]` | `app/api/workspace/artifacts/[id]/route.ts` behind `lib/workspace` (`ArtifactsService.delete`) | `test/artifacts-route.test.ts`, parity contract test |
+| `GET /auth.md` | `app/auth.md/route.ts` + `app/.well-known/oauth-protected-resource/route.ts` + `app/.well-known/oauth-authorization-server/route.ts` behind `lib/agent` | `test/agent-auth-surface.test.ts`, parity contract test |
+
 
 The data adapters (`lib/scan/memory-repository.ts`, `lib/workspace/memory-backend.ts`) are in-memory and selected only by `VANTAGE_BACKEND=memory`; the production default fails closed (no caller is authorized), so nothing is invented before Slice 3 wires Neon.
 
