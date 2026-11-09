@@ -13,7 +13,7 @@ export async function GET(req: Request) {
     .uuid()
     .safeParse(new URL(req.url).searchParams.get("workspaceId"));
   if (!parsed.success) return notFound();
-  if (!(await authorizeWorkspace(parsed.data)).ok) return notFound();
+  if (!(await authorizeWorkspace(parsed.data, req)).ok) return notFound();
 
   try {
     const status = await getScanService().getFirstScanStatus(parsed.data);
@@ -35,7 +35,7 @@ export async function POST(req: Request) {
     .object({ workspaceId: z.uuid() })
     .safeParse(await req.json().catch(() => null));
   if (!parsed.success) return notFound();
-  if (!(await authorizeWorkspace(parsed.data.workspaceId)).ok) return notFound();
+  if (!(await authorizeWorkspace(parsed.data.workspaceId, req)).ok) return notFound();
 
   const result = await getScanService().startFirstScan(parsed.data.workspaceId, true);
   return Response.json(result, {

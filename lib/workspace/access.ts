@@ -1,10 +1,11 @@
+import { getSessionUser } from "@/lib/auth/session";
+
 /**
  * Workspace authorization, shared by every workspace route and page.
  *
- * No Neon Auth wiring yet (Slice 3). The in-memory backend authorizes exactly
- * one dev workspace; the default fails closed with 401 because there is no
- * session to verify. Routes decide how to surface that: artifacts returns the
- * status, first-scan collapses it to 404 so it cannot be used to enumerate.
+ * Two backends: the in-memory one authorizes exactly one dev workspace, and the
+ * Neon one resolves the session cookie and requires membership. Routes that
+ * have the request pass it; server components fall back to `next/headers`.
  */
 export const DEV_WORKSPACE_ID = "00000000-0000-4000-8000-000000000001";
 
@@ -17,11 +18,32 @@ export function memoryBackend(): boolean {
   return process.env.VANTAGE_BACKEND === "memory";
 }
 
+export async function requestFromHeaders(): Promise<Request | null> {
+  try {
+    // Imported lazily so route tests that pass a Request never load it.
+    const { headers } = await import("next/headers");
+    const incoming = await headers();
+    return new Request("http://localhost/", { headers: new Headers(incoming) });
+  } catch {
+    return null;
+  }
+}
+
 export async function authorizeWorkspace(
   workspaceId: string,
+  req?: Request,
 ): Promise<WorkspaceAuthorization> {
-  if (!memoryBackend()) return { ok: false, status: 401 };
-  return workspaceId === DEV_WORKSPACE_ID
-    ? { ok: true, userId: "dev-user" }
-    : { ok: false, status: 403 };
+  if (memoryBackend()) {
+    return workspaceId === DEV_WORKSPACE_ID
+      ? { ok: true, userId: "dev-user" }
+      : { ok: false, status: 403 };
+  }
+
+  const request = req ?? (await requestFromHeaders());
+  if (!request) return { ok: false, status: 401 };
+
+  const user = await getSessionUser(request);
+  if (!user) return { ok: false, status: 401 };
+  if (user.workspaceId !== workspaceId) return { ok: false, status: 403 };
+  return { ok: true, userId: user.userId };
 }

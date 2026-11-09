@@ -1,4 +1,5 @@
 import { memoryBackend } from "./access";
+import { neonArtifactsService } from "./neon-backend";
 import type { ArtifactsService } from "./artifacts";
 import { memoryArtifactsService } from "./memory-backend";
 
@@ -23,5 +24,9 @@ const unavailableArtifactsService: ArtifactsService = {
 
 
 export function getArtifactsService(): ArtifactsService {
-  return memoryBackend() ? memoryArtifactsService : unavailableArtifactsService;
+  if (memoryBackend()) return memoryArtifactsService;
+  if (process.env.DATABASE_URL || process.env.TEST_DATABASE_URL) {
+    return neonArtifactsService;
+  }
+  return unavailableArtifactsService;
 }
