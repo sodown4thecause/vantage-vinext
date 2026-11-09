@@ -4,7 +4,6 @@ import { inArray } from "drizzle-orm";
 import { AGENT_DRAFT_SCOPE, AGENT_READ_SCOPE } from "@/lib/agent/config";
 import type { McpContext } from "@/lib/agent/mcp/protocol";
 import { agentTools } from "@/lib/agent/mcp/tools";
-import type { McpContext } from "@/lib/agent/mcp/protocol";
 import { getDb } from "@/lib/db/client";
 import { savedArtifacts, workspaces, workspaceContext } from "@/lib/db/schema";
 import type { RetrievalResult } from "@/lib/rag/retrieve";
