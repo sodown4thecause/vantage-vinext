@@ -29,10 +29,15 @@ Read `docs/product-frame.md` too — it is the product story (the GTM workspace 
 
 ## Status
 - [x] Repo created with AGENTS.md spec
-- [x] Scaffold merged (PR #11) — vinext 1.4.4 baseline, CI green (build 825ms)
-- [x] ADR merged (PR #12) — `docs/adr/agentic-workspace.md`
-- [ ] Slices 2-5, 7, 9, 10 landed
-- [ ] Parity report delivered to Liam
+- [x] Scaffold merged (PR #11) — vinext baseline, CI green
+- [x] ADR + design docs merged (PR #12, #34, #36) — `docs/adr/agentic-workspace.md`, D1–D9
+- [x] Slice 2 — pages + API routes: home, blog, workspace console, artifacts, interview (PRs #33, #37, #41, #44)
+- [x] Slice 3 — Neon schema/migrations, human sign-in, agent OAuth 2.1, hybrid retrieval (PR #42)
+- [x] Slice 4 — hourly cron + scan queue + durable scan workflow (PR #57)
+- [x] Slice 5 — in-repo MDX blog pipeline (PR #18)
+- [x] Slice 7 — workspace-scoped approvals + ApprovalCard console (PRs #55, #58, #59)
+- [x] Parity map + measurement report delivered — [`docs/parity.md`](docs/parity.md) (issue #6)
+- [ ] Slice 9 (agent surfaces: skills + MCP tools), Slice 10 (remaining source adapters), #15 PostHog, #17 DO test lane, #35 Directus spike
 
 ## Architecture: agentic workspace (7 Nov)
 This rebuild is an **agentic workspace**, not an app with AI features: every product feature first exists as a named `Agent` (Cloudflare Agents SDK Durable Object), the UI is a console over live agents, and one orchestrator drives feature agents via agents-as-tools. Full spec: `AGENTS.md` (Architecture intent) + issue #8. Porting rule: every slice PR names its owning Agent class or it does not merge.
