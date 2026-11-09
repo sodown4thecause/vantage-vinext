@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { ANALYTICS_EVENTS, approvalDecisionProperties } from "@/lib/analytics/events";
+import { requestAnalytics } from "@/lib/analytics/posthog";
 import { getApprovalsService } from "@/lib/approvals/service";
 import { ApprovalServiceError } from "@/lib/approvals/types";
 import { authorizeWorkspace } from "@/lib/workspace/access";
@@ -38,6 +40,24 @@ export async function POST(
       decision,
       authorization.userId,
     );
+
+    const { analytics, context } = await requestAnalytics();
+    analytics?.capture(
+      decision === "approve"
+        ? ANALYTICS_EVENTS.approvalGranted
+        : ANALYTICS_EVENTS.approvalDenied,
+      authorization.userId,
+      approvalDecisionProperties({
+        workspaceId,
+        approvalId: approval.id,
+        provider: approval.provider,
+        action: approval.action,
+        estimateUsd: approval.estimateUsd,
+        decision,
+      }),
+      context,
+    );
+
     return Response.json({ approval });
   } catch (error) {
     if (error instanceof ApprovalServiceError) {

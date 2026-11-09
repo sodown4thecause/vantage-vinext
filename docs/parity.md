@@ -148,7 +148,7 @@ Generated from the OpenNext build. `Auth` is the guard the baseline source appli
 | R2 | artifact blobs (`ARTIFACTS`) | — | not ported |
 | Vectorize | baseline vector index | — (deliberate: pgvector is the plan, D1) | not ported (by design) |
 | Polar billing | checkout/portal/webhook | — | not ported |
-| PostHog analytics | product analytics via proxy Worker | — (issue #15) | not ported |
+| PostHog analytics | product analytics | `lib/analytics` (`posthog-node` workerd edge export; env-gated, `flushAt: 1`, `flushInterval: 0`) | **ported** (direct Cloud, no proxy Worker) |
 | Resend | sign-in code + digest email | `lib/auth/email.ts` | **ported** (OTP only) |
 
 ## Measurements (this repo vs OpenNext baseline)
@@ -163,9 +163,10 @@ Method: local builds on this VM (2026-11-09, warmed pnpm store, no deploy). "Ope
 | Build output (excl. source maps) | `.open-next` **39.3 MB** (server `handler.mjs` 11.1 MB) | **2.7 MB** | `find -size` sum |
 | Server/Worker entry | `worker.js` 2.2 KB (wrapper) + `server-functions/default/handler.mjs` 11.1 MB | `bundle/index.js` 252 KB raw / **65 KB gzip** | `ls -l`, `gzip -c \| wc -c` |
 | SSR bundle | (inside `handler.mjs`) | `bundle/ssr/index.js` 294 KB raw / **92 KB gzip** | same |
+| Analytics addition (`posthog-node` 5.64.0) | — | main bundle +303 B raw / +103 B gzip; lazy `posthog-*.js` chunk 184.5 KiB raw / **56.1 KiB gzip**; output 2.69 → 2.87 MB non-map | `pnpm build`, baseline `8564cb7` vs change, 2026-11-09 |
 | Cold-start CPU | unknown | unknown | needs a deploy (checkpoint) |
 | Request latency p50/p95 | unknown | unknown | needs a deploy (checkpoint) |
-| Test suite | baseline `vitest` | **52 files / 340 tests** — 44 files (276 tests) run; 8 DB-backed files skipped without `TEST_DATABASE_URL`; parity contract + live smoke included | `pnpm test` |
+| Test suite | baseline `vitest` | **54 files / 358 tests** — 46 files (294 tests) run; 8 DB-backed files skipped without `TEST_DATABASE_URL`; parity contract, live smoke, analytics included | `pnpm test` |
 
 Reading: the vinext Worker build is ~3× faster and its shipped bundle is ~14× smaller (2.7 MB vs 39.3 MB) than the OpenNext adapter bundle, with the main bundle at 65 KB gzip. CPU and latency stay `unknown` rather than guessed — they are only meaningful against a deployed endpoint.
 
@@ -187,6 +188,7 @@ Nothing below is created yet. This is the exact set a first `vantage-vinext-stag
 - `NEXT_PUBLIC_APP_URL` — var (build-time).
 - `RESEND_API_KEY` — secret (sign-in OTP; must be set before any production sign-in).
 - `FIRECRAWL_API_KEY`, `FIRECRAWL_CREDIT_USD`, `SCAVIO_API_KEY` — secrets/vars for collection.
+- `POSTHOG_PROJECT_TOKEN` — secret; analytics is a no-op until it is set (no client is built). `POSTHOG_HOST` — var, defaults to `https://us.i.posthog.com`.
 - `ENABLE_PUBLIC_PING` — var, **must stay unset/false** outside test/staging (fail-closed 404).
 - `VANTAGE_BACKEND` (`memory` only for tests; unset in staging → fail-closed until Neon is wired).
 

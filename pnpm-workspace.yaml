@@ -17,3 +17,6 @@ minimumReleaseAgeExclude:
   - miniflare@5.20261109.0-beta
   - workerd@1.20261109.1
   - wrangler@4.159.0
+  - "@posthog/core@1.65.0"
+  - "@posthog/types@1.422.0"
+  - posthog-node@5.64.0
