@@ -41,6 +41,14 @@ export function createArtifact(
   return view;
 }
 
+export function deleteArtifact(workspaceId: string, id: string): boolean {
+  const list = artifacts.get(workspaceId) ?? [];
+  const next = list.filter((item) => item.id !== id);
+  if (next.length === list.length) return false;
+  artifacts.set(workspaceId, next);
+  return true;
+}
+
 export const memoryArtifactsService: ArtifactsService = {
   async list(workspaceId) {
     return (artifacts.get(workspaceId) ?? []).slice(0, MAX_SAVED_ARTIFACTS);
@@ -51,4 +59,8 @@ export const memoryArtifactsService: ArtifactsService = {
   async create(workspaceId, input) {
     return createArtifact(workspaceId, input);
   },
+  async delete(workspaceId, id) {
+    return deleteArtifact(workspaceId, id);
+  },
 };
+

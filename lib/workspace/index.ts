@@ -16,7 +16,11 @@ const unavailableArtifactsService: ArtifactsService = {
   async create() {
     throw new Error("Artifacts backend is not configured");
   },
+  async delete() {
+    throw new Error("Artifacts backend is not configured");
+  },
 };
+
 
 export function getArtifactsService(): ArtifactsService {
   return memoryBackend() ? memoryArtifactsService : unavailableArtifactsService;

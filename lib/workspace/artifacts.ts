@@ -33,4 +33,6 @@ export interface ArtifactsService {
   list(workspaceId: string): Promise<SavedArtifactView[]>;
   count(workspaceId: string): Promise<number>;
   create(workspaceId: string, input: CreateArtifactInput): Promise<SavedArtifactView>;
+  delete(workspaceId: string, id: string): Promise<boolean>;
 }
+
