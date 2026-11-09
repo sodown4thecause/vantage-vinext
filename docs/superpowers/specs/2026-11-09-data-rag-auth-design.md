@@ -18,7 +18,8 @@ service functions with the same scopes.
 - App-store listings for ChatGPT, Claude or Grok. MCP + skills + `auth.md` first; listings later.
 - Moving off Postgres, or adopting D1/SQLite as the primary store.
 - Multi-region active-active, or an availability SLA on free tiers.
-- Billing, CMS, marketing site. The reference template has these; we take its patterns, not its product.
+- Billing, CMS, marketing site in this phase. When billing is built, it uses **Polar** (not Stripe),
+  which reinforces rejecting the reference template's Stripe surface.
 - Vector-store migration. Vectorize stays an escape hatch, not a plan.
 
 ## Constraints
@@ -212,8 +213,9 @@ Reference pin: `LubomirGeorgiev/cloudflare-workers-nextjs-saas-template@41b95c24
 | e2e harness (`test:e2e`, `check:vinext`, `check:startup`) | adopt the split and boot-the-worker e2e (closes #30) |
 
 **Rejected outright:** Lucia/KV sessions (replaced by WorkOS + our OAuth 2.1 AS, D3), D1/SQLite
-dialect and all 20 migrations (Neon pg-core, fresh chain), `[locale]` routing, Stripe, CMS, i18n,
-admin billing, and any crypto where Workers OAuth Provider is the maintained implementation.
+dialect and all 20 migrations (Neon pg-core, fresh chain), `[locale]` routing, Stripe (billing will
+use Polar when the time comes), CMS, i18n, admin billing, and any crypto where Workers OAuth Provider
+is the maintained implementation.
 
 ## Testing
 
