@@ -5,6 +5,8 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
+  pgEnum,
   pgTable,
   primaryKey,
   real,
@@ -313,6 +315,63 @@ export const oauthTokens = pgTable(
   (table) => [
     index("oauth_tokens_workspace_idx").on(table.workspaceId),
     index("oauth_tokens_family_idx").on(table.rotatedFrom),
+  ],
+);
+
+/* -------------------------------------------------------------------------- */
+/* Scan runs                                                                   */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Lifecycle of one scan. `queued`/`running` count as active: the partial unique
+ * index below allows at most one active run per workspace, which is what makes a
+ * duplicate enqueue or a retried message a no-op instead of a double scan.
+ */
+export const scanRunStatus = pgEnum("scan_run_status", [
+  "queued",
+  "running",
+  "done",
+  "partial",
+  "failed",
+]);
+
+export const scanRunKind = pgEnum("scan_run_kind", ["first", "scheduled"]);
+
+export const scanRuns = pgTable(
+  "scan_runs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    kind: scanRunKind("kind").notNull(),
+    status: scanRunStatus("status").notNull().default("queued"),
+    /** Documents read, relevant after scoring, and picked for the queue. */
+    read: integer("read").notNull().default(0),
+    relevant: integer("relevant").notNull().default(0),
+    picked: integer("picked").notNull().default(0),
+    costUsd: numeric("cost_usd", { precision: 12, scale: 6 })
+      .notNull()
+      .default("0"),
+    capped: boolean("capped").notNull().default(false),
+    /** Incremented on every claim, so a retried message is visible in the row. */
+    attempts: integer("attempts").notNull().default(0),
+    error: text("error"),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("scan_runs_workspace_idx").on(table.workspaceId, table.createdAt),
+    index("scan_runs_status_idx").on(table.status, table.createdAt),
+    uniqueIndex("scan_runs_active_unique")
+      .on(table.workspaceId)
+      .where(sql`${table.status} in ('queued', 'running')`),
   ],
 );
 
