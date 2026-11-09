@@ -1,28 +1,21 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-export type WorkspaceLane = "gtm" | "seo" | "geo" | "content";
+import { LANE_LABELS, WORKSPACE_LANES, type WorkspaceLane } from "@/lib/workspace/lanes";
 
-const LANES: { key: WorkspaceLane; label: string; path: string }[] = [
-  { key: "gtm", label: "GTM", path: "/workspace" },
-  { key: "seo", label: "SEO", path: "/workspace/seo" },
-  { key: "geo", label: "GEO", path: "/workspace/geo" },
-  { key: "content", label: "Content", path: "/workspace/content" },
-];
+export type { WorkspaceLane };
 
 export function WorkspaceFrame({
   children,
   workspaceId,
   active,
-  title,
 }: {
   children: ReactNode;
   workspaceId: string;
   active: WorkspaceLane;
-  title?: string;
 }) {
   const q = `?workspaceId=${encodeURIComponent(workspaceId)}`;
-  const heading = title ?? LANES.find((l) => l.key === active)?.label ?? "Workspace";
+  const heading = LANE_LABELS[active];
   return (
     <div className="min-h-screen bg-slate-50 text-slate-950 md:flex">
       <a
@@ -31,10 +24,7 @@ export function WorkspaceFrame({
       >
         Skip to content
       </a>
-      <aside
-        className="border-b border-slate-200 bg-white px-4 py-4 md:sticky md:top-0 md:flex md:h-screen md:w-56 md:flex-col md:border-b-0 md:border-r"
-        aria-label="Workspace navigation"
-      >
+      <aside className="border-b border-slate-200 bg-white px-4 py-4 md:sticky md:top-0 md:flex md:h-screen md:w-56 md:flex-col md:border-b-0 md:border-r">
         <div className="mb-4 px-2 text-sm font-semibold tracking-tight text-slate-900">
           contextfor.dev
         </div>
@@ -43,7 +33,7 @@ export function WorkspaceFrame({
             Workspace
           </p>
           <ul className="flex gap-1 overflow-x-auto md:flex-col md:overflow-visible">
-            {LANES.map((lane) => {
+            {WORKSPACE_LANES.map((lane) => {
               const current = lane.key === active;
               return (
                 <li key={lane.key}>
@@ -51,7 +41,7 @@ export function WorkspaceFrame({
                     href={`${lane.path}${q}`}
                     aria-current={current ? "page" : undefined}
                     className={[
-                      "block whitespace-nowrap rounded-md px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400",
+                      "block whitespace-nowrap rounded-md px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2",
                       current
                         ? "bg-slate-900 font-medium text-white"
                         : "text-slate-700 hover:bg-slate-100 hover:text-slate-900",
@@ -65,7 +55,7 @@ export function WorkspaceFrame({
           </ul>
         </nav>
       </aside>
-      <main id="main" className="min-w-0 flex-1 px-6 py-8">
+      <main id="main" tabIndex={-1} className="min-w-0 flex-1 px-6 py-8">
         <header className="mx-auto mb-6 max-w-3xl">
           <h1 className="text-2xl font-semibold text-slate-950">{heading}</h1>
         </header>
