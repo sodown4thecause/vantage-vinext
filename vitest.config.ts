@@ -23,6 +23,9 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["test/**/*.test.{ts,mts}"],
+    // DO tests run in workerd via vitest.workers.config.ts; keep them out of
+    // the Node lane, which has no cloudflare:test module.
+    exclude: ["test/workers/**"],
     setupFiles: ["./test/setup.ts"],
     // Applies pending migrations once, so a single database test file runs on a
     // valid schema even when the migration test has not run first.
