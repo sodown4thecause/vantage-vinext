@@ -21,13 +21,21 @@ export function ScanButton({ workspaceId }: { workspaceId: string }) {
   }
 
   return (
-    <button
-      type="button"
-      onClick={start}
-      disabled={state === "sending"}
-      className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
-    >
-      {state === "sending" ? "Starting…" : "Run first scan"}
-    </button>
+    <div className="flex flex-col items-end gap-2">
+      <button
+        type="button"
+        onClick={start}
+        disabled={state === "sending"}
+        aria-busy={state === "sending"}
+        className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:opacity-60"
+      >
+        {state === "sending" ? "Starting…" : "Run first scan"}
+      </button>
+      {state === "error" ? (
+        <p role="alert" className="text-sm text-red-700">
+          Could not start the scan. Please try again.
+        </p>
+      ) : null}
+    </div>
   );
 }

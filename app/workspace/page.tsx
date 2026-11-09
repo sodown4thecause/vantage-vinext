@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
+import { WorkspaceFrame } from "@/components/workspace-frame";
 import { getScanService } from "@/lib/scan";
-import type { ScanStatus } from "@/lib/scan/types";
+import type { FirstScanStatusView, ScanStatus } from "@/lib/scan/types";
 import { getArtifactsService } from "@/lib/workspace";
 import { authorizeWorkspace } from "@/lib/workspace/access";
 import { LANE_LABELS, type SavedArtifactView } from "@/lib/workspace/artifacts";
@@ -35,9 +36,9 @@ async function savedOrEmpty(workspaceId: string): Promise<SavedArtifactView[]> {
 }
 
 /**
- * Slice 2 vertical slices: the console's first-scan and saved-items surfaces.
- * Data comes through lib/scan and lib/workspace, so Slice 3 swaps Neon in
- * without changing this page.
+ * GTM lane console: first-scan and saved-items surfaces. Data comes through
+ * lib/scan and lib/workspace, so Slice 3 swaps Neon in without changing this
+ * page.
  */
 export default async function WorkspacePage({
   searchParams,
@@ -55,59 +56,78 @@ export default async function WorkspacePage({
         <p role="alert" className="text-red-700">
           Unable to load this workspace.
         </p>
+        <p className="mt-4 text-sm">
+          <a href="/" className="text-slate-900 underline">
+            Return to home
+          </a>
+        </p>
       </main>
     );
   }
 
-  const [status, artifacts] = await Promise.all([
-    getScanService().getFirstScanStatus(workspaceId),
-    savedOrEmpty(workspaceId),
-  ]);
-  const run = status.run;
+  let status: FirstScanStatusView | null = null;
+  let scanUnavailable = false;
+  try {
+    status = await getScanService().getFirstScanStatus(workspaceId);
+  } catch {
+    console.error("[workspace page] scan status unavailable");
+    scanUnavailable = true;
+  }
+  const artifacts = await savedOrEmpty(workspaceId);
+  const run = status?.run ?? null;
 
   return (
-    <main className="min-h-screen bg-slate-50 px-6 py-10 text-slate-950">
-      <section className="mx-auto flex max-w-3xl flex-col gap-6">
-        <h1 className="text-3xl font-semibold">GTM workspace</h1>
-
+    <WorkspaceFrame workspaceId={workspaceId} active="gtm">
+      <section className="flex flex-col gap-6">
         <div className="rounded-lg border border-slate-200 bg-white p-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <h2 className="text-lg font-semibold">First scan</h2>
             <ScanButton workspaceId={workspaceId} />
           </div>
 
-          <p className="mt-4 text-sm text-slate-700">
-            Status:{" "}
-            <span className="font-medium">
-              {run ? STATUS_LABEL[run.status] : "Not started"}
-            </span>
-          </p>
+          {scanUnavailable ? (
+            <p role="alert" className="mt-4 text-sm text-red-700">
+              Scan status is unavailable right now. The console will retry on the
+              next load.
+            </p>
+          ) : (
+            <>
+              <p className="mt-4 text-sm text-slate-700">
+                Status:{" "}
+                <span className="font-medium">
+                  {run ? STATUS_LABEL[run.status] : "Not started"}
+                </span>
+              </p>
 
-          {run ? (
-            <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-              <div>
-                <dt className="text-slate-500">Read</dt>
-                <dd className="font-medium">{run.read}</dd>
-              </div>
-              <div>
-                <dt className="text-slate-500">Relevant</dt>
-                <dd className="font-medium">{run.relevant}</dd>
-              </div>
-              <div>
-                <dt className="text-slate-500">Picked</dt>
-                <dd className="font-medium">{run.picked}</dd>
-              </div>
-              <div>
-                <dt className="text-slate-500">Cost</dt>
-                <dd className="font-medium">${run.costUsd}</dd>
-              </div>
-            </dl>
-          ) : null}
+              {run ? (
+                <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+                  <div>
+                    <dt className="text-slate-500">Read</dt>
+                    <dd className="font-medium">{run.read}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">Relevant</dt>
+                    <dd className="font-medium">{run.relevant}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">Picked</dt>
+                    <dd className="font-medium">{run.picked}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">Cost</dt>
+                    <dd className="font-medium">${run.costUsd}</dd>
+                  </div>
+                </dl>
+              ) : null}
 
-          <p className="mt-4 text-sm text-slate-600">{status.reason}</p>
-          <p className="mt-2 text-sm text-slate-500">
-            Next scan: {new Date(status.nextScanAt).toUTCString()}
-          </p>
+              <p className="mt-4 text-sm text-slate-600">{status?.reason}</p>
+              {status ? (
+                <p className="mt-2 text-sm text-slate-500">
+                  Next scan: {new Date(status.nextScanAt).toUTCString()}
+                </p>
+              ) : null}
+            </>
+          )}
         </div>
 
         <div className="rounded-lg border border-slate-200 bg-white p-6">
@@ -130,6 +150,6 @@ export default async function WorkspacePage({
           )}
         </div>
       </section>
-    </main>
+    </WorkspaceFrame>
   );
 }
