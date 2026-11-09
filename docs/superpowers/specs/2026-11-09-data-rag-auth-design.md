@@ -18,8 +18,9 @@ service functions with the same scopes.
 - App-store listings for ChatGPT, Claude or Grok. MCP + skills + `auth.md` first; listings later.
 - Moving off Postgres, or adopting D1/SQLite as the primary store.
 - Multi-region active-active, or an availability SLA on free tiers.
-- Billing, CMS, marketing site in this phase. When billing is built, it uses **Polar** (not Stripe),
-  which reinforces rejecting the reference template's Stripe surface.
+- Billing and a marketing site in this phase. When billing is built it uses **Polar** (not Stripe),
+  which reinforces rejecting the reference template's Stripe surface. A CMS is in scope only as the
+  internal content plane in D8; the blog stays in-repo MDX.
 - Vector-store migration. Vectorize stays an escape hatch, not a plan.
 
 ## Constraints
@@ -142,6 +143,66 @@ paid API behind a public function URL that requires its own bearer token, so it 
 adapter behind the existing source policy (Firecrawl primary), never as a deploy surface of ours.
 Brand-retrieve is the first thing worth trying there.
 
+### D8 — Directus is the internal content plane, never a tenant data plane
+
+Directus v11.12+ runs on a container host and introspects the Neon database. It is the only component
+that writes content collections, and it never serves user traffic.
+
+Why it fits: it adapts to an existing SQL schema instead of generating one, so Neon stays authoritative
+(Payload owns and generates its schema, which would mean a second migration chain). Studio, Flows,
+files and roles give humans an editor without an admin panel inside the Worker. Native MCP (v11.12+)
+plus Agent Skills make that plane agent-reachable for internal editors on day one.
+
+The boundary is an allowlist, enforced three ways:
+
+- **Allowed collections:** `site_content`, `changelog_entries`, `docs_pages`, `email_templates`,
+  `artifact_templates`, `media_files`.
+- **Denied:** `workspaces`, `workspace_members`, `users`, `evidence`, `chunks`, `artifacts`,
+  `citations`, `credentials`, `oauth_clients`, `oauth_grants`, `approvals`, `usage`, `runs`.
+- **Enforcement:** a dedicated Postgres role with no privileges on denied tables (the real control);
+  `test/content-plane.allowlist.test.ts` failing if a denied table appears in the Directus schema
+  snapshot or if a Worker route imports a Directus client; and no public route to the instance.
+
+Runtime and publishing:
+
+- Node/Koa container, separate deploy target, behind Cloudflare Access. Not a Worker, not a public
+  agent surface; `SERVE_APP` is internal only.
+- Directus writes; the Worker reads *published* content at build time through the same loader shape as
+  MDX, with a signed webhook only invalidating cache. Directus downtime therefore cannot 500 a user
+  request — the last built content keeps serving.
+- Customer agents never touch Directus; they use our `apiOperation` → MCP surface. Directus's own MCP
+  is for internal editors.
+
+License: MSCL-1.0-GPL. Free core tier; higher limits and some features need a paid licence or the Open
+Innovation Grant, and offering it as a competing hosted service is excluded. Verify tier limits before
+relying on Flows or SSO. The blog stays MDX (standing rule); Directus is not the blog.
+
+### D9 — PostHog is the product analytics plane; Workers Observability stays the error plane
+
+PostHog Cloud (US or EU region) is the only product analytics vendor. It is not in the request path.
+
+- **Client:** `posthog-js` in the console, `api_host` pointing at a first-party reverse proxy on our own
+  subdomain (Cloudflare Worker, the documented pattern). The subdomain is deliberately not
+  `analytics`/`tracking`/`posthog`/`telemetry`; the proxy strips cookies and non-PostHog authorization,
+  forwards `CF-Connecting-IP` as `X-Forwarded-For`, and caches `/static/*` and `/array/*`.
+- **Server:** capture from the Worker with a plain `fetch` to `/capture/` — no Node SDK — inside
+  `ctx.waitUntil`, so a PostHog outage cannot fail or slow a user request.
+- **Surface tagging:** every event carries the `operation_id` from `apiOperation` plus
+  `surface: web | mcp | agent | cron`. That is how we learn whether agent traffic is actually growing
+  without instrumenting a second path.
+- **Privacy:** `person_profiles: "identified_only"`, `distinct_id` is our user UUID, no evidence text,
+  no email or workspace name in properties, inputs masked, session replay off by default on
+  evidence-bearing screens and masked elsewhere. Region chosen once (EU if we need GDPR default).
+- **Errors:** Workers Observability remains primary (Sentry is dropped per `AGENTS.md`); PostHog's
+  `captureException` is at most a secondary, sampled copy.
+- **Flags:** rollout and kill-switches use PostHog feature flags rather than bespoke config rows.
+- **Contract:** `test/analytics.events.test.ts` pins event names and required properties, so a rename
+  breaks CI instead of silently emptying a dashboard. Same discipline as the parity pins.
+- **Ceiling:** free tier is 1M events, 5K recordings, 1M flag requests and 100K exceptions per month,
+  **one project**, 1-year retention, and usage stops at the limit instead of billing. Agent traffic is
+  high-volume, so per-run aggregates are captured rather than per-tool-call events; the billing limit
+  stays at $0 on the free plan.
+
 ## Data model (first cut)
 
 ```
@@ -254,7 +315,10 @@ AI Search ($0.75/1k semantic queries after 1k) is only for the public docs corpu
 2. **Slice 3b:** OAuth 2.1 authorize/token/consent + `/mcp` derived tools + connect guides; the parity
    pins for `/api/auth/[...path]` and `/api/mcp` go green.
 3. **Slice 3c:** ingestion Queue + R2 + embeddings; `DELETE /api/workspace/artifacts/[id]` alongside.
-4. Then resume page porting one route at a time, each with its MCP tool for free.
+4. **Content plane (parallel, gated on the resource checkpoint):** Directus spike per D8 — allowlist
+   test first, then Studio, then the build-time publish path.
+5. **Analytics:** PostHog proxy Worker and the event-schema test land with 3a/3b, tagged by surface.
+6. Then resume page porting one route at a time, each with its MCP tool for free.
 
 ## Risks
 
@@ -267,6 +331,9 @@ AI Search ($0.75/1k semantic queries after 1k) is only for the public docs corpu
   Better Auth (self-hosted, same Postgres) as the documented fallback.
 - **Retrieval quality on dev identifiers**: `kubectl`, `CVE-2024-1234`, `@scope/pkg` need lexical
   matching; hybrid is required, dense-only will fail the golden set.
+- **Content-plane bypass**: Directus writes to the same database we meter and gate, and its roles
+  cannot express `workspace_id`. The DB-role privilege boundary and the allowlist test are the
+  control; without both, a content tool becomes an unmetered, ungated write path into tenant data.
 
 ## Open questions for Liam
 
@@ -288,3 +355,6 @@ AI Search ($0.75/1k semantic queries after 1k) is only for the public docs corpu
 - Reference implementation — https://github.com/LubomirGeorgiev/cloudflare-workers-nextjs-saas-template
   (`docs/api-and-mcp-internals.md`, `docs/extending-api-and-mcp.md`)
 - Context.dev template — https://neon.com/functions/templates/context-dev
+- Directus architecture — https://directus.io/docs/getting-started/architecture
+- Directus licensing (MSCL) — https://directus.io/docs/licensing/overview, https://github.com/directus/directus/blob/main/license
+- Directus MCP — https://directus.io/docs/guides/ai/mcp
