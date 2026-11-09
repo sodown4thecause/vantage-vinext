@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { SiteHeader } from "@/components/site-header";
+
 const LANES = [
   {
     name: "GTM",
@@ -26,22 +28,10 @@ export default function Home() {
   return (
     <main className="min-h-screen bg-slate-50 px-6 py-10 text-slate-950">
       <div className="mx-auto flex max-w-4xl flex-col gap-10">
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <span className="text-sm font-semibold uppercase tracking-wide text-orange-600">
-            Vantage
-          </span>
-          <nav aria-label="Primary" className="flex gap-4 text-sm font-medium">
-            <Link className="hover:underline" href="/blog">
-              Notes
-            </Link>
-            <Link className="hover:underline" href="/sign-in">
-              Sign in
-            </Link>
-          </nav>
-        </header>
+        <SiteHeader />
 
         <section className="flex flex-col gap-4">
-          <p className="text-sm font-semibold uppercase tracking-wide text-orange-600">
+          <p className="text-sm font-semibold uppercase tracking-wide text-orange-700">
             GTM workspace for dev tools
           </p>
           <h1 className="max-w-2xl text-4xl font-semibold leading-tight sm:text-5xl">
