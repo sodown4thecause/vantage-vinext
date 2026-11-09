@@ -4,8 +4,10 @@ import { z } from "zod";
 
 import { WorkspaceAccessDenied } from "@/components/workspace-access-denied";
 import { WorkspaceFrame } from "@/components/workspace-frame";
+import { ApprovalCard } from "@/components/approval-card";
 import { getScanService } from "@/lib/scan";
 import type { ScanStatus } from "@/lib/scan/types";
+import { getApprovalsService } from "@/lib/approvals/service";
 import { getArtifactsService } from "@/lib/workspace";
 import { authorizeWorkspace } from "@/lib/workspace/access";
 import { LANE_LABELS } from "@/lib/workspace/artifacts";
@@ -48,9 +50,10 @@ export default async function WorkspacePage({
 
   // Independent reads: run them together, and let each degrade on its own so a
   // failing backend cannot blank the whole console.
-  const [statusResult, artifactsResult] = await Promise.allSettled([
+  const [statusResult, artifactsResult, approvalsResult] = await Promise.allSettled([
     getScanService().getFirstScanStatus(workspaceId),
     getArtifactsService().list(workspaceId),
+    getApprovalsService().list(workspaceId),
   ]);
   if (statusResult.status === "rejected") {
     console.error("[workspace page] scan status unavailable", statusResult.reason);
@@ -58,9 +61,14 @@ export default async function WorkspacePage({
   if (artifactsResult.status === "rejected") {
     console.error("[workspace page] saved artifacts unavailable", artifactsResult.reason);
   }
+  if (approvalsResult.status === "rejected") {
+    console.error("[workspace page] approvals unavailable", approvalsResult.reason);
+  }
   const status = statusResult.status === "fulfilled" ? statusResult.value : null;
   const scanUnavailable = statusResult.status === "rejected";
   const artifacts = artifactsResult.status === "fulfilled" ? artifactsResult.value : [];
+  const approvals = approvalsResult.status === "fulfilled" ? approvalsResult.value : [];
+  const approvalsUnavailable = approvalsResult.status === "rejected";
   const run = status?.run ?? null;
 
   return (
@@ -114,6 +122,28 @@ export default async function WorkspacePage({
                 </p>
               ) : null}
             </>
+          )}
+        </div>
+
+        <div className="rounded-lg border border-slate-200 bg-white p-6">
+          <h2 className="text-lg font-semibold">Approvals</h2>
+          {approvalsUnavailable ? (
+            <p role="alert" className="mt-4 text-sm text-red-700">
+              Approvals are unavailable right now. The console will retry on the
+              next load.
+            </p>
+          ) : approvals.length === 0 ? (
+            <p className="mt-4 text-sm text-slate-600">
+              No pending approvals.
+            </p>
+          ) : (
+            <ul className="mt-4 flex flex-col gap-3">
+              {approvals.map((approval) => (
+                <li key={approval.id}>
+                  <ApprovalCard approval={approval} workspaceId={workspaceId} />
+                </li>
+              ))}
+            </ul>
           )}
         </div>
 
