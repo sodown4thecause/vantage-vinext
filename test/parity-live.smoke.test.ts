@@ -91,6 +91,19 @@ describe.skipIf(!SMOKE)("live Worker smoke tests", { timeout: 120_000 }, () => {
       expect(await res.json()).toEqual({ error: "invalid_request" });
     },
 
+    "workspace-interview": async () => {
+      // Body validation runs before the workspace gate, so a malformed body is
+      // the auth-free path this preview Worker can always exercise.
+      const res = await server.fetch("/api/workspace/interview", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      expect(res.status).toBe(400);
+      expect(res.headers.get("content-type")).toContain("application/json");
+      expect(await res.json()).toEqual({ error: "invalid_request" });
+    },
+
     mcp: async () => {
       const post = await server.fetch("/api/mcp", {
         method: "POST",
