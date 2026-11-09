@@ -32,6 +32,7 @@ export default function WorkspaceLoading() {
           <div className="space-y-4">
             <div className="h-32 rounded-lg border border-slate-200 bg-white motion-safe:animate-pulse" />
             <div className="h-32 rounded-lg border border-slate-200 bg-white motion-safe:animate-pulse" />
+            <div className="h-32 rounded-lg border border-slate-200 bg-white motion-safe:animate-pulse" />
           </div>
         </div>
       </main>

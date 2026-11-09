@@ -9,6 +9,8 @@ beforeEach(async () => {
   vi.resetModules();
   const { resetMemoryScanStore } = await import("@/lib/scan/memory-repository");
   resetMemoryScanStore();
+  const { resetMemoryApprovalsStore } = await import("@/lib/approvals/memory-service");
+  resetMemoryApprovalsStore();
 });
 
 describe("workspace console page", () => {
@@ -71,4 +73,44 @@ describe("workspace console saved items", () => {
     expect(filled).toContain("Board refresh: pricing page");
     expect(filled).toContain("GTM");
   });
+});
+
+describe("workspace console approvals", () => {
+  it("renders the Approvals section with an empty state", async () => {
+    const { resetMemoryStores } = await import("@/lib/workspace/memory-backend");
+    resetMemoryStores();
+    const { resetMemoryApprovalsStore } = await import("@/lib/approvals/memory-service");
+    resetMemoryApprovalsStore();
+
+    const { default: WorkspacePage } = await import("@/app/workspace/page");
+    const html = renderToStaticMarkup(
+      await WorkspacePage({ searchParams: Promise.resolve({ workspaceId: DEV_WORKSPACE_ID }) }),
+    );
+    expect(html).toContain("Approvals");
+    expect(html).toContain("No pending approvals.");
+  });
+
+  it("renders a seeded approval", async () => {
+    const { resetMemoryStores } = await import("@/lib/workspace/memory-backend");
+    resetMemoryStores();
+    const { resetMemoryApprovalsStore, getMemoryApprovalStore } = await import(
+      "@/lib/approvals/memory-service"
+    );
+    resetMemoryApprovalsStore();
+    const { requestApproval } = await import("@/lib/agents/approvals");
+    requestApproval(getMemoryApprovalStore(), {
+      context: { workspaceId: DEV_WORKSPACE_ID, sourceKey: "forums" },
+      provider: "firecrawl",
+      action: "search",
+      estimateUsd: 0.02,
+    });
+
+    const { default: WorkspacePage } = await import("@/app/workspace/page");
+    const html = renderToStaticMarkup(
+      await WorkspacePage({ searchParams: Promise.resolve({ workspaceId: DEV_WORKSPACE_ID }) }),
+    );
+    expect(html).toContain("Approvals");
+    expect(html).toContain("firecrawl / search");
+  });
+
 });
