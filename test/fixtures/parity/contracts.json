@@ -1,5 +1,4 @@
 {
-  "pendingCeiling": 7,
   "routes": [
     {
       "id": "auth-catchall",
@@ -255,6 +254,5 @@
     "sourceSnapshot": "sodown4thecause/vantage@71c667aef99573b32ea690255318ddbac727869a",
     "inventoryDate": "2026-11-08"
   },
-  "pendingCeiling": 4
+  "pendingCeiling": 3
 }
-

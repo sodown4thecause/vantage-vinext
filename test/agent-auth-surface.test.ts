@@ -49,6 +49,11 @@ describe("Agent auth discovery surfaces (Slice 9: /auth.md + RFC 9728 + RFC 8414
     expect(text).toContain("https://staging.contextfor.dev/api/mcp");
     expect(text).toContain("vantage.read");
     expect(text).toContain("vantage.draft");
+    // Human-first: an agent signs a person in with an email code. There is no
+    // anonymous identity, no claim token, and no trial workspace.
+    expect(text).toContain("email code");
+    expect(text).not.toMatch(/anonymous/i);
+    expect(text).not.toMatch(/claim_token/);
   });
 
   it("returns RFC 9728 and RFC 8414 metadata with matching issuer/resource", async () => {
@@ -79,10 +84,17 @@ describe("Agent auth discovery surfaces (Slice 9: /auth.md + RFC 9728 + RFC 8414
     const asMeta = (await asRes.json()) as {
       issuer: string;
       token_endpoint: string;
-      agent_auth: { skill: string };
+      grant_types_supported: string[];
+      agent_auth?: unknown;
     };
     expect(asMeta.issuer).toBe("https://staging.contextfor.dev");
     expect(asMeta.token_endpoint).toBe("https://staging.contextfor.dev/oauth/token");
-    expect(asMeta.agent_auth.skill).toBe("https://staging.contextfor.dev/auth.md");
+    // No agent-registration protocol: the only way to a token is a human
+    // signing in and consenting.
+    expect(asMeta.agent_auth).toBeUndefined();
+    expect(asMeta.grant_types_supported).toEqual([
+      "authorization_code",
+      "refresh_token",
+    ]);
   });
 });

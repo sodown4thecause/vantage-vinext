@@ -11,28 +11,10 @@ export const AGENT_DRAFT_SCOPE = "vantage.draft";
 export const AGENT_SCOPES = [AGENT_READ_SCOPE, AGENT_DRAFT_SCOPE] as const;
 export type AgentScope = (typeof AGENT_SCOPES)[number];
 
-/** An anonymous, unclaimed agent may read. Drafting unlocks when a human claims it. */
-export const AGENT_PRE_CLAIM_SCOPES: readonly AgentScope[] = [AGENT_READ_SCOPE];
-export const AGENT_POST_CLAIM_SCOPES: readonly AgentScope[] = [
-  AGENT_READ_SCOPE,
-  AGENT_DRAFT_SCOPE,
-];
-
 export const AGENT_ACCESS_TOKEN_TTL_SECONDS = 3_600;
 export const AGENT_REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 3_600;
 export const AGENT_AUTHORIZATION_CODE_TTL_SECONDS = 600;
 export const AGENT_MAX_REDIRECT_URIS = 5;
-
-/** Anonymous trial limits. Lifetime counters, because a trial lasts seven days. */
-export const AGENT_TRIAL_DAYS = 7;
-export const AGENT_TRIAL_TOOL_CALLS = 100;
-export const AGENT_TRIAL_DRAFT_ATTEMPTS = 10;
-export const AGENT_TRIAL_SCANS = 1;
-export const AGENT_TRIAL_MAX_PER_IP_PER_DAY = 3;
-export const AGENT_TRIAL_MAX_PER_DAY = 50;
-export const AGENT_ASSERTION_TTL_SECONDS = 900;
-export const AGENT_USER_CODE_TTL_SECONDS = 600;
-export const AGENT_CLAIM_POLL_INTERVAL_SECONDS = 5;
 
 export function isAgentScope(value: unknown): value is AgentScope {
   return (
@@ -74,14 +56,4 @@ export function agentTokenPepper(env: Env = process.env): string {
   const configured = env.AGENT_TOKEN_PEPPER?.trim();
   if (configured) return configured;
   return env.NODE_ENV === "production" ? "" : "dev-agent-pepper";
-}
-
-export function agentAssertionKey(env: Env = process.env): string {
-  const configured = env.AGENT_ASSERTION_SIGNING_KEY?.trim();
-  if (configured) return configured;
-  return env.NODE_ENV === "production" ? "" : "dev-agent-assertion-key";
-}
-
-export function agentAssertionKeyId(env: Env = process.env): string {
-  return env.AGENT_ASSERTION_KEY_ID?.trim() || "vantage-agent-1";
 }
