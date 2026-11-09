@@ -16,8 +16,11 @@ type Contract = {
 };
 
 type Fixture = {
-  /** How many pinned routes are expected to remain unported. Lower it in the PR that ports one. */
-  pendingCeiling: number;
+  /**
+   * How many pinned routes are expected to remain unported. Lower it in the PR
+   * that ports one; omit it once every pin is ported.
+   */
+  pendingCeiling?: number;
   routes: Contract[];
   measured: Record<string, unknown>;
 };
@@ -74,6 +77,10 @@ describe("OpenNext parity route contracts", () => {
   });
 
   it(`keeps the pending parity count falling — ${pending.length} of ${fixture.routes.length} unported`, () => {
+    if (fixture.pendingCeiling === undefined) {
+      expect(pending.length, "No ceiling set, so every pinned route must be ported.").toBe(0);
+      return;
+    }
     const hint = pending.length
       ? `Port a pin, then lower "pendingCeiling" in test/fixtures/parity/contracts.json to ${pending.length}. Pending: ${pendingList.join("; ")}`
       : 'Every pinned route is ported. Remove "pendingCeiling" from test/fixtures/parity/contracts.json.';
@@ -81,6 +88,10 @@ describe("OpenNext parity route contracts", () => {
   });
 
   it("keeps the ceiling inside the pinned inventory", () => {
+    if (fixture.pendingCeiling === undefined) {
+      expect(pending.length).toBe(0);
+      return;
+    }
     expect(fixture.pendingCeiling).toBeGreaterThanOrEqual(0);
     expect(fixture.pendingCeiling).toBeLessThanOrEqual(fixture.routes.length);
   });
@@ -108,7 +119,7 @@ describe("OpenNext parity route contracts", () => {
     it(`pending parity: ${route.methods.join("/")} ${route.path} is not ported yet`, () => {
       expect(
         modulePath(route.module),
-        `${route.path} now exists — move it out of pending and lower "pendingCeiling" to ${Math.max(0, fixture.pendingCeiling - 1)}`,
+        `${route.path} now exists — move it out of pending and lower "pendingCeiling" to ${Math.max(0, (fixture.pendingCeiling ?? 1) - 1)}`,
       ).toBeNull();
     });
   }

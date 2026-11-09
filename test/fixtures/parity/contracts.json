@@ -7,7 +7,7 @@
         "POST"
       ],
       "path": "/api/auth/[...path]",
-      "module": "@/app/api/auth/[...path]/route",
+      "module": "@/app/api/auth/[...all]/route",
       "auth": "public (Neon Auth handler; session-mutating)",
       "request": {
         "note": "Delegated to Neon Auth handler; path segments drive auth operations."
@@ -253,6 +253,5 @@
     "note": "No committed OpenNext staging/prod baseline measurements available in this repo or the OpenNext source snapshot at ~/work/repos/vantage-opennext (HEAD 71c667a). Timing/payload/CPU numbers require a deployed baseline; rows marked unknown until measured against OpenNext staging.",
     "sourceSnapshot": "sodown4thecause/vantage@71c667aef99573b32ea690255318ddbac727869a",
     "inventoryDate": "2026-11-08"
-  },
-  "pendingCeiling": 2
+  }
 }
