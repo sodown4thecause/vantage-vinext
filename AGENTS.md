@@ -1,5 +1,11 @@
 # Vantage (vinext) — Agent Instructions
 
+## Decision (2026-11-09, Liam + agent): multi-agent coordination and session comms
+
+- **Canonical coordination:** **GitHub issues are the source of truth** (off-box, visible to every agent/box). **One vertical slice = one issue = one worktree + one branch + one PR**; the PR closes/links the issue. **`bd` is the local claim/ready mirror** (after #32's committed store, run `bd bootstrap --non-interactive` on a clean clone, then `bd ready`/claim) — never the sole shared record. **GH Projects is visibility only**, never a second source of truth (this box currently lacks `read:project` scope).
+- **Frequent OpenCode-session communication:** **Reason Network** (`reason-machines/reason-network`, the agent relay) is the best fit for live, addressed cross-session messaging/presence (not async handoff). This box has an OpenCode integration at `~/.config/opencode/plugins/reason-network.ts` that reports busy/idle/title/todo and delivers messages into idle sessions; **verify the relay engine is installed and working before relying on it** (the plugin references `/home/exedev/.reason/bin/reason-network` — confirm `reason network setup`/engine path). Durable handoffs still go through issues/PRs/commits in separate worktrees; never edit another agent's worktree or share files for coordination.
+- **Process:** follow **Superpowers** (brainstorm/plan/TDD/verify/branch-finish), **Ponytail** (least new code, deletion beats addition, `shortcut:` for known limits, end with skipped/risk), and the hard rules below. **Cut the branch before the first commit, every time** — no upstream guard.
+
 ## What this repo is
 A **clean-room rebuild** of `sodown4thecause/vantage` running on **vinext** (Next.js API surface on Vite) targeting **Cloudflare Workers** natively. Production Vantage remains on OpenNext in the main repo and is **untouched by this repo**. Work here never deploys anywhere without Liam.
 
