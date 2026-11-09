@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { SiteHeader } from "@/components/site-header";
 import { formatDate, getAllPosts, getAllTags, tagLabel } from "@/lib/blog";
 
 const TITLE = "Blog: finding customers in public conversations";
@@ -21,8 +22,9 @@ export default function BlogIndex() {
   return (
     <main className="min-h-screen bg-slate-50 px-6 py-10 text-slate-950">
       <section className="mx-auto flex max-w-3xl flex-col gap-8">
+        <SiteHeader />
         <header className="flex flex-col gap-3">
-          <p className="text-sm font-semibold uppercase tracking-wide text-orange-600">
+          <p className="text-sm font-semibold uppercase tracking-wide text-orange-700">
             Notes from the field
           </p>
           <h1 className="text-4xl font-semibold leading-tight">

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { SiteHeader } from "@/components/site-header";
 import { formatDate, getAllPosts, getPost, tagLabel } from "@/lib/blog";
 
 type Params = { params: Promise<{ slug: string }> };
@@ -31,7 +32,8 @@ export default async function BlogPostPage({ params }: Params) {
   return (
     <main className="min-h-screen bg-slate-50 px-6 py-10 text-slate-950">
       <article className="mx-auto flex max-w-3xl flex-col gap-6">
-        <Link className="text-sm font-medium text-orange-600 hover:underline" href="/blog">
+        <SiteHeader />
+        <Link className="text-sm font-medium text-orange-700 hover:underline" href="/blog">
           ← All posts
         </Link>
         <header className="flex flex-col gap-3">
@@ -55,7 +57,7 @@ export default async function BlogPostPage({ params }: Params) {
           )}
         </header>
         <div
-          className="flex flex-col gap-4 leading-8 text-slate-800 [&_a]:text-orange-600 [&_h2]:mt-4 [&_h2]:text-2xl [&_h2]:font-semibold [&_li]:ml-6 [&_li]:list-disc [&_p]:leading-8"
+          className="flex flex-col gap-4 leading-8 text-slate-800 [&_a]:text-orange-700 [&_h2]:mt-4 [&_h2]:text-2xl [&_h2]:font-semibold [&_li]:ml-6 [&_li]:list-disc [&_p]:leading-8"
           dangerouslySetInnerHTML={{ __html: post.html }}
         />
       </article>
