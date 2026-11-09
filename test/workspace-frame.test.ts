@@ -4,8 +4,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 const DEV_WORKSPACE_ID = "00000000-0000-4000-8000-000000000001";
 
+/** Anchors only, so the skip link's href="#main" cannot satisfy a lane assertion. */
+function anchors(html: string): string[] {
+  return html.match(/<a\b[^>]*>/g) ?? [];
+}
+
 describe("WorkspaceFrame", () => {
-  it("renders lane nav with aria-current and a skip link", async () => {
+  it("renders a skip link and all four lane links carrying the workspace", async () => {
     const { WorkspaceFrame } = await import("@/components/workspace-frame");
     const html = renderToStaticMarkup(
       createElement(WorkspaceFrame, {
@@ -16,14 +21,46 @@ describe("WorkspaceFrame", () => {
     );
     expect(html).toContain('href="#main"');
     expect(html).toContain('id="main"');
-    expect(html).toContain("GTM");
-    expect(html).toContain("SEO");
-    expect(html).toContain("GEO");
-    expect(html).toContain("Content");
-    expect(html).toContain('aria-current="page"');
-    expect(html).toContain(`/workspace?workspaceId=${DEV_WORKSPACE_ID}`);
-    expect(html).toContain(`/workspace/seo?workspaceId=${DEV_WORKSPACE_ID}`);
     expect(html).toContain("body");
+
+    const hrefs = anchors(html).map((tag) => /href="([^"]*)"/.exec(tag)?.[1] ?? "");
+    for (const path of ["/workspace", "/workspace/seo", "/workspace/geo", "/workspace/content"]) {
+      expect(hrefs).toContain(`${path}?workspaceId=${DEV_WORKSPACE_ID}`);
+    }
+  });
+
+  it("marks exactly the active lane with aria-current", async () => {
+    const { WorkspaceFrame } = await import("@/components/workspace-frame");
+    const render = (active: "gtm" | "seo" | "geo" | "content") =>
+      renderToStaticMarkup(
+        createElement(WorkspaceFrame, { workspaceId: DEV_WORKSPACE_ID, active, children: null }),
+      );
+
+    const cases = [
+      ["gtm", "/workspace"],
+      ["seo", "/workspace/seo"],
+      ["geo", "/workspace/geo"],
+      ["content", "/workspace/content"],
+    ] as const;
+
+    for (const [active, path] of cases) {
+      const html = render(active);
+      const current = anchors(html).filter((tag) => tag.includes('aria-current="page"'));
+      expect(current, `aria-current count for ${active}`).toHaveLength(1);
+      expect(current[0]).toContain(`href="${path}?workspaceId=${DEV_WORKSPACE_ID}"`);
+    }
+  });
+
+  it("keeps the main landmark focusable for the skip link", async () => {
+    const { WorkspaceFrame } = await import("@/components/workspace-frame");
+    const html = renderToStaticMarkup(
+      createElement(WorkspaceFrame, {
+        workspaceId: DEV_WORKSPACE_ID,
+        active: "gtm",
+        children: null,
+      }),
+    );
+    expect(html).toContain('tabindex="-1"');
   });
 });
 
@@ -45,9 +82,12 @@ describe("workspace lane pages", () => {
     expect(html).toContain("planned");
 
     const denied = renderToStaticMarkup(
-      await SeoPage({ searchParams: Promise.resolve({ workspaceId: "00000000-0000-4000-8000-000000000002" }) }),
+      await SeoPage({
+        searchParams: Promise.resolve({ workspaceId: "00000000-0000-4000-8000-000000000002" }),
+      }),
     );
     expect(denied).toContain("Unable to load this workspace");
+    expect(denied).not.toContain('aria-label="Workspace lanes"');
   });
 
   it("renders GEO and Content placeholders from the roster", async () => {
@@ -64,5 +104,42 @@ describe("workspace lane pages", () => {
     );
     expect(content).toContain("Content");
     expect(content).toContain("BlogDraftAgent");
+  });
+
+  it("redirects instead of throwing when workspaceId is missing, invalid or repeated", async () => {
+    const { default: SeoPage } = await import("@/app/workspace/seo/page");
+    const invalid = [
+      {},
+      { workspaceId: "not-a-uuid" },
+      { workspaceId: ["not-a-uuid", "also-not"] },
+    ];
+    for (const params of invalid) {
+      await expect(
+        SeoPage({ searchParams: Promise.resolve(params) }),
+        JSON.stringify(params),
+      ).rejects.toThrow("NEXT_REDIRECT");
+    }
+  });
+
+  it("takes the first value when workspaceId repeats and the first one is valid", async () => {
+    const { default: SeoPage } = await import("@/app/workspace/seo/page");
+    const html = renderToStaticMarkup(
+      await SeoPage({
+        searchParams: Promise.resolve({
+          workspaceId: [DEV_WORKSPACE_ID, "00000000-0000-4000-8000-000000000002"],
+        }),
+      }),
+    );
+    expect(html).toContain("SEO lane");
+  });
+
+  it("tolerates surrounding whitespace in a single workspaceId value", async () => {
+    const { default: SeoPage } = await import("@/app/workspace/seo/page");
+    const html = renderToStaticMarkup(
+      await SeoPage({
+        searchParams: Promise.resolve({ workspaceId: `  ${DEV_WORKSPACE_ID} ` }),
+      }),
+    );
+    expect(html).toContain("SEO lane");
   });
 });

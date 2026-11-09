@@ -1,15 +1,9 @@
 import type { Block } from "./blocks";
+import type { SavedArtifactLane } from "./lanes";
 
-/** Ported from the baseline (lib/workspace/saved-artifact-types.ts @71c667a). */
-export const SAVED_ARTIFACT_LANES = ["gtm", "seo", "geo", "content"] as const;
-export type SavedArtifactLane = (typeof SAVED_ARTIFACT_LANES)[number];
-
-export const LANE_LABELS: Record<SavedArtifactLane, string> = {
-  gtm: "GTM",
-  seo: "SEO",
-  geo: "GEO",
-  content: "Content",
-};
+/** Lane identity lives in ./lanes so nav, labels and artifacts share one map. */
+export { SAVED_ARTIFACT_LANES, LANE_LABELS } from "./lanes";
+export type { SavedArtifactLane };
 
 /** Baseline cap (lib/workspace/saved-artifacts.ts @71c667a). */
 export const MAX_SAVED_ARTIFACTS = 200;
