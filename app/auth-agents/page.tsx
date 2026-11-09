@@ -39,7 +39,7 @@ export default async function AuthAgentsPage({
     return (
       <main className="mx-auto max-w-xl p-8">
         <h1 className="text-xl font-semibold">Agent connection</h1>
-        <p className="mt-2 text-gray-600">
+        <p className="mt-2 text-slate-600">
           This link is missing required parameters. Ask the agent to start again.
         </p>
       </main>
@@ -51,7 +51,7 @@ export default async function AuthAgentsPage({
     return (
       <main className="mx-auto max-w-xl p-8">
         <h1 className="text-xl font-semibold">Agent connection</h1>
-        <p className="mt-2 text-gray-600">{validation.description}</p>
+        <p className="mt-2 text-slate-600">{validation.description}</p>
       </main>
     );
   }
@@ -63,11 +63,11 @@ export default async function AuthAgentsPage({
   return (
     <main className="mx-auto max-w-xl p-8">
       <h1 className="text-xl font-semibold">Connect {validation.client.name}?</h1>
-      <p className="mt-2 text-gray-600">
+      <p className="mt-2 text-slate-600">
         An AI agent is asking for access to your Vantage workspace.
       </p>
 
-      <ul className="mt-6 space-y-2 border-t border-gray-200 pt-6">
+      <ul className="mt-6 space-y-2 border-t border-slate-200 pt-6">
         {validation.scopes.map((scope) => (
           <li key={scope}>
             <strong>{scope}</strong> — {SCOPE_COPY[scope] ?? "No description."}
@@ -75,7 +75,7 @@ export default async function AuthAgentsPage({
         ))}
       </ul>
 
-      <p className="mt-4 text-sm text-gray-600">
+      <p className="mt-4 text-sm text-slate-600">
         Vantage never posts, replies or messages anyone. This agent can read and draft only.
       </p>
 
@@ -87,10 +87,10 @@ export default async function AuthAgentsPage({
         <input type="hidden" name="code_challenge_method" value={request.codeChallengeMethod} />
         <input type="hidden" name="state" value={request.state ?? ""} />
         <input type="hidden" name="scope" value={request.scope ?? ""} />
-        <button type="submit" name="decision" value="approve" className="rounded bg-black px-4 py-2 text-white">
+        <button type="submit" name="decision" value="approve" className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-600 focus-visible:ring-offset-2">
           Allow access
         </button>
-        <button type="submit" name="decision" value="deny" className="rounded border px-4 py-2">
+        <button type="submit" name="decision" value="deny" className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-600 focus-visible:ring-offset-2">
           Cancel
         </button>
       </form>

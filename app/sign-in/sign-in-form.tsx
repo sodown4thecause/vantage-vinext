@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 
 /**
  * Two steps, one page: request a code, then enter it. The server issues the
@@ -32,15 +32,107 @@ async function postJson(
   }
 }
 
+export type SignInStep = "email" | "code";
+
+export type SignInFormViewProps = {
+  step: SignInStep;
+  email: string;
+  code: string;
+  error: string | null;
+  busy: boolean;
+  onEmailChange: (value: string) => void;
+  onCodeChange: (value: string) => void;
+  onSendCode: (event: FormEvent<HTMLFormElement>) => void;
+  onVerifyCode: (event: FormEvent<HTMLFormElement>) => void;
+};
+
+const FIELD =
+  "w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-600 focus-visible:ring-offset-2";
+const SUBMIT =
+  "rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-600 focus-visible:ring-offset-2 disabled:opacity-60";
+
+const ERROR_ID = "sign-in-error";
+
+/** Presentational half, so every step and failure state is testable. */
+export function SignInFormView({
+  step,
+  email,
+  code,
+  error,
+  busy,
+  onEmailChange,
+  onCodeChange,
+  onSendCode,
+  onVerifyCode,
+}: SignInFormViewProps) {
+  const invalid = error
+    ? { "aria-invalid": true as const, "aria-describedby": ERROR_ID }
+    : {};
+
+  return (
+    <div className="mt-6 space-y-4">
+      {step === "email" ? (
+        <form onSubmit={onSendCode} className="space-y-3">
+          <label className="block text-sm font-medium text-slate-900" htmlFor="email">
+            Email
+          </label>
+          <input
+            id="email"
+            type="email"
+            required
+            autoComplete="email"
+            value={email}
+            onChange={(event) => onEmailChange(event.target.value)}
+            className={FIELD}
+            {...invalid}
+          />
+          <button type="submit" disabled={busy} aria-busy={busy} className={SUBMIT}>
+            {busy ? "Sending…" : "Email me a code"}
+          </button>
+        </form>
+      ) : (
+        <form onSubmit={onVerifyCode} className="space-y-3">
+          <p className="text-sm text-slate-600">
+            We sent a six-digit code to <strong className="text-slate-900">{email}</strong>.
+          </p>
+          <label className="block text-sm font-medium text-slate-900" htmlFor="code">
+            Code
+          </label>
+          <input
+            id="code"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            pattern="[0-9]{6}"
+            maxLength={6}
+            required
+            value={code}
+            onChange={(event) => onCodeChange(event.target.value)}
+            className={`${FIELD} tracking-widest`}
+            {...invalid}
+          />
+          <button type="submit" disabled={busy} aria-busy={busy} className={SUBMIT}>
+            {busy ? "Checking…" : "Sign in"}
+          </button>
+        </form>
+      )}
+      {error ? (
+        <p id={ERROR_ID} role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export function SignInForm({ next }: { next: string }) {
   const router = useRouter();
-  const [step, setStep] = useState<"email" | "code">("email");
+  const [step, setStep] = useState<SignInStep>("email");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  async function sendCode(event: React.FormEvent<HTMLFormElement>) {
+  async function sendCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setError(null);
@@ -56,7 +148,7 @@ export function SignInForm({ next }: { next: string }) {
     setStep("code");
   }
 
-  async function verifyCode(event: React.FormEvent<HTMLFormElement>) {
+  async function verifyCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setError(null);
@@ -71,57 +163,16 @@ export function SignInForm({ next }: { next: string }) {
   }
 
   return (
-    <div className="mt-6 space-y-4">
-      {step === "email" ? (
-        <form onSubmit={sendCode} className="space-y-3">
-          <label className="block text-sm font-medium" htmlFor="email">
-            Email
-          </label>
-          <input
-            id="email"
-            type="email"
-            required
-            autoComplete="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            className="w-full rounded border px-3 py-2"
-          />
-          <button
-            type="submit"
-            disabled={busy}
-            className="rounded bg-black px-4 py-2 text-white disabled:opacity-50"
-          >
-            {busy ? "Sending…" : "Email me a code"}
-          </button>
-        </form>
-      ) : (
-        <form onSubmit={verifyCode} className="space-y-3">
-          <p className="text-sm text-gray-600">
-            We sent a six-digit code to <strong>{email}</strong>.
-          </p>
-          <label className="block text-sm font-medium" htmlFor="code">
-            Code
-          </label>
-          <input
-            id="code"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            pattern="[0-9]{6}"
-            required
-            value={code}
-            onChange={(event) => setCode(event.target.value)}
-            className="w-full rounded border px-3 py-2 tracking-widest"
-          />
-          <button
-            type="submit"
-            disabled={busy}
-            className="rounded bg-black px-4 py-2 text-white disabled:opacity-50"
-          >
-            {busy ? "Checking…" : "Sign in"}
-          </button>
-        </form>
-      )}
-      {error ? <p className="text-sm text-red-600">{error}</p> : null}
-    </div>
+    <SignInFormView
+      step={step}
+      email={email}
+      code={code}
+      error={error}
+      busy={busy}
+      onEmailChange={setEmail}
+      onCodeChange={setCode}
+      onSendCode={sendCode}
+      onVerifyCode={verifyCode}
+    />
   );
 }
