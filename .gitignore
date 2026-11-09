@@ -12,3 +12,7 @@ next-env.d.ts
 
 tsconfig.tsbuildinfo
 skills-lock.json
+
+# Playwright artifacts
+playwright-report/
+test-results/
