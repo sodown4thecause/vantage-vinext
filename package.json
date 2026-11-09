@@ -23,6 +23,7 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "2.0.0-beta.v.12",
+    "@cloudflare/vitest-plugin": "^1.6.1",
     "@content-collections/core": "^0.15.3",
     "@content-collections/mdx": "^0.2.2",
     "@content-collections/vite": "^0.3.1",
@@ -48,6 +49,7 @@
     "start": "vite preview",
     "typecheck": "cf workers types && tsc --noEmit",
     "test": "vitest run",
+    "test:workers": "vitest run --config vitest.workers.config.ts",
     "deploy": "vinext-cloudflare deploy",
     "test:smoke": "SMOKE=1 vitest run test/parity-live.smoke.test.ts"
   }
