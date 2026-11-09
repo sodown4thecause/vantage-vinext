@@ -192,12 +192,15 @@ export async function retrieve(
     score: typeof row.score === "number" ? row.score : 0,
   }));
   let rerank: "ok" | "skipped" = "skipped";
+  // The heading is often where the relevance lives ("Reporting a vulnerability"),
+  // so the reranker reads the same citation a reader would see, not just the body.
+  const rerankContext = (row: ChunkRow) =>
+    [[row.title, row.heading_path].filter(Boolean).join(" › "), row.text]
+      .filter(Boolean)
+      .join("\n");
   try {
     const rerankFn = deps.rerank ?? defaultRerank;
-    const scores = await rerankFn(
-      query,
-      candidates.map((row) => row.text),
-    );
+    const scores = await rerankFn(query, candidates.map(rerankContext));
     if (scores && scores.length === candidates.length) {
       reranked = candidates.map((row, index) => ({
         row,
@@ -210,8 +213,15 @@ export async function retrieve(
     rerank = "skipped";
   }
 
+  // Once scores exist, a passage below the threshold is noise even when the top
+  // one is confident: returning it would put unrelated text in front of the model.
+  const kept =
+    rerank === "ok"
+      ? reranked.filter((entry) => entry.score >= REFUSAL_THRESHOLD)
+      : reranked;
+
   const limit = input.limit ?? RESULT_LIMIT;
-  const passages: Passage[] = reranked.slice(0, limit).map(({ row, score }) => ({
+  const passages: Passage[] = kept.slice(0, limit).map(({ row, score }) => ({
     evidenceId: row.evidence_id,
     ordinal: row.ordinal,
     headingPath: row.heading_path,
@@ -220,15 +230,14 @@ export async function retrieve(
     citation: [row.title, row.heading_path].filter(Boolean).join(" › "),
   }));
 
-  const topScore = passages[0]?.score ?? 0;
-  const refused =
-    passages.length === 0 ||
-    (rerank === "ok" && topScore < REFUSAL_THRESHOLD);
+  const refused = passages.length === 0;
+  // No candidates at all is a different fact from "everything scored too low".
   const reason = refused
-    ? passages.length === 0
-      ? "no_evidence"
-      : "low_confidence"
+    ? candidates.length > 0 && rerank === "ok"
+      ? "low_confidence"
+      : "no_evidence"
     : undefined;
+  const topScore = passages[0]?.score ?? 0;
 
   await getDb().insert(retrievalLogs).values({
       workspaceId: input.workspaceId,
