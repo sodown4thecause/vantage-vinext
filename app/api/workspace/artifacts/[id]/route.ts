@@ -17,7 +17,7 @@ export async function DELETE(
     return Response.json({ error: "invalid_request" }, { status: 400 });
   }
   try {
-    const authorization = await authorizeWorkspace(workspaceId.data);
+    const authorization = await authorizeWorkspace(workspaceId.data, req);
     if (!authorization.ok) {
       return Response.json(
         { error: "forbidden" },

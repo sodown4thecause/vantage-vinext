@@ -22,7 +22,7 @@ export async function GET(req: Request): Promise<Response> {
     return Response.json({ error: "invalid_request" }, { status: 400 });
   }
   try {
-    const authorization = await authorizeWorkspace(workspaceId.data);
+    const authorization = await authorizeWorkspace(workspaceId.data, req);
     if (!authorization.ok) {
       return Response.json({ error: "forbidden" }, { status: authorization.status });
     }
@@ -39,7 +39,7 @@ export async function POST(req: Request): Promise<Response> {
   }
   const { workspaceId, lane, title, blocks } = parsed.data;
   try {
-    const authorization = await authorizeWorkspace(workspaceId);
+    const authorization = await authorizeWorkspace(workspaceId, req);
     if (!authorization.ok) {
       return Response.json({ error: "forbidden" }, { status: authorization.status });
     }
