@@ -164,7 +164,7 @@ Method: local builds on this VM (2026-11-09, warmed pnpm store, no deploy). "Ope
 | Server/Worker entry | `worker.js` 2.2 KB (wrapper) + `server-functions/default/handler.mjs` 11.1 MB | `bundle/index.js` 252 KB raw / **65 KB gzip** | `ls -l`, `gzip -c \| wc -c` |
 | SSR bundle | (inside `handler.mjs`) | `bundle/ssr/index.js` 294 KB raw / **92 KB gzip** | same |
 | Analytics addition (`posthog-node` 5.64.0) | — | main bundle +303 B raw / +103 B gzip; lazy `posthog-*.js` chunk 184.5 KiB raw / **56.1 KiB gzip**; output 2.69 → 2.87 MB non-map | `pnpm build`, baseline `8564cb7` vs change, 2026-11-09 |
-| MCP Apps card (`@json-render/mcp` 0.22.0) | — | lazy MCP route chunk **1.18 MiB raw / 336 KiB gzip** (holds the 1,123 KiB inline iframe HTML); main bundle **+6 B raw / −8 B gzip**; SSR unchanged; output 2.87 → 4.05 MB non-map; build 11.5 s wall | `pnpm build`, baseline `042c543` vs change, 2026-11-09 |
+| MCP Apps card (`@json-render/mcp` 0.22.0) | — | lazy MCP route chunk **1.17 MiB raw / 332 KiB gzip** (holds the 1,123 KiB inline iframe HTML); main bundle **258,711 B raw (unchanged) / 66,445 B gzip (+2 B)**; SSR unchanged; output 2.87 → 4.04 MB non-map; build 11.5 s wall | `pnpm build`, baseline `042c543` vs change, 2026-11-09 |
 | Cold-start CPU | unknown | unknown | needs a deploy (checkpoint) |
 | Request latency p50/p95 | unknown | unknown | needs a deploy (checkpoint) |
 | Test suite | baseline `vitest` | **55 files / 368 tests** — 47 files (304 tests) run; 8 DB-backed files skipped without `TEST_DATABASE_URL`; parity contract, live smoke, analytics, MCP Apps included | `pnpm test` |

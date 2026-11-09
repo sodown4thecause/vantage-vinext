@@ -1,5 +1,8 @@
 import { defineCatalog } from "@json-render/core";
-import { schema } from "@json-render/react";
+// The /schema subpath is React-free; the root export pulls in hooks that the
+// Worker's react-server build cannot evaluate (createContext is absent), which
+// 500s any route that imports the catalog.
+import { schema } from "@json-render/react/schema";
 import { z } from "zod";
 
 const LANES = ["gtm", "seo", "geo", "content"] as const;
