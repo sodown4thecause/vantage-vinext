@@ -4,6 +4,7 @@ import {
   agentTokenPepper,
 } from "@/lib/agent/config";
 import { authenticateMcpRequest } from "@/lib/agent/mcp/auth";
+import { appResources, appTools } from "@/lib/agent/mcp/apps";
 import {
   MCP_SUPPORTED_PROTOCOL_VERSIONS,
   handleMcpMessage,
@@ -68,7 +69,8 @@ export async function POST(req: Request) {
       userId: auth.token.userId,
       scopes: auth.token.scopes,
     },
-    agentTools(),
+    [...agentTools(), ...appTools()],
+    appResources(),
   );
 
   if (outcome.status === 202) return new Response(null, { status: 202 });

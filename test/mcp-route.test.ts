@@ -85,7 +85,7 @@ describeWithDb("POST /api/mcp", () => {
     expect(await res.json()).toMatchObject({ error: "invalid_token" });
   });
 
-  it("answers initialize and lists all four tools", async () => {
+  it("answers initialize and lists all five tools", async () => {
     const token = await issueAccessToken();
 
     const init = await call(
@@ -111,6 +111,7 @@ describeWithDb("POST /api/mcp", () => {
       "draft_reply",
       "get_workspace_context",
       "list_saved_artifacts",
+      "render-ui",
       "search_evidence",
     ]);
   });

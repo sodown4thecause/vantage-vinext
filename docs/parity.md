@@ -30,7 +30,7 @@ Selection covers the high-value external surfaces: auth callback, workspace read
 | 3 | GET, POST | `/api/workspace/artifacts` | `authorizeWorkspace`; 400 invalid, 403 forbidden. | GET query `workspaceId` (uuid). POST JSON `{ workspaceId:uuid, lane, title:string(1-200), blocks:blockListSchema }`. | GET 200 JSON `{ artifacts: array }`. POST 201 JSON `{ artifact }`; 409 `{ error:"limit_reached" }` at `MAX_SAVED_ARTIFACTS`. | unknown (needs deploy) |
 | 4 | DELETE | `/api/workspace/artifacts/[id]` | `authorizeWorkspace`; 400 invalid, 403 forbidden, 404 not found. | Params `id` (uuid), query `workspaceId` (uuid). | 204 no body; 404 JSON `{ error:"not_found" }`. | unknown (needs deploy) |
 | 5 | POST | `/api/workspace/interview` | `authorizeWorkspace`; 400/403/404/409 by state. | JSON `{ workspaceId, conversationId?, answer? xor confirm?, timeZone? }`. | 200 JSON interview response `{ conversationId, complete, ... }`; 409 `already_complete`. | unknown (needs deploy) |
-| 6 | POST, GET, DELETE | `/api/mcp` | Bearer MCP token + workspace scoping; 404 when agent registration disabled. | POST JSON-RPC/MCP message (bearer required). | 200/4xx JSON-RPC envelope; GET/DELETE 404/405; `cache-control: no-store` on quota errors. | unknown (needs deploy) |
+| 6 | POST, GET, DELETE | `/api/mcp` | Bearer MCP token + workspace scoping; 404 when agent registration disabled. | POST JSON-RPC/MCP message (bearer required). | 200/4xx JSON-RPC envelope; GET/DELETE 404/405; `cache-control: no-store` on quota errors. Five tools (`get_workspace_context`, `search_evidence`, `list_saved_artifacts`, `draft_reply`, `render-ui`); `initialize` advertises `resources` and `resources/list|read|templates/list` serve the MCP App document `ui://render-ui/view.html` (`text/html;profile=mcp-app`). | unknown (needs deploy) |
 | 7 | GET | `/auth.md` | Public discovery (404 when registration disabled; 503 when origin unconfigured). | none. | 200 `text/markdown; charset=utf-8`, `cache-control: public, max-age=300`. | unknown (needs deploy) |
 | 8 | POST | `/api/public/ping` | Guarded public, **test/staging only**: 404 unless `ENABLE_PUBLIC_PING==="true"`. | none. | 200 JSON `{ ok: true }` when enabled; 404 JSON `{ error:"not_found" }` otherwise. | unknown (needs deploy) |
 
@@ -102,7 +102,7 @@ Generated from the OpenNext build. `Auth` is the guard the baseline source appli
 | `/api/internal/scan/first` | POST | cron secret | — | 404 | not ported as HTTP |
 | `/api/internal/scan/plan` | POST | cron secret | — | 409 | not ported as HTTP |
 | `/api/internal/scan/rollup` | POST | cron secret | — | — | not ported |
-| `/api/mcp` | POST,GET,DELETE | bearer MCP token | json body | 202,400,404,405,429 | **ported** → `app/api/mcp` |
+| `/api/mcp` | POST,GET,DELETE | bearer MCP token | json body | 202,400,404,405,429 | **ported** → `app/api/mcp`; five tools incl. MCP Apps `render-ui` + `ui://render-ui/view.html` |
 | `/api/opportunities/run` | POST | workspace member | json body | 400,500 | not ported |
 | `/api/outcomes` | GET,POST | workspace member | json body | 201,400,500 | not ported |
 | `/api/pipeline/run` | POST | workspace member | json body | 400,500 | not ported |
@@ -164,9 +164,10 @@ Method: local builds on this VM (2026-11-09, warmed pnpm store, no deploy). "Ope
 | Server/Worker entry | `worker.js` 2.2 KB (wrapper) + `server-functions/default/handler.mjs` 11.1 MB | `bundle/index.js` 252 KB raw / **65 KB gzip** | `ls -l`, `gzip -c \| wc -c` |
 | SSR bundle | (inside `handler.mjs`) | `bundle/ssr/index.js` 294 KB raw / **92 KB gzip** | same |
 | Analytics addition (`posthog-node` 5.64.0) | — | main bundle +303 B raw / +103 B gzip; lazy `posthog-*.js` chunk 184.5 KiB raw / **56.1 KiB gzip**; output 2.69 → 2.87 MB non-map | `pnpm build`, baseline `8564cb7` vs change, 2026-11-09 |
+| MCP Apps card (`@json-render/mcp` 0.22.0) | — | lazy MCP route chunk **1.17 MiB raw / 332 KiB gzip** (holds the 1,123 KiB inline iframe HTML); main bundle **258,711 B raw (unchanged) / 66,445 B gzip (+2 B)**; SSR unchanged; output 2.87 → 4.04 MB non-map; build 11.5 s wall | `pnpm build`, baseline `042c543` vs change, 2026-11-09 |
 | Cold-start CPU | unknown | unknown | needs a deploy (checkpoint) |
 | Request latency p50/p95 | unknown | unknown | needs a deploy (checkpoint) |
-| Test suite | baseline `vitest` | **54 files / 358 tests** — 46 files (294 tests) run; 8 DB-backed files skipped without `TEST_DATABASE_URL`; parity contract, live smoke, analytics included | `pnpm test` |
+| Test suite | baseline `vitest` | **55 files / 368 tests** — 47 files (304 tests) run; 8 DB-backed files skipped without `TEST_DATABASE_URL`; parity contract, live smoke, analytics, MCP Apps included | `pnpm test` |
 
 Reading: the vinext Worker build is ~3× faster and its shipped bundle is ~14× smaller (2.7 MB vs 39.3 MB) than the OpenNext adapter bundle, with the main bundle at 65 KB gzip. CPU and latency stay `unknown` rather than guessed — they are only meaningful against a deployed endpoint.
 
