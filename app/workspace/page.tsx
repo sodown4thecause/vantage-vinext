@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
+import { WorkspaceFrame } from "@/components/workspace-frame";
 import { getScanService } from "@/lib/scan";
 import type { ScanStatus } from "@/lib/scan/types";
 import { getArtifactsService } from "@/lib/workspace";
@@ -35,9 +36,9 @@ async function savedOrEmpty(workspaceId: string): Promise<SavedArtifactView[]> {
 }
 
 /**
- * Slice 2 vertical slices: the console's first-scan and saved-items surfaces.
- * Data comes through lib/scan and lib/workspace, so Slice 3 swaps Neon in
- * without changing this page.
+ * GTM lane console: first-scan and saved-items surfaces. Data comes through
+ * lib/scan and lib/workspace, so Slice 3 swaps Neon in without changing this
+ * page.
  */
 export default async function WorkspacePage({
   searchParams,
@@ -66,10 +67,8 @@ export default async function WorkspacePage({
   const run = status.run;
 
   return (
-    <main className="min-h-screen bg-slate-50 px-6 py-10 text-slate-950">
-      <section className="mx-auto flex max-w-3xl flex-col gap-6">
-        <h1 className="text-3xl font-semibold">GTM workspace</h1>
-
+    <WorkspaceFrame workspaceId={workspaceId} active="gtm">
+      <section className="flex flex-col gap-6">
         <div className="rounded-lg border border-slate-200 bg-white p-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <h2 className="text-lg font-semibold">First scan</h2>
@@ -130,6 +129,6 @@ export default async function WorkspacePage({
           )}
         </div>
       </section>
-    </main>
+    </WorkspaceFrame>
   );
 }
