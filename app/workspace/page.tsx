@@ -2,12 +2,14 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
+import { WorkspaceAccessDenied } from "@/components/workspace-access-denied";
 import { WorkspaceFrame } from "@/components/workspace-frame";
 import { getScanService } from "@/lib/scan";
-import type { FirstScanStatusView, ScanStatus } from "@/lib/scan/types";
+import type { ScanStatus } from "@/lib/scan/types";
 import { getArtifactsService } from "@/lib/workspace";
 import { authorizeWorkspace } from "@/lib/workspace/access";
-import { LANE_LABELS, type SavedArtifactView } from "@/lib/workspace/artifacts";
+import { LANE_LABELS } from "@/lib/workspace/artifacts";
+import { workspaceIdParam } from "@/lib/workspace/query";
 
 import { ScanButton } from "./scan-button";
 
@@ -25,16 +27,6 @@ const STATUS_LABEL: Record<ScanStatus, string> = {
   failed: "Failed",
 };
 
-/** Saved items are secondary: never block the console because they failed. */
-async function savedOrEmpty(workspaceId: string): Promise<SavedArtifactView[]> {
-  try {
-    return await getArtifactsService().list(workspaceId);
-  } catch {
-    console.error("[workspace page] saved artifacts unavailable");
-    return [];
-  }
-}
-
 /**
  * GTM lane console: first-scan and saved-items surfaces. Data comes through
  * lib/scan and lib/workspace, so Slice 3 swaps Neon in without changing this
@@ -43,37 +35,32 @@ async function savedOrEmpty(workspaceId: string): Promise<SavedArtifactView[]> {
 export default async function WorkspacePage({
   searchParams,
 }: {
-  searchParams: Promise<{ workspaceId?: string }>;
+  searchParams: Promise<{ workspaceId?: string | string[] }>;
 }) {
   const params = await searchParams;
-  const parsed = z.uuid().safeParse(params.workspaceId?.trim());
+  const parsed = z.uuid().safeParse(workspaceIdParam(params.workspaceId)?.trim());
   if (!parsed.success) redirect("/");
   const workspaceId = parsed.data;
 
   if (!(await authorizeWorkspace(workspaceId)).ok) {
-    return (
-      <main className="min-h-screen bg-slate-50 px-6 py-10 text-slate-950">
-        <p role="alert" className="text-red-700">
-          Unable to load this workspace.
-        </p>
-        <p className="mt-4 text-sm">
-          <a href="/" className="text-slate-900 underline">
-            Return to home
-          </a>
-        </p>
-      </main>
-    );
+    return <WorkspaceAccessDenied />;
   }
 
-  let status: FirstScanStatusView | null = null;
-  let scanUnavailable = false;
-  try {
-    status = await getScanService().getFirstScanStatus(workspaceId);
-  } catch {
-    console.error("[workspace page] scan status unavailable");
-    scanUnavailable = true;
+  // Independent reads: run them together, and let each degrade on its own so a
+  // failing backend cannot blank the whole console.
+  const [statusResult, artifactsResult] = await Promise.allSettled([
+    getScanService().getFirstScanStatus(workspaceId),
+    getArtifactsService().list(workspaceId),
+  ]);
+  if (statusResult.status === "rejected") {
+    console.error("[workspace page] scan status unavailable", statusResult.reason);
   }
-  const artifacts = await savedOrEmpty(workspaceId);
+  if (artifactsResult.status === "rejected") {
+    console.error("[workspace page] saved artifacts unavailable", artifactsResult.reason);
+  }
+  const status = statusResult.status === "fulfilled" ? statusResult.value : null;
+  const scanUnavailable = statusResult.status === "rejected";
+  const artifacts = artifactsResult.status === "fulfilled" ? artifactsResult.value : [];
   const run = status?.run ?? null;
 
   return (
