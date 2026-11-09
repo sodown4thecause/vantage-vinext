@@ -48,6 +48,7 @@
     "start": "vite preview",
     "typecheck": "cf workers types && tsc --noEmit",
     "test": "vitest run",
-    "deploy": "vinext-cloudflare deploy"
+    "deploy": "vinext-cloudflare deploy",
+    "test:smoke": "SMOKE=1 vitest run test/parity-live.smoke.test.ts"
   }
 }

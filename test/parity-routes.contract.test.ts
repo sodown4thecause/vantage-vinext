@@ -1,54 +1,12 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
-type Contract = {
-  id: string;
-  methods: string[];
-  path: string;
-  module: string;
-  auth: string;
-  kind: string;
-  request: unknown;
-  response: unknown;
-  baseline: string;
-};
+import { loadContracts, modulePath, type ParityRoute } from "./helpers/parity";
 
-type Fixture = {
-  /**
-   * How many pinned routes are expected to remain unported. Lower it in the PR
-   * that ports one; omit it once every pin is ported.
-   */
-  pendingCeiling?: number;
-  routes: Contract[];
-  measured: Record<string, unknown>;
-};
+const fixture = loadContracts();
 
-const ROOT = resolve(import.meta.dirname, "..");
-const FIXTURE = new URL("./fixtures/parity/contracts.json", import.meta.url);
-const fixture = JSON.parse(readFileSync(FIXTURE, "utf8")) as Fixture;
-
-function readFileSyncSafe(p: string): string | null {
-  try {
-    return readFileSync(p, "utf8");
-  } catch {
-    return null;
-  }
-}
-
-/** Map "@/..." (repo root alias in vitest.config.ts) to a concrete file, or null. */
-function modulePath(aliasPath: string): string | null {
-  const rel = aliasPath.replace(/^@\//, "");
-  for (const ext of [".ts", ".tsx", ".mts", ".js"]) {
-    const abs = resolve(ROOT, rel + ext);
-    if (readFileSyncSafe(abs) !== null) return abs;
-  }
-  return null;
-}
-
-const ported: Contract[] = [];
-const pending: Contract[] = [];
+const ported: ParityRoute[] = [];
+const pending: ParityRoute[] = [];
 for (const route of fixture.routes) {
   (modulePath(route.module) ? ported : pending).push(route);
 }

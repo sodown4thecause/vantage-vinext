@@ -42,6 +42,11 @@ jobs:
       - name: Build
         run: pnpm run build
 
+      # Boots the built Worker in workerd and speaks HTTP to every ported parity
+      # pin. Needs the build above; fails the job if the Worker will not start.
+      - name: Smoke test the built Worker
+        run: pnpm test:smoke
+
       - name: Report build size
         run: |
           echo "## Build output sizes" >> "$GITHUB_STEP_SUMMARY"
