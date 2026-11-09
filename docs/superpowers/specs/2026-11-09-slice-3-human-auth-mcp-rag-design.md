@@ -82,7 +82,10 @@ and migration `0001` are new.
 - Ingestion (Queue → R2 → embeddings). Evidence is seeded by `pnpm seed:evidence`
   from the reference fixtures (`test/fixtures/{reddit,producthunt,x,youtube}.json`
   at 71c667a) plus a dozen authored documents about a fictional product; spec 3c
-  owns the real pipeline. A fresh workspace therefore returns
+  owns the real pipeline. **Seed scope (resolved):** the script accepts an
+  optional `--workspace-id` (UUID) and seeds fixtures into that workspace. If
+  omitted in dev, it seeds into every existing workspace; in tests it must target
+  the test workspace explicitly. A fresh workspace therefore returns
   `{ refused: true, reason: "no_evidence" }` until seeded — correct behaviour, not
   a bug, and the seed script is how the demo flow shows citations.
 - Passkeys, GitHub/Google sign-in, any hosted IdP. Better Auth owns the session
@@ -161,8 +164,11 @@ secret is ever logged. Production sender address is an open question.
 
 There is no separate registration route. A verified email with no user row
 creates one; a user with no workspace gets one created in the same request
-(name from the email local part, random slug). The session is issued only after
-the workspace exists, so a session always has a workspace.
+(name from the email local part, random slug). On workspace creation, a row is
+also inserted into `workspace_context` with empty/default values (`product`,
+`audience`, `topics` null/empty) so `get_workspace_context` returns a valid
+object. The session is issued only after the workspace exists, so a session
+always has a workspace.
 
 ### D3.4 — OAuth state lives in Neon, hashed
 
@@ -195,9 +201,12 @@ Access and refresh tokens are opaque 32-byte random strings. The row is the
 claim set — `sub` (user), `workspace_id`, `scopes`, `client_id`, `audience`,
 `expires_at` — so verification is one indexed lookup plus expiry and revocation
 checks, and revocation takes effect on the next request rather than at token
-expiry. No JWT for access tokens. `/api/mcp` rejects a token whose workspace
-does not match the resource it is acting on, and every tool re-checks membership
-in the same query that reads data. There is no "switch workspace" endpoint.
+expiry. **Format (resolved):** opaque tokens stored as HMAC-SHA-256 hashes
+(no JWTs). This enables immediate family-wide revocation on refresh reuse
+and avoids signing key distribution/rotation complexity. `/api/mcp` rejects a
+token whose workspace does not match the resource it is acting on, and every
+tool re-checks membership in the same query that reads data. There is no
+"switch workspace" endpoint.
 
 The reference implementation already works this way (`findToken(hashSecret(…))`
 in `lib/agent/mcp/auth.ts`), so the port keeps it.
@@ -239,17 +248,19 @@ query
 `draft_reply` never writes, never posts, and is rate-limited per workspace.
 Tools return MCP `content` blocks (text) plus `structuredContent` for tests.
 
-Tools are hand-written behind a small registry — `name`, `scope`, zod input
-schema, handler — ported from the reference's `lib/agent/mcp/tools.ts`. The
-parent spec's D4 (one declaration deriving REST, OpenAPI and MCP) stays the
-direction, but the reference does not implement it and this slice does not
-build it. The registry is the seam D4 replaces later; the tool handlers will not
-change when it does.
+**Tool derivation (resolved, D4):** following `AGENTS.md` D4, operations are
+declared once via `apiOperation()` (scope, audience, schemas, errors). The
+same declarations yield routes, OpenAPI 3.1, and MCP tools via
+`derive-tools.ts` with `hiddenFromMcp()`/`x-mcp` curation. Slice 3 implements
+the minimal declaration surface for these four tools (and reuses the
+reference's patterns where they align), with no hand-written ad-hoc tool
+list. The registry/declaration is the source of truth.
 
 `draft_reply` generation uses `DRAFT_MODEL` (default
-`@cf/meta/llama-3.1-8b-instruct`), through the AI Gateway `vantage` when the
-binding is present and directly otherwise — the same shape as the reference's
-`lib/embeddings/embed.ts`.
+`@cf/meta/llama-3.1-8b-instruct`), configurable via env var, through the AI
+Gateway `vantage` when the binding is present and directly otherwise — the
+same shape as the reference's `lib/embeddings/embed.ts`. The model choice is
+recorded in `retrieval_logs`/generation metadata where applicable.
 
 ### D3.10 — `auth.md` and metadata are rewritten to match
 
@@ -368,7 +379,11 @@ citations.
   (`CVE-2024-1234`, `@scope/pkg`) where dense-only must fail and hybrid must not.
   The fixture corpus is the seeded one, committed under `test/fixtures/rag/`.
   The refusal threshold is calibrated once against it and committed as a
-  constant; the calibration run is recorded in the PR.
+  constant; the calibration run is recorded in the PR. **Execution (resolved):**
+  golden-set and integration tests run locally and in CI where provisioned
+  against a Neon test branch via `TEST_DATABASE_URL`. When the URL is absent,
+  tests skip with a loud reason (not silently); a PR that ships Slice 3 must
+  state whether they ran.
 - **Gate.** `pnpm typecheck && pnpm test && pnpm build` before the PR.
 
 ## Plan outline (2–5 minute tasks in the plan)
@@ -397,11 +412,13 @@ citations.
 
 ## Open questions for Liam
 
-1. **Neon `test` branch.** The isolation and rotation tests need a real Postgres.
-   May I create a `test` branch on `sparkling-frog-53378836` (same project, no
-   new resource beyond a branch) and put its pooled URL in `.env.test.local`?
-   Without it the safety tests skip, and a slice whose isolation tests did not run
-   is not mergeable.
+1. **Neon `test` branch (resolved).** The isolation and rotation tests require a
+   real Postgres. Create/use a `test` branch on the Neon project
+   (`sparkling-frog-53378836`) as needed; set `TEST_DATABASE_URL` in
+   `.env.test.local`. When `TEST_DATABASE_URL` is absent, integration/safety
+   tests skip with a loud reason (not silently), and the PR must state whether
+   they ran. A slice whose isolation tests did not run is not mergeable if they
+   were expected to run.
 2. Production origin and email sender are deferred with the production deploy
    (non-goal this slice). Dev stays `http://localhost:3000` with the console email
    sink; both are one config value when we ship.
