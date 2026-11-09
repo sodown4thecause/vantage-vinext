@@ -1,12 +1,13 @@
 import {
+  AGENT_ACCESS_TOKEN_TTL_SECONDS,
   AGENT_AUTHORIZATION_CODE_TTL_SECONDS,
+  AGENT_REFRESH_TOKEN_TTL_SECONDS,
   AGENT_SCOPES,
-  isAgentScope,
   parseScopes,
   type AgentScope,
 } from "@/lib/agent/config";
 import { hashSecret, randomToken } from "@/lib/agent/crypto";
-import { isValidCodeChallenge } from "@/lib/agent/oauth/pkce";
+import { isValidCodeChallenge, verifyPkce } from "@/lib/agent/oauth/pkce";
 import type { AgentStore, OAuthClientRecord } from "@/lib/agent/oauth/store";
 
 export type AuthorizeRequest = {
@@ -27,6 +28,20 @@ export type AuthorizeValidation =
       request: AuthorizeRequest;
     }
   | { ok: false; error: string; description: string; redirectTo: string | null };
+
+export type OAuthErrorBody = { error: string; error_description: string };
+
+export type TokenResponse = {
+  access_token: string;
+  token_type: "Bearer";
+  expires_in: number;
+  refresh_token: string;
+  scope: string;
+};
+
+export type TokenResult =
+  | { ok: true; body: TokenResponse }
+  | { ok: false; status: number; body: OAuthErrorBody };
 
 function first(value: string | string[] | undefined): string {
   if (Array.isArray(value)) return value[0]?.trim() ?? "";
@@ -62,6 +77,18 @@ export function buildErrorRedirect(
   url.searchParams.set("error_description", description);
   if (state) url.searchParams.set("state", state);
   return url.toString();
+}
+
+/** The consent URL, so a sign-in can return to the same authorization request. */
+export function consentUrl(
+  params: Record<string, string | string[] | undefined>,
+): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    const single = Array.isArray(value) ? value[0] : value;
+    if (typeof single === "string") query.set(key, single);
+  }
+  return `/auth-agents?${query.toString()}`;
 }
 
 /**
@@ -105,11 +132,8 @@ export async function validateAuthorizeRequest(
 
   // Registration is advisory about scopes; the grant is what this server issues.
   const requested = request.scope ? parseScopes(request.scope) : [...AGENT_SCOPES];
-  const unknown = request.scope
-    ? request.scope.split(/\s+/).filter((scope) => scope && !isAgentScope(scope))
-    : [];
-  if (requested.length === 0 || unknown.length > 0) {
-    return fail("invalid_scope", "A requested scope is not issued by this server.");
+  if (requested.length === 0) {
+    return fail("invalid_scope", "No requested scope is issued by this server.");
   }
 
   return { ok: true, client, scopes: requested, request };
@@ -145,14 +169,172 @@ export async function issueAuthorizationCode(
   return code;
 }
 
-/** The consent URL, so a sign-in can return to the same authorization request. */
-export function consentUrl(
-  params: Record<string, string | string[] | undefined>,
-): string {
-  const query = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    const single = Array.isArray(value) ? value[0] : value;
-    if (typeof single === "string") query.set(key, single);
+/**
+ * Access and refresh pair. `rotatedFrom` is the refresh *root* of the chain, not
+ * the immediate predecessor, so `revokeTokenFamily(root)` kills every
+ * descendant in one statement.
+ */
+async function issueTokens(
+  store: AgentStore,
+  input: {
+    clientId: string;
+    userId: string;
+    workspaceId: string;
+    scopes: readonly AgentScope[];
+    audience: string;
+    pepper: string;
+    now: Date;
+    rotatedFrom?: string | null;
+  },
+): Promise<TokenResponse> {
+  const accessToken = randomToken("vat");
+  const refreshToken = randomToken("vrt");
+  const scopes = [...input.scopes];
+
+  await store.createToken({
+    tokenHash: await hashSecret(accessToken, input.pepper),
+    kind: "access",
+    clientId: input.clientId,
+    userId: input.userId,
+    workspaceId: input.workspaceId,
+    scopes,
+    audience: input.audience,
+    expiresAt: new Date(input.now.getTime() + AGENT_ACCESS_TOKEN_TTL_SECONDS * 1_000),
+  });
+  await store.createToken({
+    tokenHash: await hashSecret(refreshToken, input.pepper),
+    kind: "refresh",
+    clientId: input.clientId,
+    userId: input.userId,
+    workspaceId: input.workspaceId,
+    scopes,
+    audience: input.audience,
+    expiresAt: new Date(input.now.getTime() + AGENT_REFRESH_TOKEN_TTL_SECONDS * 1_000),
+    rotatedFrom: input.rotatedFrom ?? null,
+  });
+
+  return {
+    access_token: accessToken,
+    token_type: "Bearer",
+    expires_in: AGENT_ACCESS_TOKEN_TTL_SECONDS,
+    refresh_token: refreshToken,
+    scope: scopes.join(" "),
+  };
+}
+
+const invalidGrant = (description: string): TokenResult => ({
+  ok: false,
+  status: 400,
+  body: { error: "invalid_grant", error_description: description },
+});
+
+export async function exchangeAuthorizationCode(
+  store: AgentStore,
+  input: {
+    clientId: string;
+    code: string;
+    redirectUri: string;
+    codeVerifier: string;
+    audience: string;
+    pepper: string;
+    now: Date;
+  },
+): Promise<TokenResult> {
+  // Consumption is atomic, so a replayed code fails even under a race.
+  const record = await store.consumeAuthorizationCode(
+    await hashSecret(input.code, input.pepper),
+    input.now,
+  );
+  if (!record) return invalidGrant("The authorization code is invalid, used or expired.");
+  if (record.clientId !== input.clientId) {
+    return invalidGrant("The code was issued to another client.");
   }
-  return `/auth-agents?${query.toString()}`;
+  if (record.redirectUri !== input.redirectUri) {
+    return invalidGrant("redirect_uri does not match the authorization request.");
+  }
+  if (!(await verifyPkce(input.codeVerifier, record.codeChallenge))) {
+    return invalidGrant("code_verifier does not match the code challenge.");
+  }
+
+  return {
+    ok: true,
+    body: await issueTokens(store, {
+      clientId: record.clientId,
+      userId: record.userId,
+      workspaceId: record.workspaceId,
+      scopes: record.scopes,
+      audience: input.audience,
+      pepper: input.pepper,
+      now: input.now,
+    }),
+  };
+}
+
+export async function refreshAccessToken(
+  store: AgentStore,
+  input: {
+    clientId: string;
+    refreshToken: string;
+    audience: string;
+    pepper: string;
+    now: Date;
+  },
+): Promise<TokenResult> {
+  const tokenHash = await hashSecret(input.refreshToken, input.pepper);
+  const record = await store.findToken(tokenHash);
+  if (!record || record.kind !== "refresh") {
+    return invalidGrant("The refresh token is invalid.");
+  }
+  if (record.clientId !== input.clientId) {
+    return invalidGrant("The refresh token was issued to another client.");
+  }
+  if (record.expiresAt.getTime() <= input.now.getTime()) {
+    return invalidGrant("The refresh token has expired; authorize again.");
+  }
+
+  const root = record.rotatedFrom ?? tokenHash;
+  // A revoked refresh token being presented again means either a replay of a
+  // rotated-away token or a stolen copy. Both are treated as compromise: the
+  // whole family dies and the user re-authorizes.
+  if (record.revokedAt) {
+    await store.revokeTokenFamily(root, input.now);
+    return invalidGrant("The refresh token was already used; this grant is revoked.");
+  }
+  if (!(await store.revokeToken(tokenHash, input.now))) {
+    await store.revokeTokenFamily(root, input.now);
+    return invalidGrant("The refresh token was already used; this grant is revoked.");
+  }
+
+  return {
+    ok: true,
+    body: await issueTokens(store, {
+      clientId: record.clientId,
+      userId: record.userId,
+      workspaceId: record.workspaceId,
+      scopes: record.scopes,
+      // Keep the audience the grant was issued for, not whatever the request says.
+      audience: record.audience,
+      pepper: input.pepper,
+      now: input.now,
+      rotatedFrom: root,
+    }),
+  };
+}
+
+/** RFC 7009 revocation. False means the token was unknown or already revoked. */
+export async function revokeToken(
+  store: AgentStore,
+  input: { token: string; pepper: string; now: Date },
+): Promise<boolean> {
+  const tokenHash = await hashSecret(input.token, input.pepper);
+  const record = await store.findToken(tokenHash);
+  if (!record) return false;
+
+  if (record.kind === "refresh") {
+    const root = record.rotatedFrom ?? tokenHash;
+    const family = await store.revokeTokenFamily(root, input.now);
+    const self = await store.revokeToken(tokenHash, input.now);
+    return family > 0 || self;
+  }
+  return store.revokeToken(tokenHash, input.now);
 }

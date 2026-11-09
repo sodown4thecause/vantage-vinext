@@ -3,12 +3,35 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { authClient } from "@/lib/auth/client";
-
 /**
  * Two steps, one page: request a code, then enter it. The server issues the
- * code; nothing here decides who is signed in.
+ * code and sets the session cookie; nothing here decides who is signed in.
  */
+async function postJson(
+  path: string,
+  body: unknown,
+): Promise<{ ok: boolean; message?: string }> {
+  try {
+    const response = await fetch(`/api/auth${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+      credentials: "same-origin",
+    });
+    if (response.ok) return { ok: true };
+    const data = (await response.json().catch(() => null)) as {
+      message?: unknown;
+    } | null;
+    return {
+      ok: false,
+      message:
+        typeof data?.message === "string" ? data.message : "Something went wrong.",
+    };
+  } catch {
+    return { ok: false, message: "Network error. Try again." };
+  }
+}
+
 export function SignInForm({ next }: { next: string }) {
   const router = useRouter();
   const [step, setStep] = useState<"email" | "code">("email");
@@ -21,13 +44,13 @@ export function SignInForm({ next }: { next: string }) {
     event.preventDefault();
     setBusy(true);
     setError(null);
-    const result = await authClient.emailOtp.sendVerificationOtp({
+    const result = await postJson("/email-otp/send-verification-otp", {
       email,
       type: "sign-in",
     });
     setBusy(false);
-    if (result.error) {
-      setError(result.error.message ?? "Could not send the code.");
+    if (!result.ok) {
+      setError(result.message ?? "Could not send the code.");
       return;
     }
     setStep("code");
@@ -37,10 +60,10 @@ export function SignInForm({ next }: { next: string }) {
     event.preventDefault();
     setBusy(true);
     setError(null);
-    const result = await authClient.signIn.emailOtp({ email, otp: code });
+    const result = await postJson("/sign-in/email-otp", { email, otp: code });
     setBusy(false);
-    if (result.error) {
-      setError(result.error.message ?? "That code did not work.");
+    if (!result.ok) {
+      setError(result.message ?? "That code did not work.");
       return;
     }
     router.push(next);
