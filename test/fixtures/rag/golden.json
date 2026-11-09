@@ -1,0 +1,49 @@
+{
+  "note": "Authored corpus for the retrieval golden set. Every doc is fictional; queries name the doc they must surface. Recall is measured at the returned set (limit 8), and each query's expected doc id must appear in it.",
+  "docs": [
+    {
+      "id": "pricing",
+      "title": "Vantage pricing",
+      "body": "# Vantage pricing\n\n## Free\nOne workspace, five ranked conversations a day and one scan a day. No card required.\n\n## Pro\nTen workspaces, fifty ranked conversations a day and hourly scans. Billed monthly at 49 dollars per workspace.\n\n## Enterprise\nUnlimited workspaces, SSO, a private evidence store and an annual contract. Contact sales for a quote.\n\n## Annual discount\nPaying yearly takes two months off the Pro price. Refunds are prorated to the day."
+    },
+    {
+      "id": "security",
+      "title": "Security and vulnerability disclosure",
+      "body": "# Security\n\n## Reporting a vulnerability\nEmail security@vantage.test with steps to reproduce. We acknowledge within two business days.\n\n## CVE-2024-1234\nCVE-2024-1234 affected the evidence import worker before release 2.3.1. Upgrading to 2.3.1 or later removes the vulnerable parser. No customer data was exposed.\n\n## Data residency\nCustomer evidence is stored in the region chosen at workspace creation and is never copied across regions without written approval."
+    },
+    {
+      "id": "onboarding",
+      "title": "Getting started",
+      "body": "# Getting started\n\n## Create a workspace\nSign in with an email code, name the workspace and invite teammates. The first scan starts automatically.\n\n## Connect an agent\nRegister a client at /oauth/register, then send the person to /auth-agents. The consent page lists every scope before anything is granted.\n\n## First scan\nThe first scan reads the sources chosen in settings and ranks conversations. A new workspace shows an empty queue until that scan finishes."
+    },
+    {
+      "id": "competitors",
+      "title": "Competitive landscape",
+      "body": "# Competitive landscape\n\n## Direct competitors\nAcme Signal and Northwind Radar both rank social conversations. Acme is cheaper per seat; Northwind covers more sources but has no draft replies.\n\n## Differentiation\nVantage never posts for anyone. Every draft is text a human reviews and sends themselves, which is the reason regulated teams choose us.\n\n## Positioning\nWe win on trust and evidence quality, not on source count."
+    },
+    {
+      "id": "icp",
+      "title": "Ideal customer profile",
+      "body": "# Ideal customer profile\n\n## Who buys\nDeveloper-tool founders and product marketing leads at companies of ten to two hundred people who already sell through community channels.\n\n## Who does not\nEnterprise marketing suites and agencies buying volume mentions only; they need publishing automation, which Vantage deliberately does not offer.\n\n## Trigger event\nA launch, a funding round or a competitor announcement that sends traffic to community threads overnight."
+    },
+    {
+      "id": "faq",
+      "title": "Frequently asked questions",
+      "body": "# Frequently asked questions\n\n## Does Vantage post replies for me?\nNo. There is no endpoint that posts, replies, votes or messages, and no scope that permits it. A human sends every reply.\n\n## Which sources are supported?\nReddit, Hacker News, X, YouTube, Product Hunt, Substack, GitHub, Stack Overflow, LinkedIn and RSS.\n\n## How are conversations ranked?\nEach conversation is scored for relevance to the workspace context and for how joinable it is today. Up to five appear per day on the free plan."
+    }
+  ],
+  "queries": [
+    { "query": "how much does the pro plan cost", "expect": ["pricing"] },
+    { "query": "annual discount pricing", "expect": ["pricing"] },
+    { "query": "CVE-2024-1234", "expect": ["security"] },
+    { "query": "report a vulnerability", "expect": ["security"] },
+    { "query": "data residency region", "expect": ["security"] },
+    { "query": "connect an agent with oauth", "expect": ["onboarding"] },
+    { "query": "first scan empty queue", "expect": ["onboarding"] },
+    { "query": "Acme Signal versus Northwind Radar", "expect": ["competitors"] },
+    { "query": "why regulated teams choose us", "expect": ["competitors"] },
+    { "query": "who is the ideal customer", "expect": ["icp"] },
+    { "query": "does Vantage post replies for me", "expect": ["faq"] },
+    { "query": "which sources are supported", "expect": ["faq"] }
+  ]
+}
