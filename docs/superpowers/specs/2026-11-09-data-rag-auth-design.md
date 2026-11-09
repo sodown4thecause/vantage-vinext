@@ -74,12 +74,14 @@ Two planes, one authorization model:
 - **Human plane:** WorkOS AuthKit. Free to 1,000,000 MAU, staging unbilled, and the only vendor with
   published Agent Registration/Agent Auth docs. Our `users`, `workspaces`, `workspace_members` stay in
   Neon keyed by our own UUIDs; `workos_user_id` and `workos_org_id` are columns, never primary keys.
-- **Agent plane:** the Worker is the OAuth 2.1 authorization server and resource server. `auth.md` at
-  the origin root explains registration; `/.well-known/oauth-protected-resource` (RFC 9728) and
-  `/.well-known/api-catalog` (RFC 9727) are served from the edge; PKCE mandatory; dynamic client
-  registration for compatibility, client-id-metadata-document preferred for stable integrations;
-  tokens audience-bound to one workspace with explicit scopes; consent screen lists the exact scopes;
-  refresh-token rotation; revocation from Settings → API & MCP.
+- **Agent plane:** the Worker implements the **WorkOS `auth.md` standard** (borrowed as the protocol,
+  not as the authorization server). `auth.md` at the origin root explains registration;
+  `/.well-known/oauth-protected-resource` (RFC 9728) and `/.well-known/api-catalog` (RFC 9727) are
+  served from the edge; PKCE mandatory; dynamic client registration for compatibility,
+  client-id-metadata-document preferred for stable integrations; tokens audience-bound to one
+  workspace with explicit scopes; consent screen lists the exact scopes; refresh-token rotation;
+  revocation from Settings → API & MCP. The AS/resource state lives in our infrastructure (DO/Neon),
+  so WorkOS is never in the token path for agent calls.
 - **Never:** an agent holding a human session cookie, or a token that is valid across workspaces.
 
 Why not Neon Auth for the agent plane: no verified protected-resource metadata, dynamic client
@@ -179,27 +181,39 @@ query still carries `workspace_id` from the resolved `Principal`.
 Connect guides (Claude Code, claude.ai, ChatGPT, Cursor, VS Code, Codex, Grok CLI) are generated from
 one constant, not written per client.
 
-## What we lift from the reference template
+## What we lift from the reference template (north-star, not a fork base)
 
-`LubomirGeorgiev/cloudflare-workers-nextjs-saas-template` (vinext + Workers, 1,663 files) already
-solves the agent-plane plumbing. We take the design, not the code:
+`LubomirGeorgiev/cloudflare-workers-nextjs-saas-template` (vinext + Workers, 1,663 files) solves the
+agent-plane plumbing on the same vinext generation as us. It is the **north star for the agent plane
+and the e2e test discipline**; it is not a fork base because its foundations are D1/SQLite
+(946-line schema, 20+ migrations, 6 files on `sqlite-core`), stale/absent Lucia auth, `[locale]`
+routing that would fork every pinned parity URL, and product surface we do not ship (Stripe, CMS,
+i18n, admin billing). Forking it means rewriting its schema to pg-core and replacing its auth plane,
+which is most of the work with all of the merge risk.
 
-| Their piece | What we take |
+**Strategy (approved): reference fork.** Vendor the agent-plane modules, adapted to Postgres and
+workspace tenancy. Pin the source commit in the vendor file header and diff upstream deliberately;
+do not subtree-merge the repo.
+
+Reference pin: `LubomirGeorgiev/cloudflare-workers-nextjs-saas-template@41b95c24e451` (2026-11-08).
+
+| Module to vendor | Adaptation |
 |---|---|
-| `src/api/operation.ts` | single declaration → OpenAPI + guard + failure responses |
-| `src/lib/api/scopes.ts`, `audience.ts` | scope catalog + `account/workspace/any` audience, `x-audience` |
-| `src/lib/api/principal.ts` | `Principal` in AsyncLocalStorage, plane-agnostic |
-| `src/lib/api/errors.ts`, `field-errors.ts` | RFC 9457 problem+json with stable codes |
-| `src/mcp/derive-tools.ts`, `tool-overrides.ts` | MCP tools derived from the document, curated |
-| `src/lib/api/api-catalog.ts` | RFC 9727 catalog served before any credential check |
-| `src/app/(app)/oauth/authorize/*` | consent screen shape, scope list, `authorize.actions.ts` |
-| `src/api/middleware/auth.ts` | bearer + cookie dual auth, per-credential rate limiting |
-| route-table audit test | fails a route that declares no scope/audience |
-| `docs/api-and-mcp-internals.md` | the reasoning we must not re-litigate |
+| `src/api/operation.ts`, `openapi-document.ts`, `openapi-walk.ts` | keep; wire to our router |
+| `src/lib/api/scopes.ts`, `audience.ts`, `openapi-extensions.ts` | rename `team` audience → `workspace`; scopes are our catalog |
+| `src/lib/api/principal.ts` | keep shape; resolve from WorkOS session or OAuth token, not Lucia/KV |
+| `src/lib/api/errors.ts`, `field-errors.ts`, `error-details.ts` | keep as-is (RFC 9457) |
+| `src/mcp/derive-tools.ts`, `tool-overrides.ts` | keep; tools come from our document |
+| `src/lib/api/api-catalog.ts` | keep; RFC 9727 |
+| `src/app/.../oauth/authorize/*` (consent screen) | keep shape; back with our OAuth AS (AS state in DO or Neon), not template provider |
+| `src/api/middleware/auth.ts`, `rate-limit-headers.ts` | keep dual-auth shape; credential reads move to Neon (pg-core), not D1 |
+| route-table audit test | keep; it is the guard that stops parity rotting |
+| `docs/api-and-mcp-internals.md` | read as the reasoning we must not re-litigate |
+| e2e harness (`test:e2e`, `check:vinext`, `check:startup`) | adopt the split and boot-the-worker e2e (closes #30) |
 
-Rejected from it: Lucia (deprecated as a project), D1 (we are on Postgres), Stripe/CMS (not this
-slice), and its hand-rolled crypto choices where Cloudflare's Workers OAuth Provider gives us a
-maintained implementation.
+**Rejected outright:** Lucia/KV sessions (replaced by WorkOS + our OAuth 2.1 AS, D3), D1/SQLite
+dialect and all 20 migrations (Neon pg-core, fresh chain), `[locale]` routing, Stripe, CMS, i18n,
+admin billing, and any crypto where Workers OAuth Provider is the maintained implementation.
 
 ## Testing
 
