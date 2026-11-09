@@ -15,6 +15,13 @@
       "when": 1794218432303,
       "tag": "0001_workspace_member_unique",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1794246591189,
+      "tag": "0002_scan_runs",
+      "breakpoints": true
     }
   ]
 }
