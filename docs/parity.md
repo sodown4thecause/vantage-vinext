@@ -1,3 +1,5 @@
+Status: inventory only, no measurements yet.
+
 # OpenNext parity baseline (vinext rebuild)
 
 This file is the behavioral baseline contract for the clean-room `vantage-vinext` rebuild. It does **not** describe intended behavior from memory: the route inventory and request/response shapes below come from the OpenNext source snapshot recorded here. Measured numbers (latency, payload, CPU) are **unknown** until captured against a deployed OpenNext baseline; do not guess them.

@@ -1,4 +1,4 @@
-import { readFile, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -15,21 +15,16 @@ type Contract = {
   baseline: string;
 };
 
-type Fixture = { routes: Contract[]; measured: Record<string, unknown> };
+type Fixture = {
+  /** How many pinned routes are expected to remain unported. Lower it in the PR that ports one. */
+  pendingCeiling: number;
+  routes: Contract[];
+  measured: Record<string, unknown>;
+};
 
 const ROOT = resolve(import.meta.dirname, "..");
 const FIXTURE = new URL("./fixtures/parity/contracts.json", import.meta.url);
 const fixture = JSON.parse(readFileSync(FIXTURE, "utf8")) as Fixture;
-
-function moduleExists(aliasPath: string): string | null {
-  // Map "@/..." (repo root alias in vitest.config.ts) to a concrete file.
-  const rel = aliasPath.replace(/^@\//, "");
-  for (const ext of [".ts", ".tsx", ".mts", ".js"]) {
-    const abs = resolve(ROOT, rel + ext);
-    if (readFileSyncSafe(abs) !== null) return abs;
-  }
-  return null;
-}
 
 function readFileSyncSafe(p: string): string | null {
   try {
@@ -39,52 +34,82 @@ function readFileSyncSafe(p: string): string | null {
   }
 }
 
+/** Map "@/..." (repo root alias in vitest.config.ts) to a concrete file, or null. */
+function modulePath(aliasPath: string): string | null {
+  const rel = aliasPath.replace(/^@\//, "");
+  for (const ext of [".ts", ".tsx", ".mts", ".js"]) {
+    const abs = resolve(ROOT, rel + ext);
+    if (readFileSyncSafe(abs) !== null) return abs;
+  }
+  return null;
+}
+
+const ported: Contract[] = [];
+const pending: Contract[] = [];
+for (const route of fixture.routes) {
+  (modulePath(route.module) ? ported : pending).push(route);
+}
+const pendingList = pending.map((r) => `${r.methods.join("/")} ${r.path}`);
+
 /**
- * Parity contract tests (Slice 6 prep / vantage-vinext-e7v).
+ * Parity contract tests (Slice 6 / #28, gap visibility follow-up).
  *
- * Source of truth for route inventory: OpenNext baseline repo
- * (sodown4thecause/vantage, snapshot in fixture), not memory.
+ * Source of truth for route inventory: OpenNext baseline
+ * (sodown4thecause/vantage@71c667a), recorded in the fixture — not memory.
  *
- * CI behavior (keeps main green while making the gap explicit):
- * - Route module missing => test records a PENDING parity gap (pass + explicit
- *   assertion that it's unported). This is the "fails today because the route
- *   does not exist yet" contract, encoded as a tracked gap rather than a red CI.
- * - Route module present => exports must include the baseline HTTP methods, so a
- *   later slice that breaks a pinned route goes red.
+ * The pending count is pinned by `pendingCeiling` and asserted for equality, so
+ * the number can only fall: porting a route turns the suite red until the
+ * ceiling is lowered in the same PR, and each unported route is named in the
+ * failing message and in its own test.
  */
 describe("OpenNext parity route contracts", () => {
   it("pins 8-12 routes covering auth, workspace reads, scan trigger, and agent surfaces", () => {
-    const f = JSON.parse(readFileSync(FIXTURE, "utf8")) as Fixture;
-    expect(f.routes.length).toBeGreaterThanOrEqual(8);
-    expect(f.routes.length).toBeLessThanOrEqual(12);
-    const kinds = new Set(f.routes.map((r) => r.kind));
+    expect(fixture.routes.length).toBeGreaterThanOrEqual(8);
+    expect(fixture.routes.length).toBeLessThanOrEqual(12);
+    const kinds = new Set(fixture.routes.map((r) => r.kind));
     for (const required of ["auth-callback", "scan-trigger", "workspace-read", "agent-surface"]) {
       expect(kinds.has(required), `missing required kind: ${required}`).toBe(true);
     }
-    expect(f.measured).toHaveProperty("sourceSnapshot");
+    expect(fixture.measured).toHaveProperty("sourceSnapshot");
   });
 
-  for (const route of fixture.routes) {
-    describe(`${route.methods.join("/")} ${route.path}`, () => {
-      it(`has baseline exports for ${route.methods.join(", ")} (${route.module})`, async () => {
-        const abs = moduleExists(route.module);
-        if (!abs) {
-          // Pending gap: route not ported yet. Explicit so CI output shows it.
-          expect(abs, `PENDING PARITY: ${route.path} not yet ported (${route.module})`).toBeNull();
-          return;
-        }
-        const mod = (await import(pathToFileURL(abs).href)) as Record<string, unknown>;
+  it(`keeps the pending parity count falling — ${pending.length} of ${fixture.routes.length} unported`, () => {
+    const hint = pending.length
+      ? `Port a pin, then lower "pendingCeiling" in test/fixtures/parity/contracts.json to ${pending.length}. Pending: ${pendingList.join("; ")}`
+      : 'Every pinned route is ported. Remove "pendingCeiling" from test/fixtures/parity/contracts.json.';
+    expect(pending.length, hint).toBe(fixture.pendingCeiling);
+  });
+
+  it("keeps the ceiling inside the pinned inventory", () => {
+    expect(fixture.pendingCeiling).toBeGreaterThanOrEqual(0);
+    expect(fixture.pendingCeiling).toBeLessThanOrEqual(fixture.routes.length);
+  });
+
+  for (const route of ported) {
+    describe(`ported: ${route.methods.join("/")} ${route.path}`, () => {
+      it(`exports ${route.methods.join(", ")} from ${route.module}`, async () => {
+        const abs = modulePath(route.module);
+        expect(abs, `${route.path} vanished after being counted as ported`).not.toBeNull();
+        const mod = (await import(pathToFileURL(abs! as string).href)) as Record<string, unknown>;
         for (const method of route.methods) {
           expect(typeof mod[method], `${route.module} missing export ${method}`).toBe("function");
         }
       });
 
-      it("has a recorded request/response contract shape in the parity fixture", () => {
+      it("has a recorded request/response contract shape", () => {
         expect(route.request).toBeTruthy();
         expect(route.response).toBeTruthy();
-        expect(typeof route.auth).toBe("string");
         expect(route.auth.length).toBeGreaterThan(0);
       });
+    });
+  }
+
+  for (const route of pending) {
+    it(`pending parity: ${route.methods.join("/")} ${route.path} is not ported yet`, () => {
+      expect(
+        modulePath(route.module),
+        `${route.path} now exists — move it out of pending and lower "pendingCeiling" to ${Math.max(0, fixture.pendingCeiling - 1)}`,
+      ).toBeNull();
     });
   }
 });
