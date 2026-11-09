@@ -28,6 +28,38 @@ because there is no session to verify. The database is provisioned and unused.
 
 This slice makes the promise true and turns the database on.
 
+## Base: this is mostly a port, not a greenfield build
+
+`sodown4thecause/vantage@71c667a` is checked out at
+`/home/exedev/work/repos/vantage-opennext`. It already implements the agent half
+of this slice, with tests:
+
+| Port as-is (adapting imports) | Path in the reference |
+| --- | --- |
+| OAuth flow, PKCE, redirect validation, token store | `lib/agent/oauth/{flow,pkce,redirect,store}.ts` |
+| Token/code hashing, assertion signing | `lib/agent/{crypto,assertion}.ts` |
+| DCR | `lib/agent/registration.ts` |
+| MCP bearer verification + 401 challenge | `lib/agent/mcp/auth.ts` |
+| MCP protocol (initialize, tools/list, tools/call) | `lib/agent/mcp/protocol.ts` |
+| Hand-written tool registry | `lib/agent/mcp/tools.ts` |
+| Drizzle client + schema patterns | `lib/db/{client,schema,rows}.ts` |
+| Tests | `test/{agent-oauth,auth-session,workspace-authorization}.test.ts` |
+
+Two things in the reference do **not** carry over and are new work here:
+
+- **Identity.** The reference uses Neon Auth (`createNeonAuth`,
+  `@neondatabase/auth/next/server`, `@neondatabase/auth-ui`) — hosted Better Auth,
+  a vendor in the sign-in path. This slice replaces it with self-hosted Better
+  Auth behind the same `/api/auth/[...all]` route surface. That module and the
+  sign-in page are the only identity code we write.
+- **Retrieval.** The reference stores vectors in Cloudflare Vectorize
+  (`lib/embeddings/store.ts`, `@cf/qwen/qwen3-embedding-0.6b`) and has no
+  `pgvector`, `tsvector`, RRF or reranker. The hybrid pipeline (D2 of the parent
+  spec) is written here from scratch, plus chunking and the migration chain.
+
+Nothing in `vantage-vinext` touches Neon yet, so the schema, `drizzle.config.ts`
+and migration `0001` are new.
+
 ## Goals
 
 1. **Human identity, self-hosted.** Email one-time code → session cookie. First
@@ -47,8 +79,12 @@ This slice makes the promise true and turns the database on.
 
 ## Non-goals
 
-- Ingestion (Queue → R2 → embeddings). Evidence is seeded by a script this slice;
-  spec 3c owns the pipeline.
+- Ingestion (Queue → R2 → embeddings). Evidence is seeded by `pnpm seed:evidence`
+  from the reference fixtures (`test/fixtures/{reddit,producthunt,x,youtube}.json`
+  at 71c667a) plus a dozen authored documents about a fictional product; spec 3c
+  owns the real pipeline. A fresh workspace therefore returns
+  `{ refused: true, reason: "no_evidence" }` until seeded — correct behaviour, not
+  a bug, and the seed script is how the demo flow shows citations.
 - Passkeys, GitHub/Google sign-in, any hosted IdP. Better Auth owns the session
   mechanics; the email code is the only factor.
 - Anonymous trial and claim flow (dropped: human-first).
@@ -78,7 +114,11 @@ This slice makes the promise true and turns the database on.
   `AI: bindings.ai()` and `HYPERDRIVE`-free direct `DATABASE_URL` access via
   `@neondatabase/serverless`.
 - Workers AI models: embeddings `@cf/baai/bge-base-en-v1.5` (768 dims),
-  reranker `@cf/baai/bge-reranker-base`.
+  reranker `@cf/baai/bge-reranker-base`. The parent spec's 768 dimensions are
+  kept on purpose — the D1 capacity math depends on them — even though the
+  reference embeds with `@cf/qwen/qwen3-embedding-0.6b` into Vectorize. Model
+  name and dimension live in one config module so a switch is one edit and one
+  re-embed run.
 - Free tier: one workspace per user, 5 conversations/day, 1 scan/day, paid
   provider calls off by default.
 
@@ -149,12 +189,18 @@ never granted by default.
 per IP. This is what Claude Code uses; a client-id-metadata-document path is
 not implemented yet.
 
-### D3.7 — Tokens are audience-bound to one workspace
+### D3.7 — Tokens are opaque and bound to one workspace
 
-Access token claims: `sub` (user), `workspace`, `scopes`, `client_id`, `aud`
-(the origin), `exp`. `/api/mcp` rejects a token whose `workspace` does not match
-the resource it is acting on, and every tool re-checks membership in the same
-query that reads data. There is no "switch workspace" endpoint.
+Access and refresh tokens are opaque 32-byte random strings. The row is the
+claim set — `sub` (user), `workspace_id`, `scopes`, `client_id`, `audience`,
+`expires_at` — so verification is one indexed lookup plus expiry and revocation
+checks, and revocation takes effect on the next request rather than at token
+expiry. No JWT for access tokens. `/api/mcp` rejects a token whose workspace
+does not match the resource it is acting on, and every tool re-checks membership
+in the same query that reads data. There is no "switch workspace" endpoint.
+
+The reference implementation already works this way (`findToken(hashSecret(…))`
+in `lib/agent/mcp/auth.ts`), so the port keeps it.
 
 ### D3.8 — Retrieval pipeline
 
@@ -192,6 +238,18 @@ query
 
 `draft_reply` never writes, never posts, and is rate-limited per workspace.
 Tools return MCP `content` blocks (text) plus `structuredContent` for tests.
+
+Tools are hand-written behind a small registry — `name`, `scope`, zod input
+schema, handler — ported from the reference's `lib/agent/mcp/tools.ts`. The
+parent spec's D4 (one declaration deriving REST, OpenAPI and MCP) stays the
+direction, but the reference does not implement it and this slice does not
+build it. The registry is the seam D4 replaces later; the tool handlers will not
+change when it does.
+
+`draft_reply` generation uses `DRAFT_MODEL` (default
+`@cf/meta/llama-3.1-8b-instruct`), through the AI Gateway `vantage` when the
+binding is present and directly otherwise — the same shape as the reference's
+`lib/embeddings/embed.ts`.
 
 ### D3.10 — `auth.md` and metadata are rewritten to match
 
@@ -300,12 +358,17 @@ citations.
   empty; cross-workspace `SELECT`s return zero rows; a token for workspace A
   cannot read B through any tool; code is single-use; refresh reuse revokes the
   family; consent requires a session; DCR rejects a `javascript:` redirect.
-  Tests skip with a loud reason when the branch URL is absent.
+  Tests skip with a loud reason when the branch URL is absent, and the PR says
+  plainly whether they ran. They are not "done" by skipping.
 - **Contract.** A recorded `initialize → tools/list → tools/call` exchange
   replayed against `/api/mcp`, asserting tool names, schemas, and the 401
   challenge header.
-- **Golden set.** 20 seeded queries with expected chunk ids: recall@8 ≥ 0.8 and
-  the lexical-only case (`CVE-2024-1234`, `@scope/pkg`) still finds its chunk.
+- **Golden set.** The parent spec's numbers win: 40 queries with expected chunk
+  ids, recall@10 ≥ 0.8 and citation precision ≥ 0.8, plus the lexical-only case
+  (`CVE-2024-1234`, `@scope/pkg`) where dense-only must fail and hybrid must not.
+  The fixture corpus is the seeded one, committed under `test/fixtures/rag/`.
+  The refusal threshold is calibrated once against it and committed as a
+  constant; the calibration run is recorded in the PR.
 - **Gate.** `pnpm typecheck && pnpm test && pnpm build` before the PR.
 
 ## Plan outline (2–5 minute tasks in the plan)
@@ -334,8 +397,11 @@ citations.
 
 ## Open questions for Liam
 
-1. Production origin/domain, needed for redirect URIs and token `aud`. Dev uses
-   `http://localhost:3000`.
-2. Production email sender: Resend on a verified domain, or another provider?
-3. Refusal threshold `0.25` is a starting value; it gets calibrated in the golden
-   set. OK to treat the calibrated number as my call?
+1. **Neon `test` branch.** The isolation and rotation tests need a real Postgres.
+   May I create a `test` branch on `sparkling-frog-53378836` (same project, no
+   new resource beyond a branch) and put its pooled URL in `.env.test.local`?
+   Without it the safety tests skip, and a slice whose isolation tests did not run
+   is not mergeable.
+2. Production origin and email sender are deferred with the production deploy
+   (non-goal this slice). Dev stays `http://localhost:3000` with the console email
+   sink; both are one config value when we ship.
