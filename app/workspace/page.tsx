@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
+import { ANALYTICS_EVENTS, pageVisitedProperties, workspaceOpenedProperties } from "@/lib/analytics/events";
+import { requestAnalytics } from "@/lib/analytics/posthog";
 import { WorkspaceAccessDenied } from "@/components/workspace-access-denied";
 import { WorkspaceFrame } from "@/components/workspace-frame";
 import { getApprovalsService } from "@/lib/approvals/service";
@@ -44,9 +46,24 @@ export default async function WorkspacePage({
   if (!parsed.success) redirect("/");
   const workspaceId = parsed.data;
 
-  if (!(await authorizeWorkspace(workspaceId)).ok) {
+  const authorization = await authorizeWorkspace(workspaceId);
+  if (!authorization.ok) {
     return <WorkspaceAccessDenied />;
   }
+
+  const { analytics, context } = await requestAnalytics();
+  analytics?.capture(
+    ANALYTICS_EVENTS.workspaceOpened,
+    authorization.userId,
+    workspaceOpenedProperties(workspaceId),
+    context,
+  );
+  analytics?.capture(
+    ANALYTICS_EVENTS.pageVisited,
+    authorization.userId,
+    pageVisitedProperties("/workspace", workspaceId),
+    context,
+  );
 
   // Independent reads: run them together, and let each degrade on its own so a
   // failing backend cannot blank the whole console.

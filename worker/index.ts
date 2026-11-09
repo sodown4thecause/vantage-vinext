@@ -13,8 +13,18 @@ import {
   dispatchScanRun,
   enqueueDueScans,
   runScanJob,
+  scanJobSchema,
   type JobEnv,
 } from "@/lib/jobs/scan";
+import {
+  ANALYTICS_EVENTS,
+  agentRunProperties,
+} from "@/lib/analytics/events";
+import {
+  anonymousDistinctId,
+  getAnalytics,
+  type AnalyticsEnv,
+} from "@/lib/analytics/posthog";
 
 export default handler;
 
@@ -59,10 +69,32 @@ export async function scheduled(
  * message is acknowledged after reporting `skipped`. A malformed message is
  * acknowledged too: retrying it would never succeed.
  */
-export async function queue(batch: MessageBatch<unknown>): Promise<void> {
+export async function queue(
+  batch: MessageBatch<unknown>,
+  env: AnalyticsEnv = {},
+  ctx?: ExecutionContext,
+): Promise<void> {
   for (const message of batch.messages) {
     try {
+      const job = scanJobSchema.safeParse(message.body);
+      const analytics = getAnalytics(env);
+      if (job.success) {
+        analytics?.capture(
+          ANALYTICS_EVENTS.agentRunStarted,
+          anonymousDistinctId(job.data.workspaceId),
+          agentRunProperties(job.data),
+          ctx,
+        );
+      }
       const outcome = await runScanJob(message.body);
+      if (job.success) {
+        analytics?.capture(
+          ANALYTICS_EVENTS.agentRunCompleted,
+          anonymousDistinctId(job.data.workspaceId),
+          agentRunProperties({ ...job.data, outcome: outcome.outcome }),
+          ctx,
+        );
+      }
       console.log(`[scan] ${outcome.outcome}`);
       message.ack();
     } catch (error) {
