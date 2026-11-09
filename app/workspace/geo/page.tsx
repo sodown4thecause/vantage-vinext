@@ -28,6 +28,11 @@ export default async function GeoWorkspacePage({
         <p role="alert" className="text-red-700">
           Unable to load this workspace.
         </p>
+        <p className="mt-4 text-sm">
+          <a href="/" className="text-slate-900 underline">
+            Return to home
+          </a>
+        </p>
       </main>
     );
   }
