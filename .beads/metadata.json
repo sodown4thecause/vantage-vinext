@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "vantage_vinext",
+  "project_id": "2752ac99-770e-4f3a-bb3b-6b4fb2144382"
+}
