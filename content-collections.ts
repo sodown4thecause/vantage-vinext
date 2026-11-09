@@ -26,6 +26,7 @@ const posts = defineCollection({
     tags: z.array(z.string()).default([]),
     /** Drafts stay in the repo but are not listed or rendered. */
     draft: z.boolean().default(false),
+    content: z.string(),
   }),
   transform: async (document, context) => {
     const code = await compileMDX(context, document);
@@ -40,4 +41,4 @@ const posts = defineCollection({
   },
 });
 
-export default defineConfig({ collections: [posts] });
+export default defineConfig({ content: [posts] });
