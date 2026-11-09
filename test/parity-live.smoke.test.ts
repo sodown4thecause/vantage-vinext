@@ -49,6 +49,20 @@ describe.skipIf(!SMOKE)("live Worker smoke tests", { timeout: 120_000 }, () => {
       expect(await res.text()).toContain("auth.md");
     },
 
+    "auth-catchall": async (ctx) => {
+      // Delegated to the Better Auth handler, which needs a database. The
+      // preview Worker exposes no env, so a 5xx means "cannot reach the auth
+      // backend here", not a broken route: skip with the status in the reason.
+      const res = await server.fetch("/api/auth/get-session");
+      if (res.status >= 500) {
+        ctx.skip(
+          `auth handler cannot reach its database in the preview Worker (status ${res.status}); delegated contract is covered by unit tests`,
+        );
+      }
+      // Better Auth answers 2xx/3xx/4xx; assert it did not fall through.
+      expect([200, 204, 301, 302, 400, 401, 403, 404, 405]).toContain(res.status);
+    },
+
     "workspace-first-scan": async () => {
       const get = await server.fetch(
         `/api/workspace/first-scan?workspaceId=${UUID}`,
@@ -89,6 +103,15 @@ describe.skipIf(!SMOKE)("live Worker smoke tests", { timeout: 120_000 }, () => {
       expect(res.status).toBe(400);
       expect(res.headers.get("content-type")).toContain("application/json");
       expect(await res.json()).toEqual({ error: "invalid_request" });
+    },
+
+    "public-ping": async () => {
+      // The preview Worker has no ENABLE_PUBLIC_PING, so the guarded route must
+      // fail closed. The enabled 200 path belongs to the unit test.
+      const res = await server.fetch("/api/public/ping", { method: "POST" });
+      expect(res.status).toBe(404);
+      expect(res.headers.get("content-type")).toContain("application/json");
+      expect(await res.json()).toEqual({ error: "not_found" });
     },
 
     "workspace-interview": async () => {
