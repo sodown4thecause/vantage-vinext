@@ -143,7 +143,8 @@ export const workspaceMembers = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.workspaceId, table.userId] }),
-    index("workspace_members_user_idx").on(table.userId),
+    // One workspace per human in this slice; drop when multi-workspace arrives.
+    uniqueIndex("workspace_members_user_unique").on(table.userId),
   ],
 );
 
