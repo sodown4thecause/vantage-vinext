@@ -4,6 +4,9 @@ import { z } from "zod";
 
 import { getScanService } from "@/lib/scan";
 import type { ScanStatus } from "@/lib/scan/types";
+import { getArtifactsService } from "@/lib/workspace";
+import { authorizeWorkspace } from "@/lib/workspace/access";
+import { LANE_LABELS, type SavedArtifactView } from "@/lib/workspace/artifacts";
 
 import { ScanButton } from "./scan-button";
 
@@ -21,9 +24,20 @@ const STATUS_LABEL: Record<ScanStatus, string> = {
   failed: "Failed",
 };
 
+/** Saved items are secondary: never block the console because they failed. */
+async function savedOrEmpty(workspaceId: string): Promise<SavedArtifactView[]> {
+  try {
+    return await getArtifactsService().list(workspaceId);
+  } catch {
+    console.error("[workspace page] saved artifacts unavailable");
+    return [];
+  }
+}
+
 /**
- * Slice 2 vertical slice: the console's first-scan surface. Data comes through
- * lib/scan's ScanService, so Slice 3 swaps Neon in without changing this page.
+ * Slice 2 vertical slices: the console's first-scan and saved-items surfaces.
+ * Data comes through lib/scan and lib/workspace, so Slice 3 swaps Neon in
+ * without changing this page.
  */
 export default async function WorkspacePage({
   searchParams,
@@ -35,8 +49,7 @@ export default async function WorkspacePage({
   if (!parsed.success) redirect("/");
   const workspaceId = parsed.data;
 
-  const service = getScanService();
-  if (!(await service.authorize(workspaceId)).ok) {
+  if (!(await authorizeWorkspace(workspaceId)).ok) {
     return (
       <main className="min-h-screen bg-slate-50 px-6 py-10 text-slate-950">
         <p role="alert" className="text-red-700">
@@ -46,7 +59,10 @@ export default async function WorkspacePage({
     );
   }
 
-  const status = await service.getFirstScanStatus(workspaceId);
+  const [status, artifacts] = await Promise.all([
+    getScanService().getFirstScanStatus(workspaceId),
+    savedOrEmpty(workspaceId),
+  ]);
   const run = status.run;
 
   return (
@@ -92,6 +108,26 @@ export default async function WorkspacePage({
           <p className="mt-2 text-sm text-slate-500">
             Next scan: {new Date(status.nextScanAt).toUTCString()}
           </p>
+        </div>
+
+        <div className="rounded-lg border border-slate-200 bg-white p-6">
+          <h2 className="text-lg font-semibold">Saved items</h2>
+          {artifacts.length === 0 ? (
+            <p className="mt-4 text-sm text-slate-600">
+              Nothing saved yet. Save an answer to keep it here.
+            </p>
+          ) : (
+            <ul className="mt-4 flex flex-col gap-3">
+              {artifacts.map((artifact) => (
+                <li key={artifact.id} className="flex items-baseline gap-3 text-sm">
+                  <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+                    {LANE_LABELS[artifact.lane]}
+                  </span>
+                  <span className="font-medium">{artifact.title}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </section>
     </main>

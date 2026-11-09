@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { getScanService } from "@/lib/scan";
+import { authorizeWorkspace } from "@/lib/workspace/access";
 
 export const dynamic = "force-dynamic";
 
@@ -12,12 +13,10 @@ export async function GET(req: Request) {
     .uuid()
     .safeParse(new URL(req.url).searchParams.get("workspaceId"));
   if (!parsed.success) return notFound();
-
-  const service = getScanService();
-  if (!(await service.authorize(parsed.data)).ok) return notFound();
+  if (!(await authorizeWorkspace(parsed.data)).ok) return notFound();
 
   try {
-    const status = await service.getFirstScanStatus(parsed.data);
+    const status = await getScanService().getFirstScanStatus(parsed.data);
     return Response.json(status, { headers: { "cache-control": "no-store" } });
   } catch (error) {
     console.error(
@@ -36,11 +35,9 @@ export async function POST(req: Request) {
     .object({ workspaceId: z.uuid() })
     .safeParse(await req.json().catch(() => null));
   if (!parsed.success) return notFound();
+  if (!(await authorizeWorkspace(parsed.data.workspaceId)).ok) return notFound();
 
-  const service = getScanService();
-  if (!(await service.authorize(parsed.data.workspaceId)).ok) return notFound();
-
-  const result = await service.startFirstScan(parsed.data.workspaceId, true);
+  const result = await getScanService().startFirstScan(parsed.data.workspaceId, true);
   return Response.json(result, {
     status: result.status === "failed" ? 503 : 202,
   });

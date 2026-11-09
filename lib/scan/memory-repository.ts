@@ -9,13 +9,14 @@ import type {
 /**
  * In-memory adapter for the workspace console. It exists so the route and page
  * contracts can ship and be tested before Slice 3 wires Neon; it is selected
- * only by VANTAGE_SCAN_BACKEND=memory, and the production default fails closed
+ * only by VANTAGE_BACKEND=memory, and the production default fails closed
  * (see lib/scan/index.ts).
  *
  * shortcut: single-process Map, no persistence, one fixed dev workspace;
  * upgrade in Slice 3 by implementing ScanService over Neon.
  */
-export const DEV_WORKSPACE_ID = "00000000-0000-4000-8000-000000000001";
+export { DEV_WORKSPACE_ID } from "@/lib/workspace/access";
+
 const SCAN_INTERVAL_HOURS = 24;
 const TIME_ZONE = "UTC";
 
@@ -80,11 +81,6 @@ export async function startFirstScan(workspaceId: string): Promise<{ status: str
 }
 
 export const memoryScanService: ScanService = {
-  async authorize(workspaceId: string) {
-    return workspaceId === DEV_WORKSPACE_ID
-      ? ({ ok: true } as const)
-      : ({ ok: false, status: 404 } as const);
-  },
   getFirstScanStatus,
   startFirstScan,
 };

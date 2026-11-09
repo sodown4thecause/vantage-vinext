@@ -22,16 +22,12 @@ export type FirstScanStatusView = {
   reason: string;
 };
 
-export type ScanAuthorization =
-  | { ok: true }
-  | { ok: false; status: 401 | 403 | 404 };
-
 /**
  * The data edge for the workspace console. Slice 3 replaces the adapter behind
  * this interface with Neon; the route and page contracts do not change.
+ * Authorization lives in lib/workspace/access, shared with other routes.
  */
 export interface ScanService {
-  authorize(workspaceId: string): Promise<ScanAuthorization>;
   getFirstScanStatus(workspaceId: string): Promise<FirstScanStatusView>;
   startFirstScan(workspaceId: string, retry?: boolean): Promise<{ status: string }>;
 }
