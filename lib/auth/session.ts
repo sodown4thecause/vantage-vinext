@@ -8,7 +8,17 @@ import { getAuth } from "./server";
 import { ensureWorkspaceForUser } from "./workspace";
 
 async function sessionFromHeaders(headers: Headers): Promise<SessionUser | null> {
-  const session = await getAuth().api.getSession({ headers });
+  let session: Awaited<ReturnType<ReturnType<typeof getAuth>["api"]["getSession"]>>;
+  try {
+    session = await getAuth().api.getSession({ headers });
+  } catch (error) {
+    // No auth backend (e.g. a preview Worker without DATABASE_URL) must read as
+    // "signed out", not as a 500: every caller denies on null. Discovered by the
+    // browser E2E suite, which saw workspace routes crash instead of rendering
+    // their fail-closed state.
+    console.error("session lookup failed", error);
+    return null;
+  }
   if (!session?.user?.email) return null;
 
   const workspaceId = await ensureWorkspaceForUser(
