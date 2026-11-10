@@ -1,0 +1,245 @@
+import { expect, test, type Page, type Response } from "@playwright/test";
+
+/**
+ * Full browser journeys against the built Worker.
+ *
+ * Every navigation asserts the same rule: no console error, no uncaught page
+ * error, no failed HTTP response. A test that deliberately provokes an error
+ * response feeds the URL to `expectResponse`/`allow` so the audit stays exact
+ * instead of being switched off wholesale.
+ */
+
+const DEV_WORKSPACE_ID = "00000000-0000-4000-8000-000000000001";
+const OTHER_WORKSPACE_ID = "11111111-1111-4111-8111-111111111111";
+
+const WORKSPACE_LANES = ["/workspace", "/workspace/seo", "/workspace/geo", "/workspace/content"];
+
+/** Records everything a user would notice as broken on the current page. */
+class PageAudit {
+  private readonly issues: string[] = [];
+  private readonly allowed: RegExp[] = [];
+  private readonly allowedConsole: RegExp[] = [];
+
+  constructor(page: Page) {
+    page.on("console", (message) => {
+      if (message.type() !== "error") return;
+      // Chromium logs a failed fetch as a console error with no URL in the text,
+      // so a test that deliberately provokes an error response must name it.
+      if (this.allowedConsole.some((pattern) => pattern.test(message.text()))) return;
+      this.issues.push(`console: ${message.text()}`);
+    });
+    page.on("pageerror", (error) => {
+      this.issues.push(`pageerror: ${error.message}`);
+    });
+    page.on("response", (response) => {
+      if (response.status() < 400) return;
+      if (this.allowed.some((pattern) => pattern.test(response.url()))) return;
+      this.issues.push(`http ${response.status()}: ${response.url()}`);
+    });
+  }
+
+  /** Declare a URL whose error response (or abort) the test asks for. */
+  allow(urlPattern: RegExp) {
+    this.allowed.push(urlPattern);
+  }
+
+  /** Declare a console error the test asks for, e.g. Chromium's failed-fetch line. */
+  allowConsole(textPattern: RegExp) {
+    this.allowedConsole.push(textPattern);
+  }
+
+  expectClean(where: string) {
+    expect(this.issues, `page issues on ${where}:\n${this.issues.join("\n")}`).toEqual([]);
+  }
+}
+
+test.describe.configure({ mode: "serial" });
+
+test.describe("public pages", () => {
+  test("landing page renders the pitch and all four lanes with 0 console errors", async ({ page }) => {
+    const audit = new PageAudit(page);
+
+    const response = await page.goto("/", { waitUntil: "load" });
+    expect(response?.status()).toBe(200);
+
+    // SiteHeader sits inside <main>, so <header> is not a banner landmark here;
+    // assert the wordmark link and the labelled nav a user actually sees.
+    await expect(page.getByRole("link", { name: "Vantage", exact: true })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(
+      /Find the developers already asking for what you built/i,
+    );
+    await expect(page.getByRole("heading", { name: "Four lanes, one workspace" })).toBeVisible();
+    for (const lane of ["GTM", "SEO", "GEO", "Content"]) {
+      await expect(page.getByRole("heading", { level: 3, name: lane, exact: true })).toBeVisible();
+    }
+
+    audit.expectClean("/");
+  });
+
+  test("blog index lists the first post and opens it", async ({ page }) => {
+    const audit = new PageAudit(page);
+
+    const response = await page.goto("/blog", { waitUntil: "load" });
+    expect(response?.status()).toBe(200);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(
+      /Finding customers in public conversations/i,
+    );
+
+    const firstPost = page.getByRole("link", {
+      name: /How we used the site to find our first users/i,
+    });
+    await expect(firstPost).toBeVisible();
+    await firstPost.click();
+
+    await expect(page).toHaveURL(/\/blog\/client-zero$/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "How we used the site to find our first users",
+    );
+    await expect(page.getByRole("link", { name: /All posts/i })).toBeVisible();
+
+    audit.expectClean("/blog and /blog/client-zero");
+  });
+
+  test("sign-in page is accessible and reports a degraded auth backend to the user", async ({ page }) => {
+    const audit = new PageAudit(page);
+    // Local preview has no DATABASE_URL, so the code request answers 503. The
+    // page must surface that as a message, not a silent dead button or a crash.
+    audit.allow(/\/api\/auth\//);
+    audit.allowConsole(/Failed to load resource.*503/);
+
+    await page.goto("/sign-in", { waitUntil: "load" });
+    await expect(page.getByRole("heading", { name: "Sign in to Vantage" })).toBeVisible();
+
+    const email = page.getByRole("textbox", { name: "Email" });
+    await expect(email).toBeVisible();
+    await email.fill("e2e@example.com");
+    const submit = page.getByRole("button", { name: "Email me a code" });
+    await submit.click();
+
+    const alert = page.getByRole("alert");
+    await expect(alert).toBeVisible();
+    await expect(submit).toBeEnabled();
+    await expect(page).toHaveURL(/\/sign-in$/);
+
+    audit.expectClean("/sign-in");
+  });
+
+  test("favicon is served, so browsers stop asking for a 404", async ({ request }) => {
+    const response = await request.get("/favicon.ico");
+    expect(response.status()).toBe(200);
+    expect(response.headers()["content-type"] ?? "").toMatch(/^image\//);
+    expect((await response.body()).byteLength).toBeGreaterThan(0);
+  });
+});
+
+test.describe("workspace console", () => {
+  test("every lane renders its fail-closed state for an unauthorized visitor", async ({ page }) => {
+    // No session cookie and no DATABASE_URL in the preview: the console must
+    // render WorkspaceAccessDenied, never crash. Signed-in journeys run by
+    // pointing PLAYWRIGHT_BASE_URL at an environment with a real session.
+    const audit = new PageAudit(page);
+
+    for (const lane of WORKSPACE_LANES) {
+      const url = `${lane}?workspaceId=${DEV_WORKSPACE_ID}`;
+      const response = await page.goto(url, { waitUntil: "load" });
+      expect(response?.status(), `${lane} status`).toBe(200);
+      await expect(page.getByRole("alert")).toHaveText(/Unable to load this workspace\./);
+      await expect(page.getByRole("link", { name: "Return to home" })).toBeVisible();
+      audit.expectClean(url);
+    }
+
+    const other = await page.goto(`/workspace?workspaceId=${OTHER_WORKSPACE_ID}`, {
+      waitUntil: "load",
+    });
+    expect(other?.status()).toBe(200);
+    await expect(page.getByRole("alert")).toHaveText(/Unable to load this workspace\./);
+    audit.expectClean("a workspace the visitor is not a member of");
+  });
+
+  test("a missing or malformed workspaceId sends the visitor home", async ({ page }) => {
+    const audit = new PageAudit(page);
+
+    for (const url of ["/workspace", "/workspace/seo?workspaceId=not-a-uuid"]) {
+      await page.goto(url, { waitUntil: "load" });
+      await expect(page).toHaveURL(/\/$/);
+      await expect(page.getByRole("heading", { level: 1 })).toContainText(
+        /Find the developers already asking for what you built/i,
+      );
+      audit.expectClean(url);
+    }
+  });
+});
+
+test.describe("guarded endpoints", () => {
+  test("workspace APIs answer JSON, never HTML and never a 500", async ({ request }) => {
+    const ping = await request.post("/api/public/ping");
+    expect(ping.status()).toBe(404);
+    expect(ping.headers()["content-type"]).toContain("application/json");
+    expect(await ping.json()).toEqual({ error: "not_found" });
+
+    const interview = await request.post("/api/workspace/interview", { data: {} });
+    expect(interview.status()).toBe(400);
+    expect(interview.headers()["content-type"]).toContain("application/json");
+    expect(await interview.json()).toEqual({ error: "invalid_request" });
+
+    const missingWorkspace = await request.get("/api/workspace/artifacts");
+    expect(missingWorkspace.status()).toBe(400);
+    expect(await missingWorkspace.json()).toEqual({ error: "invalid_request" });
+
+    // Valid workspace, no session: denied, not a server error.
+    for (const path of [
+      `/api/workspace/artifacts?workspaceId=${DEV_WORKSPACE_ID}`,
+      `/api/workspace/approvals?workspaceId=${DEV_WORKSPACE_ID}`,
+    ]) {
+      const response = await request.get(path);
+      expect(response.status(), path).toBe(401);
+      expect(response.headers()["content-type"]).toContain("application/json");
+      expect(await response.json()).toEqual({ error: "forbidden" });
+    }
+
+    const writeDenied = await request.post("/api/workspace/artifacts", {
+      data: {
+        workspaceId: DEV_WORKSPACE_ID,
+        lane: "seo",
+        title: "E2E probe",
+        blocks: [{ type: "table", title: "E2E", columns: ["signal"], rows: [["fit"]] }],
+      },
+    });
+    expect(writeDenied.status()).toBe(401);
+    expect(await writeDenied.json()).toEqual({ error: "forbidden" });
+  });
+
+  test("auth endpoints report an unavailable backend as JSON 503", async ({ request }) => {
+    for (const path of ["/api/auth/get-session", "/api/auth/email-otp/send-verification-otp"]) {
+      const response = await request.get(path);
+      expect(response.status(), path).toBe(503);
+      expect(response.headers()["content-type"]).toContain("application/json");
+      expect(response.headers()["cache-control"]).toBe("no-store");
+      expect(await response.json()).toEqual({ error: "auth_unavailable" });
+    }
+  });
+
+  test("agent registration surfaces fail closed while the feature is disabled", async ({ request }) => {
+    for (const path of [
+      "/auth.md",
+      "/.well-known/oauth-protected-resource",
+      "/.well-known/oauth-authorization-server",
+      "/auth-agents",
+    ]) {
+      const response = await request.get(path);
+      expect(response.status(), path).toBe(404);
+    }
+
+    // An agent cannot register or trade a code for a token while disabled.
+    const register = await request.post("/oauth/register", {
+      data: { client_name: "e2e", redirect_uris: ["http://127.0.0.1/callback"] },
+    });
+    expect(register.status()).toBe(404);
+
+    const token = await request.post("/oauth/token", {
+      form: { grant_type: "authorization_code", code: "e2e", client_id: "e2e" },
+    });
+    expect(token.status()).toBe(404);
+  });
+});

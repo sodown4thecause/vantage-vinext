@@ -250,8 +250,52 @@
     }
   ],
   "measured": {
-    "note": "No committed OpenNext staging/prod baseline measurements available in this repo or the OpenNext source snapshot at ~/work/repos/vantage-opennext (HEAD 71c667a). Timing/payload/CPU numbers require a deployed baseline; rows marked unknown until measured against OpenNext staging.",
-    "sourceSnapshot": "sodown4thecause/vantage@71c667aef99573b32ea690255318ddbac727869a",
-    "inventoryDate": "2026-11-08"
+    "note": "Real VM measurements for this tree, captured 2026-11-09 from `pnpm build` on origin/main bbabd6d + the issue #67 E2E slice. Wall/user/sys come from /usr/bin/time -p; sizes are on-disk bytes under .cloudflare/output. These are vinext-on-Workers numbers only: the OpenNext staging baseline (cold start, CPU, edge latency) is still unmeasured until issue #68 deploys vantage-staging.contextfor.dev, so those rows stay unknown.",
+    "sourceSnapshot": "sodown4thecause/vantage-vinext@bbabd6d",
+    "inventoryDate": "2026-11-09",
+    "build": {
+      "command": "pnpm build",
+      "dateUtc": "2026-11-09T23:50:50Z",
+      "vm": "exe.dev Linux VM (/home/exedev), 98G disk, node 26",
+      "wallTimeSeconds": 16.75,
+      "userSeconds": 15.26,
+      "sysSeconds": 2.56
+    },
+    "output": {
+      "totalBytes": 15224371,
+      "totalHuman": "16M",
+      "workerBundleIndexJsBytes": 257238,
+      "workerBundleSsrIndexJsBytes": 300580,
+      "largestChunks": [
+        {
+          "path": ".cloudflare/output/v0/workers/default/bundle/_next/static/route-RiF4jMvn.js",
+          "bytes": 1226729
+        },
+        {
+          "path": ".cloudflare/output/v0/workers/default/bundle/_next/static/server-BLBUmtrj.js",
+          "bytes": 501487
+        },
+        {
+          "path": ".cloudflare/output/v0/workers/default/bundle/ssr/index.js",
+          "bytes": 300580
+        },
+        {
+          "path": ".cloudflare/output/v0/workers/default/bundle/index.js",
+          "bytes": 257238
+        },
+        {
+          "path": ".cloudflare/output/v0/workers/default/bundle/_next/static/client-rFqVdLAQ.js",
+          "bytes": 233693
+        }
+      ],
+      "faviconBytes": 1150,
+      "faviconPath": ".cloudflare/output/v0/workers/default/assets/favicon.ico"
+    },
+    "unknownRows": [
+      "coldStartCpuMs",
+      "edgeLatencyMs",
+      "openNextBuildSeconds",
+      "openNextBundleBytes"
+    ]
   }
 }
