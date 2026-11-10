@@ -33,8 +33,10 @@ export default defineConfig({
         // `pnpm exec`, not `pnpm start -- …`: pnpm forwards the literal `--`
         // into vite's argv and vite then ignores --port/--strictPort.
         command: `pnpm exec vite preview --host 127.0.0.1 --port ${PORT} --strictPort`,
-        // Any 200 from the Worker proves the preview (and workerd) is up.
-        url: `${baseURL}/favicon.ico`,
+        // Readiness must be a route that is 200 by design: probing /favicon.ico
+        // would hang for the full timeout in the very case the suite exists to
+        // catch (a missing favicon).
+        url: `${baseURL}/`,
         timeout: 180_000,
         // Never reuse: a leftover preview would silently test an old build.
         reuseExistingServer: false,
