@@ -15,7 +15,15 @@ export type WorkspaceAuthorization =
 
 /** True only when the in-memory adapters are explicitly selected. */
 export function memoryBackend(): boolean {
-  return process.env.VANTAGE_BACKEND === "memory";
+  try {
+    if (process.env.VANTAGE_BACKEND === "memory") return true;
+  } catch {}
+  try {
+    // Vite/vinext may expose env this way in some contexts.
+    const meta = (import.meta as any).env;
+    if (meta?.VANTAGE_BACKEND === "memory" || meta?.VITE_VANTAGE_BACKEND === "memory") return true;
+  } catch {}
+  return false;
 }
 
 export async function requestFromHeaders(): Promise<Request | null> {

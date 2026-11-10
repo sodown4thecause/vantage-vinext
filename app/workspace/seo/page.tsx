@@ -13,5 +13,5 @@ export default async function SeoWorkspacePage({
 }: {
   searchParams: Promise<{ workspaceId?: string | string[] }>;
 }) {
-  return WorkspaceLanePage({ lane: "seo", searchParams });
+  return <WorkspaceLanePage lane="seo" searchParams={searchParams} />;
 }

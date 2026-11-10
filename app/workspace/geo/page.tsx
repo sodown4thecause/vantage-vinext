@@ -13,5 +13,5 @@ export default async function GeoWorkspacePage({
 }: {
   searchParams: Promise<{ workspaceId?: string | string[] }>;
 }) {
-  return WorkspaceLanePage({ lane: "geo", searchParams });
+  return <WorkspaceLanePage lane="geo" searchParams={searchParams} />;
 }

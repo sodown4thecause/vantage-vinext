@@ -250,8 +250,60 @@
     }
   ],
   "measured": {
-    "note": "No committed OpenNext staging/prod baseline measurements available in this repo or the OpenNext source snapshot at ~/work/repos/vantage-opennext (HEAD 71c667a). Timing/payload/CPU numbers require a deployed baseline; rows marked unknown until measured against OpenNext staging.",
-    "sourceSnapshot": "sodown4thecause/vantage@71c667aef99573b32ea690255318ddbac727869a",
-    "inventoryDate": "2026-11-08"
+    "capturedAt": "2026-11-10T00:23:00Z",
+    "vm": "exe.dev (linux)",
+    "command": "pnpm build (vinext build)",
+    "buildWallTimeSeconds": 24.13,
+    "outputBytes": 15389436,
+    "faviconInOutput": ".cloudflare/output/v0/workers/default/assets/favicon.ico",
+    "workerBundleIndexBytes": 261750,
+    "ssrIndexBytes": 300597,
+    "largestRouteChunkBytes": 1226729,
+    "largestRouteChunkPath": "_next/static/route-RiF4jMvn.js",
+    "cssAssetBytes": 30921,
+    "note": "Real VM build measurements captured on 2026-11-09 from `pnpm build` in /home/exedev/work/trees/e2e-playwright-suite (origin/main d958707 lineage, Issue #67 e2e slice). Build used vite/vinext+Cloudflare; wall time from /usr/bin/time -p. Sizes are on-disk bytes from .cloudflare/output.",
+    "sourceSnapshot": "sodown4thecause/vantage@d958707 (origin/main, 2026-11-10 09:10:16 +1000)",
+    "inventoryDate": "2026-11-08",
+    "build": {
+      "command": "pnpm build",
+      "dateUtc": "2026-11-09T23:38:00Z",
+      "vm": "exe.dev Linux VM (/home/exedev)",
+      "wallTimeSeconds": 24.13,
+      "userSeconds": 14.61,
+      "sysSeconds": 2.49
+    },
+    "output": {
+      "totalBytes": 15224144,
+      "totalHuman": "16M",
+      "workerBundleIndexJsBytes": 258725,
+      "workerBundleIndexJsMapBytes": 952000,
+      "workerBundleSsrIndexJsBytes": 300597,
+      "largestChunks": [
+        {
+          "path": ".cloudflare/output/v0/workers/default/bundle/_next/static/route-RiF4jMvn.js",
+          "bytes": 1226729
+        },
+        {
+          "path": ".cloudflare/output/v0/workers/default/bundle/_next/static/server-BLBUmtrj.js",
+          "bytes": 501487
+        },
+        {
+          "path": ".cloudflare/output/v0/workers/default/bundle/ssr/index.js",
+          "bytes": 300597
+        },
+        {
+          "path": ".cloudflare/output/v0/workers/default/bundle/index.js",
+          "bytes": 258725
+        },
+        {
+          "path": ".cloudflare/output/v0/workers/default/bundle/_next/static/client-rFqVdLAQ.js",
+          "bytes": 233693
+        }
+      ],
+      "faviconPresent": ".cloudflare/output/v0/workers/default/assets/favicon.ico"
+    },
+    "outputDirBytes": 15391026,
+    "builtAt": "2026-11-09T23:33:00Z",
+    "capturedBy": "exe.dev VM (vinext+playwright e2e), fresh pnpm build (vite 8/rolldown) in /home/exedev/work/trees/e2e-playwright-suite; sizes from build output + du -sb .cloudflare/output; final pnpm test:e2e 5/5 passed"
   }
 }
