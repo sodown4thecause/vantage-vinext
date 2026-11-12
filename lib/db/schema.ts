@@ -376,6 +376,130 @@ export const scanRuns = pgTable(
 );
 
 /* -------------------------------------------------------------------------- */
+/* Geo provenance                                                              */
+/* -------------------------------------------------------------------------- */
+
+/** How an engine answer was obtained. Unknown when the collector cannot say. */
+export const geoAccessMode = pgEnum("geo_access_mode", [
+  "api",
+  "scraped_ui",
+  "unknown",
+]);
+
+export const geoObservationStatus = pgEnum("geo_observation_status", [
+  "ok",
+  "error",
+  "partial",
+  "skipped",
+]);
+
+/**
+ * One auditable GEO query/run. Unique per workspace + operation + prompt so a
+ * retried scan or queue message reuses the same run instead of forking it.
+ */
+export const geoRuns = pgTable(
+  "geo_runs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    scanRunId: uuid("scan_run_id").references(() => scanRuns.id, {
+      onDelete: "cascade",
+    }),
+    operationId: text("operation_id").notNull(),
+    prompt: text("prompt").notNull(),
+    promptKey: text("prompt_key").notNull(),
+    persona: text("persona"),
+    market: text("market"),
+    mode: text("mode").notNull().default("geo"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("geo_runs_operation_prompt_unique").on(
+      table.workspaceId,
+      table.operationId,
+      table.promptKey,
+    ),
+    index("geo_runs_workspace_idx").on(table.workspaceId, table.createdAt),
+    index("geo_runs_scan_run_idx").on(table.scanRunId),
+  ],
+);
+
+/** One engine attempt for a run. Unique per run + engine (idempotent retries). */
+export const geoObservations = pgTable(
+  "geo_observations",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => geoRuns.id, { onDelete: "cascade" }),
+    engine: text("engine").notNull(),
+    accessMode: geoAccessMode("access_mode").notNull().default("unknown"),
+    status: geoObservationStatus("status").notNull(),
+    model: text("model"),
+    provider: text("provider"),
+    latencyMs: integer("latency_ms"),
+    costUsd: numeric("cost_usd", { precision: 12, scale: 6 }),
+    error: text("error"),
+    rawAnswer: text("raw_answer"),
+    rawAnswerBlobRef: text("raw_answer_blob_ref"),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("geo_observations_run_engine_unique").on(
+      table.runId,
+      table.engine,
+    ),
+    index("geo_observations_workspace_idx").on(
+      table.workspaceId,
+      table.createdAt,
+    ),
+  ],
+);
+
+/** A cited URL/passage extracted from one observation. Empty sets are valid. */
+export const geoCitations = pgTable(
+  "geo_citations",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    observationId: uuid("observation_id")
+      .notNull()
+      .references(() => geoObservations.id, { onDelete: "cascade" }),
+    url: text("url"),
+    domain: text("domain"),
+    title: text("title"),
+    snippet: text("snippet"),
+    position: integer("position"),
+    sourceKind: text("source_kind"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("geo_citations_observation_idx").on(table.observationId),
+    index("geo_citations_workspace_domain_idx").on(
+      table.workspaceId,
+      table.domain,
+    ),
+  ],
+);
+
+/* -------------------------------------------------------------------------- */
 /* Metering                                                                    */
 /* -------------------------------------------------------------------------- */
 
