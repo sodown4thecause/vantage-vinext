@@ -21,7 +21,7 @@ type GeoCitationRow = typeof geoCitations.$inferSelect;
 
 function runView(row: GeoRunRow): Omit<GeoRunRecord, "observations"> {
   return {
-    id: row.id,
+    runId: row.id,
     workspaceId: row.workspaceId,
     scanRunId: row.scanRunId,
     operationId: row.operationId,
@@ -36,7 +36,7 @@ function runView(row: GeoRunRow): Omit<GeoRunRecord, "observations"> {
 
 function observationView(row: GeoObservationRow): Omit<GeoObservationView, "citations"> {
   return {
-    id: row.id,
+    observationId: row.id,
     workspaceId: row.workspaceId,
     runId: row.runId,
     engine: row.engine,
@@ -56,7 +56,7 @@ function observationView(row: GeoObservationRow): Omit<GeoObservationView, "cita
 
 function citationView(row: GeoCitationRow): GeoCitationView {
   return {
-    id: row.id,
+    citationId: row.id,
     workspaceId: row.workspaceId,
     observationId: row.observationId,
     url: row.url,

@@ -43,7 +43,7 @@ export function createMemoryGeoProvenanceStore(): GeoProvenanceStore {
     let run = runsByKey.get(lookup);
     if (!run) {
       run = {
-        id: crypto.randomUUID(),
+        runId: crypto.randomUUID(),
         workspaceId: input.workspaceId,
         scanRunId: input.scanRunId ?? null,
         operationId: input.operationId,
@@ -55,7 +55,7 @@ export function createMemoryGeoProvenanceStore(): GeoProvenanceStore {
         createdAt: timestamp,
       };
       runsByKey.set(lookup, run);
-      runs.set(run.id, run);
+      runs.set(run.runId, run);
     } else {
       // Keep the latest run context when a retry carries richer metadata.
       run.prompt = input.prompt;
@@ -68,18 +68,18 @@ export function createMemoryGeoProvenanceStore(): GeoProvenanceStore {
     const observationIds: string[] = [];
     for (const raw of input.observations) {
       const { observation, citations } = normalizeObservation(raw);
-      const obsLookup = observationKey(run.id, observation.engine);
+      const obsLookup = observationKey(run.runId, observation.engine);
       let stored = observationsByKey.get(obsLookup);
       if (!stored) {
         stored = {
-          id: crypto.randomUUID(),
-          runId: run.id,
+          observationId: crypto.randomUUID(),
+          runId: run.runId,
           workspaceId: input.workspaceId,
           createdAt: timestamp,
           ...observation,
         };
         observationsByKey.set(obsLookup, stored);
-        observations.set(stored.id, stored);
+        observations.set(stored.observationId, stored);
       } else {
         Object.assign(stored, observation);
       }
@@ -87,19 +87,32 @@ export function createMemoryGeoProvenanceStore(): GeoProvenanceStore {
       // A retry replaces the citation set for that observation, so the stored
       // evidence matches the latest attempt without accumulating duplicates.
       citationsByObservation.set(
-        stored.id,
+        stored.observationId,
         citations.map(citation => ({
-          id: crypto.randomUUID(),
+          citationId: crypto.randomUUID(),
           workspaceId: input.workspaceId,
-          observationId: stored!.id,
+          observationId: stored!.observationId,
           createdAt: timestamp,
           ...citation,
         })),
       );
-      observationIds.push(stored.id);
+      observationIds.push(stored.observationId);
     }
 
-    return { runId: run.id, observationIds };
+    return { runId: run.runId, observationIds };
+  }
+
+  function buildRun(run: StoredRun): GeoRunRecord {
+    return {
+      ...run,
+      observations: [...observations.values()]
+        .filter(observation => observation.runId === run.runId)
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+        .map(observation => ({
+          ...observation,
+          citations: [...(citationsByObservation.get(observation.observationId) ?? [])],
+        })),
+    };
   }
 
   async function getRun(
@@ -108,16 +121,7 @@ export function createMemoryGeoProvenanceStore(): GeoProvenanceStore {
   ): Promise<GeoRunRecord | null> {
     const run = runs.get(runId);
     if (!run || run.workspaceId !== workspaceId) return null;
-    return {
-      ...run,
-      observations: [...observations.values()]
-        .filter(observation => observation.runId === run.id)
-        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-        .map(observation => ({
-          ...observation,
-          citations: [...(citationsByObservation.get(observation.id) ?? [])],
-        })),
-    };
+    return buildRun(run);
   }
 
   async function listRuns(
@@ -133,16 +137,7 @@ export function createMemoryGeoProvenanceStore(): GeoProvenanceStore {
       )
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .slice(0, limit)
-      .map(run => ({
-        ...run,
-        observations: [...observations.values()]
-          .filter(observation => observation.runId === run.id)
-          .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-          .map(observation => ({
-            ...observation,
-            citations: [...(citationsByObservation.get(observation.id) ?? [])],
-          })),
-      }));
+      .map(buildRun);
   }
 
   return { record, listRuns, getRun };

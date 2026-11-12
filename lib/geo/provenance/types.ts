@@ -73,7 +73,7 @@ export type GeoRunInput = {
 export type GeoRecordInput = GeoRunInput;
 
 export type GeoRunRecord = {
-  id: string;
+  runId: string;
   workspaceId: string;
   scanRunId: string | null;
   operationId: string;
@@ -87,7 +87,7 @@ export type GeoRunRecord = {
 };
 
 export type GeoObservationView = GeoObservationRecord & {
-  id: string;
+  observationId: string;
   workspaceId: string;
   runId: string;
   createdAt: string;
@@ -95,7 +95,7 @@ export type GeoObservationView = GeoObservationRecord & {
 };
 
 export type GeoCitationView = GeoCitationRecord & {
-  id: string;
+  citationId: string;
   workspaceId: string;
   observationId: string;
   createdAt: string;
