@@ -4,6 +4,8 @@ import { AGENT_DRAFT_SCOPE, AGENT_READ_SCOPE } from "@/lib/agent/config";
 import type { McpContext, McpTool } from "@/lib/agent/mcp/protocol";
 import { getDb } from "@/lib/db/client";
 import { savedArtifacts, workspaceContext } from "@/lib/db/schema";
+import type { GeoProvenanceStore } from "@/lib/geo/provenance/repository";
+import { getGeoProvenanceService } from "@/lib/geo/provenance/service";
 import { getAi, type AiBinding } from "@/lib/rag/ai";
 import { draftModel } from "@/lib/rag/models";
 import { retrieve, type RetrievalResult } from "@/lib/rag/retrieve";
@@ -12,6 +14,8 @@ export type AgentToolDeps = {
   retrieve?: (input: { workspaceId: string; query: string; limit?: number }) => Promise<RetrievalResult>;
   /** Injected in tests; omitted means the real Workers AI binding (or none). */
   ai?: AiBinding | null;
+  /** Injected in tests; omitted means the configured provenance backend. */
+  geoProvenance?: GeoProvenanceStore;
 };
 
 const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
@@ -87,6 +91,47 @@ export function agentTools(deps: AgentToolDeps = {}): McpTool[] {
             createdAt: row.createdAt.toISOString(),
           })),
         };
+      },
+    },
+
+    {
+      name: "get_geo_provenance",
+      title: "GEO provenance",
+      description:
+        "Reads this workspace's auditable GEO evidence: one run with its engine observations and citations, or the newest runs. Read-only.",
+      requiredScope: AGENT_READ_SCOPE,
+      inputSchema: {
+        type: "object",
+        properties: {
+          runId: { type: "string", description: "Return one run by id." },
+          operationId: {
+            type: "string",
+            description: "Only runs recorded for this operation.",
+          },
+          limit: {
+            type: "integer",
+            minimum: 1,
+            maximum: 50,
+            description: "Maximum runs to return (default 20).",
+          },
+        },
+        additionalProperties: false,
+      },
+      async run(input, ctx) {
+        const store = deps.geoProvenance ?? getGeoProvenanceService();
+        const runId = text(input.runId);
+        if (runId) {
+          const run = await store.getRun(ctx.workspaceId, runId);
+          return { run };
+        }
+        const operationId = text(input.operationId);
+        const rawLimit = typeof input.limit === "number" ? input.limit : undefined;
+        const limit = rawLimit ? Math.min(Math.max(Math.trunc(rawLimit), 1), 50) : 20;
+        const runs = await store.listRuns(ctx.workspaceId, {
+          limit,
+          ...(operationId ? { operationId } : {}),
+        });
+        return { runs };
       },
     },
 

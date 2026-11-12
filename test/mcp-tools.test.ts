@@ -10,7 +10,7 @@ import { savedArtifacts, workspaces, workspaceContext } from "@/lib/db/schema";
 import type { RetrievalResult } from "@/lib/rag/retrieve";
 
 /**
- * Task 9 — the four tools. Every tool is scoped by the token's workspace, never
+ * Task 9 — the agent tools. Every tool is scoped by the token's workspace, never
  * by an argument, and no tool sends anything anywhere.
  */
 
@@ -63,10 +63,11 @@ afterAll(async () => {
 });
 
 describe("tool registry", () => {
-  it("exposes exactly the four tools, each with a schema and a scope", () => {
+  it("exposes exactly the agent tools, each with a schema and a scope", () => {
     const tools = agentTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
       "draft_reply",
+      "get_geo_provenance",
       "get_workspace_context",
       "list_saved_artifacts",
       "search_evidence",
