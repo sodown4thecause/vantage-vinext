@@ -46,6 +46,7 @@ rotated-away token revokes the whole grant. Respect `429` and `Retry-After`.
 | --- | --- | --- |
 | `get_workspace_context` | `vantage.read` | The product, audience, competitors and topics being tracked. |
 | `list_saved_artifacts` | `vantage.read` | Saved drafts and analyses across the four lanes, newest first, metadata only. |
+| `get_geo_provenance` | `vantage.read` | A GEO run's engine observations and citations, or the newest runs, with their ids. |
 | `search_evidence` | `vantage.read` | Hybrid lexical + vector search over the workspace's evidence, reranked, with citations — or an explicit refusal. |
 | `draft_reply` | `vantage.draft` | A grounded reply as text plus citations. Nothing is saved, sent or posted. |
 
@@ -74,5 +75,7 @@ Never invent a citation. Quote from returned passages, keep the ids, and say
    answer, not an obstacle.
 3. `list_saved_artifacts` — check what already exists for the lane before
    drafting a duplicate.
-4. `draft_reply` — draft with the evidence ids you found, then show the text and
+4. `get_geo_provenance` — check a GEO run's engine observations and citations
+   before citing its numbers.
+5. `draft_reply` — draft with the evidence ids you found, then show the text and
    citations to the user for review.
