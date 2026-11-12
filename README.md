@@ -2,7 +2,7 @@
 
 Clean-room **vinext** (Next.js API surface on Vite) rebuild of Vantage targeting **Cloudflare Workers** natively. It runs in parallel to `sodown4thecause/vantage` (OpenNext / Next 16.3.8); that repo keeps production and is untouched by this one.
 
-Read `AGENTS.md` before doing anything here. Short version: staging-only deploys under Liam's standing permission after the initial resource-list approval; no production deploys or Cloudflare/Neon Auth changes without explicit approval, one agent per slice issue, PR-driven Git loop, measure everything against the OpenNext baseline.
+Read `AGENTS.md` before doing anything here. Short version: staging-only deploys under Liam's standing permission after the staging resource-list approval; no production deploys or Cloudflare/Neon Auth changes without explicit approval, one agent per slice issue, PR-driven Git loop, measure everything against the OpenNext baseline.
 
 Read `docs/product-frame.md` too — it is the product story (the GTM workspace for dev tools: four AI-agentic tabs — GTM, SEO, GEO, Content — ranking signals, morning digest, paid-call approvals) that the port has to deliver.
 
