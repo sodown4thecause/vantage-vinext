@@ -63,7 +63,11 @@ export type GeoRunInput = {
   persona?: string | null;
   market?: string | null;
   mode?: string | null;
-  observations: NormalizedObservation[];
+  /**
+   * Tolerant collector-shaped inputs. The store normalizes them, so callers do
+   * not have to fill every nullable field.
+   */
+  observations: GeoObservationInput[];
 };
 
 export type GeoRecordInput = GeoRunInput;
@@ -84,6 +88,7 @@ export type GeoRunRecord = {
 
 export type GeoObservationView = GeoObservationRecord & {
   id: string;
+  workspaceId: string;
   runId: string;
   createdAt: string;
   citations: GeoCitationView[];
@@ -91,6 +96,7 @@ export type GeoObservationView = GeoObservationRecord & {
 
 export type GeoCitationView = GeoCitationRecord & {
   id: string;
+  workspaceId: string;
   observationId: string;
   createdAt: string;
 };
