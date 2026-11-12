@@ -4,6 +4,8 @@ import { InMemoryConversationStore, InMemoryRunStore } from "@/lib/agents/store"
 import type { ScanRequest } from "@/lib/agents/types";
 import { getCollector } from "@/lib/collectors/registry";
 import type { CollectedConversation } from "@/lib/collectors/types";
+import { createMemoryGeoProvenanceStore } from "@/lib/geo/provenance/memory";
+import type { GeoProvenanceStore } from "@/lib/geo/provenance/repository";
 import { PaidCallDeniedError } from "@/lib/providers/paid-call";
 
 vi.mock("@/lib/collectors/registry", async () => {
@@ -163,5 +165,37 @@ describe("runScan", () => {
     expect(result.partial).toBe(true);
     expect(result.failures[0]).toContain("upstream 503");
     expect(result.scored).toBe(1);
+  });
+
+  it("records provenance evidence without changing the scan result", async () => {
+    const store = createMemoryGeoProvenanceStore();
+    const d = deps({ geoProvenance: store });
+    mockCollector({
+      conversations: [conversation("https://a.example"), conversation("https://b.example")],
+    });
+
+    const result = await runScan(request(), d);
+
+    expect(result.collected).toBe(2);
+    const runs = await store.listRuns("ws-1");
+    expect(runs).toHaveLength(1);
+    expect(runs[0]!.observations[0]!.citations).toHaveLength(2);
+  });
+
+  it("does not fail the scan when provenance recording fails", async () => {
+    const failing: GeoProvenanceStore = {
+      record: async () => {
+        throw new Error("provenance down");
+      },
+      listRuns: async () => [],
+      getRun: async () => null,
+    };
+    const d = deps({ geoProvenance: failing });
+    mockCollector({ conversations: [conversation("https://a.example")] });
+
+    const result = await runScan(request(), d);
+
+    expect(result.collected).toBe(1);
+    expect(d.runs.getRun("op-1")!.status).toBe("done");
   });
 });

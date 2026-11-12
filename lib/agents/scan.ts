@@ -2,6 +2,9 @@ import type { ConversationStore, RunStore } from "@/lib/agents/store";
 import type { RankedConversation, ScanRequest, ScanResult } from "@/lib/agents/types";
 import { getCollector } from "@/lib/collectors/registry";
 import type { CollectorDeps } from "@/lib/collectors/types";
+import { recordScanProvenance } from "@/lib/geo/provenance/recorder";
+import type { GeoProvenanceStore } from "@/lib/geo/provenance/repository";
+import type { GeoObservationInput } from "@/lib/geo/provenance/types";
 import { isPaidCallDenied } from "@/lib/providers/paid-call";
 import { compareRanked, scoreConversation, SCORER_VERSION, type ProductProfile } from "@/lib/scoring/five-signals";
 
@@ -29,12 +32,20 @@ export type ScanDeps = {
   profile: ProductProfile;
   /** Forwarded to collectors (gate, fetchImpl, env). */
   collectorDeps?: CollectorDeps;
+  /** Optional evidence sink; a store failure is logged, never fatal to a scan. */
+  geoProvenance?: GeoProvenanceStore;
   /** Injectable clock (tests). */
   now?: () => Date;
 };
 
 function isoNow(deps: ScanDeps): string {
   return (deps.now?.() ?? new Date()).toISOString();
+}
+
+/** Stable per-request prompt key so a retried operation reuses one provenance run. */
+function scanPrompt(request: ScanRequest): string {
+  const sourceIds = request.sources.map(source => source.sourceId).sort();
+  return sourceIds.length > 0 ? `scan:${sourceIds.join(",")}` : "scan";
 }
 
 export async function runScan(request: ScanRequest, deps: ScanDeps): Promise<ScanResult> {
@@ -77,6 +88,9 @@ export async function runScan(request: ScanRequest, deps: ScanDeps): Promise<Sca
   const seen = new Set<string>();
   // Rescore skip set, loaded once and maintained as batches are stored.
   const alreadyRanked = conversations.rankedUrls(SCORER_VERSION);
+  // Evidence from successful and failed sources, recorded once after the sweep
+  // so a provenance outage cannot interrupt collection.
+  const provenanceObservations: GeoObservationInput[] = [];
 
   try {
     for (const source of request.sources) {
@@ -102,6 +116,27 @@ export async function runScan(request: ScanRequest, deps: ScanDeps): Promise<Sca
           },
           deps.collectorDeps,
         );
+        provenanceObservations.push({
+          engine: source.sourceId,
+          accessMode: "unknown",
+          status: result.partial ? "partial" : "ok",
+          rawAnswer: result.conversations
+            .map(conversation => conversation.text)
+            .join("\n\n"),
+          metadata: {
+            collector: source.collector,
+            conversations: result.conversations.length,
+            failures: result.failures ?? [],
+            cursor: result.nextState?.cursor ?? null,
+          },
+          citations: result.conversations.map((conversation, index) => ({
+            url: conversation.url,
+            title: conversation.title,
+            snippet: conversation.text.slice(0, 500),
+            position: index + 1,
+            sourceKind: conversation.provenance.sourceType,
+          })),
+        });
         const batch: RankedConversation[] = [];
         for (const conversation of result.conversations) {
           if (seen.has(conversation.url)) continue;
@@ -131,12 +166,38 @@ export async function runScan(request: ScanRequest, deps: ScanDeps): Promise<Sca
           detail: { conversations: result.conversations.length, partial: result.partial ?? false },
         });
       } catch (error) {
-        if (isPaidCallDenied(error)) {
-          // Terminal by policy: surface the approval/denial, do not retry.
-          failures.push(`${source.sourceId}: ${(error as Error).message}`);
-        } else {
-          failures.push(`${source.sourceId}: ${error instanceof Error ? error.message : String(error)}`);
-        }
+        const denied = isPaidCallDenied(error);
+        const message = denied
+          ? (error as Error).message
+          : error instanceof Error ? error.message : String(error);
+        // Terminal by policy: surface the approval/denial, do not retry.
+        failures.push(`${source.sourceId}: ${message}`);
+        provenanceObservations.push({
+          engine: source.sourceId,
+          accessMode: "unknown",
+          status: denied ? "skipped" : "error",
+          error: message,
+          metadata: { collector: source.collector },
+        });
+      }
+    }
+
+    if (deps.geoProvenance && provenanceObservations.length > 0) {
+      try {
+        await recordScanProvenance({
+          store: deps.geoProvenance,
+          workspaceId: request.workspaceId,
+          operationId: request.operationId,
+          prompt: scanPrompt(request),
+          mode: "scan",
+          observations: provenanceObservations,
+        });
+      } catch (error) {
+        // Evidence is secondary: a provenance write failure must not fail a scan.
+        console.error(
+          "[scan] geo provenance recording failed",
+          error instanceof Error ? error.message : String(error),
+        );
       }
     }
 
