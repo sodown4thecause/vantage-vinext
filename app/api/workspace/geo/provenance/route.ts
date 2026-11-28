@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 
 /** Unauthorized and unknown workspaces are indistinguishable from missing ones. */
 const notFound = () => Response.json({ error: "not found" }, { status: 404 });
+const listLimit = z.coerce.number().int().min(1).max(50).default(20);
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
@@ -16,17 +17,12 @@ export async function GET(req: Request) {
   if (!(await authorizeWorkspace(workspaceId, req)).ok) return notFound();
 
   const runParam = url.searchParams.get("runId");
-  const operationId = url.searchParams.get("operationId") ?? undefined;
-  const limitParam = url.searchParams.get("limit");
-  const limit = limitParam === null ? undefined : Number(limitParam);
 
   try {
-    const store = getGeoProvenanceService();
-
     if (runParam !== null) {
       const run = z.uuid().safeParse(runParam);
       if (!run.success) return notFound();
-      const record = await store.getRun(workspaceId, run.data);
+      const record = await getGeoProvenanceService().getRun(workspaceId, run.data);
       if (!record) return notFound();
       return Response.json(
         { run: record },
@@ -34,11 +30,14 @@ export async function GET(req: Request) {
       );
     }
 
-    const runs = await store.listRuns(workspaceId, {
+    const limit = listLimit.safeParse(url.searchParams.get("limit") ?? undefined);
+    if (!limit.success) {
+      return Response.json({ error: "limit must be an integer between 1 and 50" }, { status: 400 });
+    }
+    const operationId = url.searchParams.get("operationId");
+    const runs = await getGeoProvenanceService().listRuns(workspaceId, {
       ...(operationId ? { operationId } : {}),
-      ...(limit !== undefined && Number.isFinite(limit) && limit > 0
-        ? { limit }
-        : {}),
+      limit: limit.data,
     });
     return Response.json(
       { runs },

@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 
 import { getDb, type Db } from "@/lib/db/client";
 import { geoCitations, geoObservations, geoRuns } from "@/lib/db/schema";
@@ -72,11 +72,6 @@ function citationView(row: GeoCitationRow): GeoCitationView {
 /**
  * Neon-backed provenance store. Writes upsert on the schema's unique keys so a
  * retried scan/collector delivery cannot duplicate evidence.
- *
- * shortcut: Neon HTTP has no interactive transactions, so replacing citations is
- * a delete followed by an insert; a crash between them can drop that
- * observation's citations until the next retry. Upgrade to a WebSocket
- * transaction if citation loss on partial failure becomes a real risk.
  */
 export function createNeonGeoProvenanceStore(db: Db = getDb()): GeoProvenanceStore {
   async function record(input: GeoRecordInput): Promise<GeoRecordResult> {
@@ -115,7 +110,7 @@ export function createNeonGeoProvenanceStore(db: Db = getDb()): GeoProvenanceSto
     for (const raw of input.observations) {
       const { observation, citations } = normalizeObservation(raw);
 
-      const [stored] = await db
+      const upsertObservation = db
         .insert(geoObservations)
         .values({
           workspaceId: input.workspaceId,
@@ -148,30 +143,42 @@ export function createNeonGeoProvenanceStore(db: Db = getDb()): GeoProvenanceSto
           },
         })
         .returning({ id: geoObservations.id });
-      if (!stored) throw new Error("geo provenance: observation upsert did not return a row");
 
-      await db
+      const observationId = sql<string>`(${db.select({ id: geoObservations.id })
+        .from(geoObservations)
+        .where(and(
+          eq(geoObservations.workspaceId, input.workspaceId),
+          eq(geoObservations.runId, run.id),
+          eq(geoObservations.engine, observation.engine),
+        ))})`;
+      const deleteCitations = db
         .delete(geoCitations)
         .where(
           and(
             eq(geoCitations.workspaceId, input.workspaceId),
-            eq(geoCitations.observationId, stored.id),
+            eq(geoCitations.observationId, observationId),
           ),
         );
-      if (citations.length > 0) {
-        await db.insert(geoCitations).values(
-          citations.map(citation => ({
+
+      // The upsert holds the observation row lock until its citation set commits.
+      const [storedRows] = citations.length > 0
+        ? await db.batch([
+          upsertObservation,
+          deleteCitations,
+          db.insert(geoCitations).values(citations.map(citation => ({
             workspaceId: input.workspaceId,
-            observationId: stored.id,
+            observationId,
             url: citation.url,
             domain: citation.domain,
             title: citation.title,
             snippet: citation.snippet,
             position: citation.position,
             sourceKind: citation.sourceKind,
-          })),
-        );
-      }
+          }))),
+        ])
+        : await db.batch([upsertObservation, deleteCitations]);
+      const [stored] = storedRows;
+      if (!stored) throw new Error("geo provenance: observation upsert did not return a row");
       observationIds.push(stored.id);
     }
 

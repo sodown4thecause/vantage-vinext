@@ -53,6 +53,7 @@ describe("GET /api/workspace/geo/provenance", () => {
   it("404s for unknown, missing or invalid workspace ids", async () => {
     const { GET } = await loadRoute();
     expect((await GET(get(`?workspaceId=${OTHER_WORKSPACE_ID}`))).status).toBe(404);
+    expect((await GET(get(`?workspaceId=${OTHER_WORKSPACE_ID}&limit=51`))).status).toBe(404);
     expect((await GET(get(""))).status).toBe(404);
     expect((await GET(get("?workspaceId=not-a-uuid"))).status).toBe(404);
   });
@@ -77,7 +78,7 @@ describe("GET /api/workspace/geo/provenance", () => {
     const { runId } = await seed();
     const { GET } = await loadRoute();
 
-    const ok = await GET(get(`?workspaceId=${DEV_WORKSPACE_ID}&runId=${runId}`));
+    const ok = await GET(get(`?workspaceId=${DEV_WORKSPACE_ID}&runId=${runId}&limit=51`));
     expect(ok.status).toBe(200);
     const body = (await ok.json()) as Record<string, any>;
     expect(body.run.runId).toBe(runId);
@@ -115,5 +116,34 @@ describe("GET /api/workspace/geo/provenance", () => {
       await GET(get(`?workspaceId=${DEV_WORKSPACE_ID}&limit=1`))
     ).json()) as Record<string, any>;
     expect(limited.runs).toHaveLength(1);
+  });
+
+  it.each(["", "nope", "-1", "0", "1.5", "51"])(
+    "rejects an invalid list limit (%j)",
+    async limit => {
+      const { GET } = await loadRoute();
+      const res = await GET(get(`?workspaceId=${DEV_WORKSPACE_ID}&limit=${limit}`));
+      expect(res.status).toBe(400);
+    },
+  );
+
+  it("defaults to 20 runs and accepts the upper bound of 50", async () => {
+    const { getGeoProvenanceService } = await import("@/lib/geo/provenance/service");
+    const store = getGeoProvenanceService();
+    for (let index = 0; index < 21; index++) {
+      await store.record({
+        workspaceId: DEV_WORKSPACE_ID,
+        operationId: `op-${index}`,
+        prompt: "best dev tools",
+        observations: [],
+      });
+    }
+
+    const { GET } = await loadRoute();
+    const route = `?workspaceId=${DEV_WORKSPACE_ID}`;
+    const defaultResponse = await GET(get(route));
+    expect(await defaultResponse.json()).toHaveProperty("runs.length", 20);
+    const maxResponse = await GET(get(`${route}&limit=50`));
+    expect(await maxResponse.json()).toHaveProperty("runs.length", 21);
   });
 });
