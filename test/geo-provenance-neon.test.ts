@@ -66,6 +66,71 @@ it("sends the observation upsert and citation replacement in one Neon HTTP trans
   }
 });
 
+it.each(["getRun", "listRuns"] as const)("%s reads answers and citations from one snapshot", async method => {
+  const workspaceId = crypto.randomUUID();
+  const runId = crypto.randomUUID();
+  const observationId = crypto.randomUUID();
+  const citationId = crypto.randomUUID();
+  const createdAt = "2026-11-12T00:00:00.000Z";
+
+  const result = ({ query }: { query: string }, sameSnapshot: boolean) => {
+    const table = / from "([^"]+)"/.exec(query)?.[1];
+    const url = sameSnapshot ? "https://x.test/initial" : "https://x.test/replacement";
+    const fixtures = {
+      geo_runs: [
+        runId, workspaceId, null, "op-snapshot", "Best devtool", "best devtool",
+        null, null, "geo", createdAt, createdAt,
+      ],
+      geo_observations: [
+        observationId, workspaceId, runId, "chatgpt", "api", "ok", null, null,
+        null, null, null, "initial", null, null, createdAt,
+      ],
+      geo_citations: [
+        citationId, workspaceId, observationId, url, "x.test", null, null, null,
+        null, createdAt,
+      ],
+    };
+    switch (table) {
+      case "geo_runs":
+      case "geo_observations":
+      case "geo_citations":
+        return { fields: fixtures[table].map(() => ({ dataTypeID: 25 })), rows: [fixtures[table]] };
+      default:
+        return { fields: [], rows: [] };
+    }
+  };
+
+  vi.stubGlobal("fetch", async (_url: string, request: RequestInit) => {
+    const body = JSON.parse(String(request.body));
+    if (body.queries) {
+      const sameSnapshot = /^set transaction isolation level repeatable read\b/i.test(body.queries[0].query);
+      return Response.json({
+        results: body.queries.map((query: { query: string }) => result(query, sameSnapshot)),
+      });
+    }
+    // A writer commits a replacement between the independent observation and citation reads.
+    return Response.json(result(body, false));
+  });
+
+  try {
+    const db = drizzle(neon("postgresql://test:test@invalid.test/geo"), { schema });
+    const store = createNeonGeoProvenanceStore(db);
+    const runs = method === "getRun"
+      ? [await store.getRun(workspaceId, runId)]
+      : await store.listRuns(workspaceId, { operationId: "op-snapshot", limit: 1 });
+
+    expect(runs).toMatchObject([{
+      runId,
+      observations: [{
+        rawAnswer: "initial",
+        citations: [{ url: "https://x.test/initial" }],
+      }],
+    }]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 describeWithDb("neon geo provenance", () => {
   it("records idempotently and scopes reads by workspace", async () => {
     const store = createNeonGeoProvenanceStore();

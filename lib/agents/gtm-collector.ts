@@ -4,7 +4,6 @@ import { createDurableApprovalGate } from "@/lib/agents/approvals";
 import { FeatureAgent } from "@/lib/agents/feature-agent";
 import { runScan } from "@/lib/agents/scan";
 import type { ScanQueueMessage, ScanRequest, ScanResult } from "@/lib/agents/types";
-import { createNeonGeoProvenanceStore } from "@/lib/geo/provenance/neon";
 import type { AdapterEnv } from "@/lib/env";
 import type { ProductProfile } from "@/lib/scoring/five-signals";
 
@@ -111,11 +110,6 @@ export class GtmCollectorAgent extends FeatureAgent {
       conversations: this.conversations,
       runs: this.runs,
       profile: await this.getProfile(),
-      // Evidence goes to Neon when a database is configured; memory-mode runs
-      // and tests stay store-free.
-      ...(process.env.DATABASE_URL || process.env.TEST_DATABASE_URL
-        ? { geoProvenance: createNeonGeoProvenanceStore() }
-        : {}),
       collectorDeps: {
         gate: createDurableApprovalGate({
           store: this.approvals,

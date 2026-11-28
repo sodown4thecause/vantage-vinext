@@ -80,6 +80,16 @@ describe.skipIf(!SMOKE)("live Worker smoke tests", { timeout: 120_000 }, () => {
       expect(await post.json()).toEqual({ error: "not found" });
     },
 
+    // Repo-local routes can have a live probe without an OpenNext parity pin.
+    "workspace-geo-provenance": async () => {
+      const res = await server.fetch(
+        "/api/workspace/geo/provenance?workspaceId=00000000-0000-4000-8000-000000000002",
+      );
+      expect(res.status).toBe(404);
+      expect(res.headers.get("content-type")).toContain("application/json");
+      expect(await res.json()).toEqual({ error: "not found" });
+    },
+
     "workspace-artifacts": async () => {
       const get = await server.fetch("/api/workspace/artifacts");
       expect(get.status).toBe(400);

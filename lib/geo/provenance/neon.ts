@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 
 import { getDb, type Db } from "@/lib/db/client";
 import { geoCitations, geoObservations, geoRuns } from "@/lib/db/schema";
@@ -185,98 +185,51 @@ export function createNeonGeoProvenanceStore(db: Db = getDb()): GeoProvenanceSto
     return { runId: run.id, observationIds };
   }
 
-  async function getRun(
+  async function readRuns(
     workspaceId: string,
-    runId: string,
-  ): Promise<GeoRunRecord | null> {
-    const [run] = await db
-      .select()
-      .from(geoRuns)
-      .where(and(eq(geoRuns.workspaceId, workspaceId), eq(geoRuns.id, runId)))
-      .limit(1);
-    if (!run) return null;
-
-    const observations = await db
-      .select()
-      .from(geoObservations)
-      .where(
-        and(
-          eq(geoObservations.workspaceId, workspaceId),
-          eq(geoObservations.runId, run.id),
-        ),
-      )
-      .orderBy(geoObservations.createdAt);
-
-    const observationIds = observations.map(observation => observation.id);
-    const citations = observationIds.length
-      ? await db
-          .select()
-          .from(geoCitations)
-          .where(
-            and(
-              eq(geoCitations.workspaceId, workspaceId),
-              inArray(geoCitations.observationId, observationIds),
-            ),
-          )
-          .orderBy(geoCitations.createdAt)
-      : [];
-
-    return {
-      ...runView(run),
-      observations: observations.map(observation => ({
-        ...observationView(observation),
-        citations: citations
-          .filter(citation => citation.observationId === observation.id)
-          .map(citationView),
-      })),
-    };
-  }
-
-  async function listRuns(
-    workspaceId: string,
-    opts: GeoProvenanceListOptions = {},
+    limit: number,
+    filter?: SQL,
   ): Promise<GeoRunRecord[]> {
-    const limit = opts.limit && opts.limit > 0 ? opts.limit : 50;
-    const runs = await db
+    const runsQuery = db
       .select()
       .from(geoRuns)
-      .where(
-        and(
-          eq(geoRuns.workspaceId, workspaceId),
-          opts.operationId === undefined
-            ? undefined
-            : eq(geoRuns.operationId, opts.operationId),
-        ),
-      )
-      .orderBy(desc(geoRuns.createdAt))
+      .where(and(eq(geoRuns.workspaceId, workspaceId), filter))
+      .orderBy(desc(geoRuns.createdAt), geoRuns.id)
       .limit(limit);
-    if (runs.length === 0) return [];
+    const selectedRuns = runsQuery.as("selected_runs");
+    const runIds = db.select({ id: selectedRuns.id }).from(selectedRuns);
 
-    const runIds = runs.map(run => run.id);
-    const observations = await db
+    const observationFilter = and(
+      eq(geoObservations.workspaceId, workspaceId),
+      inArray(geoObservations.runId, runIds),
+    );
+    const observationsQuery = db
       .select()
       .from(geoObservations)
+      .where(observationFilter)
+      .orderBy(geoObservations.createdAt);
+    const observationIds = db
+      .select({ id: geoObservations.id })
+      .from(geoObservations)
+      .where(observationFilter);
+    const citationsQuery = db
+      .select()
+      .from(geoCitations)
       .where(
         and(
-          eq(geoObservations.workspaceId, workspaceId),
-          inArray(geoObservations.runId, runIds),
+          eq(geoCitations.workspaceId, workspaceId),
+          inArray(geoCitations.observationId, observationIds),
         ),
       )
-      .orderBy(geoObservations.createdAt);
+      .orderBy(geoCitations.createdAt);
 
-    const observationIds = observations.map(observation => observation.id);
-    const citations = observationIds.length
-      ? await db
-          .select()
-          .from(geoCitations)
-          .where(
-            and(
-              eq(geoCitations.workspaceId, workspaceId),
-              inArray(geoCitations.observationId, observationIds),
-            ),
-          )
-          .orderBy(geoCitations.createdAt)
-      : [];
+    // Neon HTTP batches run in one transaction. Keep its snapshot across all three reads.
+    const [, runs, observations, citations] = await db.batch([
+      db.execute(sql`set transaction isolation level repeatable read, read only`),
+      runsQuery,
+      observationsQuery,
+      citationsQuery,
+    ]);
 
     return runs.map(run => ({
       ...runView(run),
@@ -289,6 +242,25 @@ export function createNeonGeoProvenanceStore(db: Db = getDb()): GeoProvenanceSto
             .map(citationView),
         })),
     }));
+  }
+
+  async function getRun(
+    workspaceId: string,
+    runId: string,
+  ): Promise<GeoRunRecord | null> {
+    const [run] = await readRuns(workspaceId, 1, eq(geoRuns.id, runId));
+    return run ?? null;
+  }
+
+  async function listRuns(
+    workspaceId: string,
+    opts: GeoProvenanceListOptions = {},
+  ): Promise<GeoRunRecord[]> {
+    const limit = opts.limit && opts.limit > 0 ? opts.limit : 50;
+    const filter = opts.operationId === undefined
+      ? undefined
+      : eq(geoRuns.operationId, opts.operationId);
+    return readRuns(workspaceId, limit, filter);
   }
 
   return { record, listRuns, getRun };
