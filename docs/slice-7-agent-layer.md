@@ -1,3 +1,5 @@
+> **Archived reference: not an active plan.** See the [current product frame](product-frame.md) and [delivery board](https://github.com/users/sodown4thecause/projects/4).
+
 # Slice 7 design note: Pi Durable agent layer + scan-agent prototype
 
 **Issue:** #7 · **ADR:** docs/adr/agentic-workspace.md · **Status:** prototype, no resources created

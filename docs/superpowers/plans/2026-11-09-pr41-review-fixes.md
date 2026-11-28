@@ -1,3 +1,5 @@
+> **Archived reference: not an active plan.** See the [current product frame](../../product-frame.md) and [delivery board](https://github.com/users/sodown4thecause/projects/4).
+
 # PR #41 review fixes
 
 **Date:** 2026-11-09
