@@ -1,9 +1,10 @@
 import type { CostContext } from "@/lib/costs/meter";
 import type { AdapterEnv } from "@/lib/env";
-import { fetchPublicText } from "@/lib/http/public-fetch";
+import { fetchPublicText, isPublicHttpUrl } from "@/lib/http/public-fetch";
 import { ungatedPaidCall, type PaidCallGate } from "@/lib/providers/paid-call";
 
-export type FirecrawlSearchHit = { url: string; title: string; snippet: string; date?: string };
+/** Snippets can contain provider highlights. Use them for discovery only. */
+export type FirecrawlSearchHit = { url: string; title: string; snippet: string; date?: string; position: number };
 
 /** Actual + estimated spend for one search, so callers stay meterable without the Neon gate. */
 export type FirecrawlSearchUsage = {
@@ -13,10 +14,16 @@ export type FirecrawlSearchUsage = {
   costUsd: number | null;
 };
 
-export type FirecrawlSearchResult = { hits: FirecrawlSearchHit[]; usage: FirecrawlSearchUsage };
+export type FirecrawlSearchResult = { jobId: string | null; hits: FirecrawlSearchHit[]; usage: FirecrawlSearchUsage };
 
 /** Standard web search: 2 credits per 10 results (Firecrawl search API reference, checked 13 Oct 2026). */
 const CREDITS_PER_TEN_RESULTS = 2;
+const SEARCH_URL = "https://api.firecrawl.dev/v2/search";
+
+function isUuid(value: unknown): value is string {
+  return typeof value === "string" && value.length === 36 &&
+    /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
+}
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
@@ -62,9 +69,9 @@ export async function firecrawlSearch(query: string, opts: {
   const gate = opts.gate ?? ungatedPaidCall;
   return gate({ context: opts.context ?? { sourceKey: "firecrawl" }, provider: "firecrawl",
     action: "search", estimateUsd: estimatedCredits * creditUsd, signal: opts.signal }, async () => {
-    const { response, text } = await fetchPublicText("https://api.firecrawl.dev/v2/search", {
+    const { response, text } = await fetchPublicText(SEARCH_URL, {
       method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ query, limit, sources: ["web"], highlights: false, ...(opts.tbs ? { tbs: opts.tbs } : {}), ...domains }),
+      body: JSON.stringify({ query, limit, sources: ["web"], ...(opts.tbs ? { tbs: opts.tbs } : {}), ...domains }),
       signal: opts.signal, cache: "no-store",
     }, 1_000_000, opts.fetchImpl ?? fetch, 30_000);
     if (!response.ok) throw new Error(`Firecrawl search failed (${response.status})`);
@@ -74,16 +81,58 @@ export async function firecrawlSearch(query: string, opts: {
       throw new Error("Invalid Firecrawl search response");
     }
     opts.signal?.throwIfAborted();
-    const hits = payload.data.web.filter(isRecord).flatMap(row => {
-      if (typeof row.url !== "string" || !row.url) return [];
+    const jobId = isUuid(payload.id) ? payload.id : null;
+    const hits = payload.data.web.flatMap((row, index) => {
+      if (!isRecord(row) || typeof row.url !== "string" || !row.url) return [];
       const date = typeof row.date === "string" ? row.date : undefined;
       return [{ url: row.url, title: typeof row.title === "string" ? row.title : "",
-        snippet: typeof row.description === "string" ? row.description : "", ...(date ? { date } : {}) }];
+        snippet: typeof row.description === "string" ? row.description : "", position: index + 1,
+        ...(date ? { date } : {}) }];
     });
     const credits = payload.creditsUsed;
     const creditsUsed = typeof credits === "number" && Number.isFinite(credits) && credits >= 0 ? credits : null;
-    return { value: { hits, usage: { estimatedCredits, creditsUsed,
+    return { value: { jobId, hits, usage: { estimatedCredits, creditsUsed,
       estimatedUsd: estimatedCredits * creditUsd, costUsd: creditsUsed === null ? null : creditsUsed * creditUsd } },
       ...(creditsUsed === null ? {} : { costUsd: creditsUsed * creditUsd }) };
   });
+}
+
+/** shortcut: adapter only, wire after the caller can persist consent and deduplicate by search job. */
+export async function submitFirecrawlSearchFeedback(search: Pick<FirecrawlSearchResult, "jobId" | "hits">, opts: {
+  consent: boolean;
+  rating: "good" | "partial";
+  usefulPositions: readonly number[];
+  isPermittedUrl: (url: string) => boolean;
+  apiKey?: string;
+  signal?: AbortSignal;
+  fetchImpl?: (input: string, init?: RequestInit) => Promise<Response>;
+}): Promise<{ feedbackId: string; creditsRefunded: number | null; alreadySubmitted: boolean } | null> {
+  if (opts.consent !== true || !isUuid(search.jobId) || !opts.usefulPositions.length ||
+    (opts.rating !== "good" && opts.rating !== "partial")) return null;
+  const positions = [...new Set(opts.usefulPositions)];
+  const eligible = positions.length <= 50 && positions.every(position => {
+    if (!Number.isSafeInteger(position) || position < 1) return false;
+    const hit = search.hits.find(hit => hit.position === position);
+    return hit && isPublicHttpUrl(hit.url) && opts.isPermittedUrl(hit.url);
+  });
+  if (!eligible) return null;
+
+  const key = (opts.apiKey ?? process.env.FIRECRAWL_API_KEY)?.trim();
+  if (!key) throw new Error("FIRECRAWL_API_KEY is not configured");
+  const { response, text } = await fetchPublicText(`${SEARCH_URL}/${search.jobId}/feedback`, {
+    method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ rating: opts.rating, valuableResults: positions.map(position => ({ source: "web", position })) }),
+    signal: opts.signal, cache: "no-store",
+  }, 64_000, opts.fetchImpl ?? fetch);
+  if (!response.ok) throw new Error(`Firecrawl search feedback failed (${response.status})`);
+  let payload: unknown;
+  try { payload = JSON.parse(text); } catch { throw new Error("Invalid Firecrawl search feedback response"); }
+  if (!isRecord(payload) || payload.success !== true || !isUuid(payload.feedbackId) ||
+    (payload.alreadySubmitted !== undefined && typeof payload.alreadySubmitted !== "boolean")) {
+    throw new Error("Invalid Firecrawl search feedback response");
+  }
+  const alreadySubmitted = payload.alreadySubmitted === true;
+  const credits = payload.creditsRefunded;
+  const reportedCredits = typeof credits === "number" && Number.isFinite(credits) && credits >= 0 ? credits : null;
+  return { feedbackId: payload.feedbackId, creditsRefunded: alreadySubmitted ? 0 : reportedCredits, alreadySubmitted };
 }

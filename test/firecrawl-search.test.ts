@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { estimateSearchCredits, firecrawlSearch, firecrawlTbs } from "@/lib/firecrawl/search";
+import { estimateSearchCredits, firecrawlSearch, firecrawlTbs, submitFirecrawlSearchFeedback } from "@/lib/firecrawl/search";
 import { PaidCallDeniedError, type PaidCallGate } from "@/lib/providers/paid-call";
 
 type CapturedCall = { url: string; init?: RequestInit };
@@ -13,14 +13,17 @@ function fakeFetch(payload: unknown, status = 200) {
   return { calls, fetchImpl };
 }
 
+const jobId = "550e8400-e29b-41d4-a716-446655440000";
+const feedbackId = "3c90c3cc-0d44-4b50-8888-8dd25736052a";
 const okPayload = {
   success: true,
+  id: jobId,
   creditsUsed: 4,
   data: {
     web: [
-      { url: "https://news.ycombinator.com/item?id=1", title: "HN thread", description: "snippet one", date: "2026-11-01" },
-      { url: "https://stackoverflow.com/q/2", title: 42, description: null },
+      { url: "https://news.ycombinator.com/item?id=1", title: "HN thread", description: "## Highlight\nA relevant passage", date: "2026-11-01" },
       { title: "no url row — dropped" },
+      { url: "https://stackoverflow.com/q/2", title: 42, description: "Provider fallback" },
     ],
   },
 };
@@ -36,14 +39,22 @@ describe("firecrawlSearch", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]?.url).toBe("https://api.firecrawl.dev/v2/search");
     const body = JSON.parse(String(calls[0]?.init?.body));
-    expect(body).toEqual({ query: "social listening", limit: 10, sources: ["web"], highlights: false,
+    expect(body).toEqual({ query: "social listening", limit: 10, sources: ["web"],
       tbs: "qdr:w", includeDomains: ["news.ycombinator.com"] });
     expect(calls[0]?.init?.method).toBe("POST");
     expect(new Headers(calls[0]?.init?.headers).get("authorization")).toBe("Bearer fc_test");
+    expect(result.jobId).toBe(jobId);
     expect(result.hits).toEqual([
-      { url: "https://news.ycombinator.com/item?id=1", title: "HN thread", snippet: "snippet one", date: "2026-11-01" },
-      { url: "https://stackoverflow.com/q/2", title: "", snippet: "" },
+      { url: "https://news.ycombinator.com/item?id=1", title: "HN thread", snippet: "## Highlight\nA relevant passage", date: "2026-11-01", position: 1 },
+      { url: "https://stackoverflow.com/q/2", title: "", snippet: "Provider fallback", position: 3 },
     ]);
+  });
+
+  it.each(["../invalid", undefined])("keeps usable hits with an invalid or missing job ID (%s)", async id => {
+    const { fetchImpl } = fakeFetch({ ...okPayload, id });
+    const result = await firecrawlSearch("q", { ...baseOpts, fetchImpl });
+    expect(result.jobId).toBeNull();
+    expect(result.hits).toHaveLength(2);
   });
 
   it("clamps the limit to 20 and never sends both domain filters", async () => {
@@ -109,6 +120,59 @@ describe("firecrawlSearch", () => {
     await expect(firecrawlSearch("q", { ...baseOpts, fetchImpl: denied.fetchImpl, gate: denying }))
       .rejects.toThrow(PaidCallDeniedError);
     expect(denied.calls).toHaveLength(0); // no network once the gate denies
+  });
+});
+
+describe("submitFirecrawlSearchFeedback", () => {
+  const hits = [
+    { url: "https://stackoverflow.com/q/2", title: "Public", snippet: "Provider fallback", position: 3 },
+    { url: "http://service.internal/draft", title: "Private", snippet: "Private text", position: 4 },
+  ];
+  const opts = {
+    apiKey: "fc_test", consent: true, rating: "partial" as const, usefulPositions: [3],
+    isPermittedUrl: (url: string) => url === hits[0]?.url,
+  };
+
+  it("sends only consented useful web positions and returns a separate refund receipt", async () => {
+    const { calls, fetchImpl } = fakeFetch({ success: true, feedbackId, creditsRefunded: 1 });
+    const refund = await submitFirecrawlSearchFeedback({ jobId, hits }, { ...opts, fetchImpl });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe(`https://api.firecrawl.dev/v2/search/${jobId}/feedback`);
+    expect(calls[0]?.init?.method).toBe("POST");
+    expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({
+      rating: "partial", valuableResults: [{ source: "web", position: 3 }],
+    });
+    expect(refund).toEqual({ feedbackId, creditsRefunded: 1, alreadySubmitted: false });
+  });
+
+  it("does not contact Firecrawl without valid consent, a job and useful permitted results", async () => {
+    const { calls, fetchImpl } = fakeFetch({});
+    const search = { jobId, hits };
+    await expect(submitFirecrawlSearchFeedback(search, { ...opts, fetchImpl, consent: false })).resolves.toBeNull();
+    await expect(submitFirecrawlSearchFeedback(search, { ...opts, fetchImpl, usefulPositions: [] })).resolves.toBeNull();
+    await expect(submitFirecrawlSearchFeedback(search, { ...opts, fetchImpl, usefulPositions: [2] })).resolves.toBeNull();
+    await expect(submitFirecrawlSearchFeedback(search, { ...opts, fetchImpl, usefulPositions: [3, 4], isPermittedUrl: () => true })).resolves.toBeNull();
+    await expect(submitFirecrawlSearchFeedback(search, { ...opts, fetchImpl, isPermittedUrl: () => false })).resolves.toBeNull();
+    await expect(submitFirecrawlSearchFeedback({ ...search, jobId: "../invalid" }, { ...opts, fetchImpl })).resolves.toBeNull();
+    expect(calls).toHaveLength(0);
+  });
+
+  it("reports missing refund data and counts no new credits for repeat feedback", async () => {
+    const replay = fakeFetch({ success: true, feedbackId, creditsRefunded: 1, alreadySubmitted: true });
+    const unreported = fakeFetch({ success: true, feedbackId });
+    await expect(submitFirecrawlSearchFeedback({ jobId, hits }, { ...opts, fetchImpl: replay.fetchImpl }))
+      .resolves.toEqual({ feedbackId, creditsRefunded: 0, alreadySubmitted: true });
+    await expect(submitFirecrawlSearchFeedback({ jobId, hits }, { ...opts, fetchImpl: unreported.fetchImpl }))
+      .resolves.toEqual({ feedbackId, creditsRefunded: null, alreadySubmitted: false });
+  });
+
+  it("rejects failed submissions and malformed receipts", async () => {
+    const failed = fakeFetch({}, 409);
+    const badReceipt = fakeFetch({ success: true, feedbackId, creditsRefunded: 1, alreadySubmitted: "true" });
+    await expect(submitFirecrawlSearchFeedback({ jobId, hits }, { ...opts, fetchImpl: failed.fetchImpl }))
+      .rejects.toThrow("Firecrawl search feedback failed (409)");
+    await expect(submitFirecrawlSearchFeedback({ jobId, hits }, { ...opts, fetchImpl: badReceipt.fetchImpl }))
+      .rejects.toThrow("Invalid Firecrawl search feedback response");
   });
 });
 
