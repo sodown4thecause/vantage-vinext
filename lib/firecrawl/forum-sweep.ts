@@ -30,7 +30,7 @@ export type ForumSweepResult = {
 
 type SweepSearch = { packageId: string; query: string; includeDomains: string[]; subreddit?: string };
 
-/** One paid search per (package × query), expanded per subreddit for reddit packages. */
+/** One search per (package × query), or per subreddit plus one for any remaining domains. */
 export function forumSweepPlan(config: ForumSweepConfig): SweepSearch[] {
   const queries = [...new Set(config.queries.map(q => q.trim()).filter(Boolean))];
   const packages = config.packages?.length ? config.packages : DEFAULT_FORUM_PACKAGES;
@@ -40,7 +40,11 @@ export function forumSweepPlan(config: ForumSweepConfig): SweepSearch[] {
       if (pack.subreddits?.length) {
         for (const subreddit of pack.subreddits) {
           plan.push({ packageId: pack.id, query: `${query} site:reddit.com/r/${subreddit}`,
-            includeDomains: pack.includeDomains, subreddit });
+            includeDomains: ["reddit.com"], subreddit });
+        }
+        const nonRedditDomains = pack.includeDomains.filter(domain => domain !== "reddit.com");
+        if (nonRedditDomains.length) {
+          plan.push({ packageId: pack.id, query, includeDomains: nonRedditDomains });
         }
       } else {
         plan.push({ packageId: pack.id, query, includeDomains: pack.includeDomains });

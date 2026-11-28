@@ -49,6 +49,18 @@ describe("forum sweep plan + pre-run estimate", () => {
     expect(plan.every(s => s.includeDomains.includes("reddit.com"))).toBe(true);
   });
 
+  it("keeps one non-Reddit search alongside the Reddit-only subreddit searches", () => {
+    const plan = forumSweepPlan({ queries: ["AI tooling"], packages: [AI_FORUM_PACKAGE] });
+    expect(plan).toEqual([
+      ...AI_SUBREDDITS.map(subreddit => ({
+        packageId: "ai-forums", query: `AI tooling site:reddit.com/r/${subreddit}`,
+        includeDomains: ["reddit.com"], subreddit,
+      })),
+      { packageId: "ai-forums", query: "AI tooling",
+        includeDomains: ["community.openai.com", "huggingface.co", "lmarena.ai"] },
+    ]);
+  });
+
   it("runs one search per (package × query) for non-reddit packages and dedupes queries", () => {
     const plan = forumSweepPlan({ queries: ["a query", "a query"], packages: [DEV_FORUM_PACKAGE] });
     expect(plan).toHaveLength(1);
@@ -57,8 +69,8 @@ describe("forum sweep plan + pre-run estimate", () => {
   });
 
   it("estimates sweep credits at 2 per 10 results per search, before any network", () => {
-    // Default packages: dev-forums (1 search) + ai-forums (5 subreddits) = 6 searches per query.
-    expect(estimateForumSweepCredits({ queries: ["q"], limit: 10 })).toBe(12);
+    // Default packages: dev-forums (1) + ai-forums (5 subreddits + 1 non-Reddit) = 7 searches per query.
+    expect(estimateForumSweepCredits({ queries: ["q"], limit: 10 })).toBe(14);
     expect(estimateForumSweepCredits({ queries: ["q"], limit: 20, packages: [DEV_FORUM_PACKAGE] })).toBe(4);
   });
 });
