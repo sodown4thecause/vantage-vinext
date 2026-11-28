@@ -1,56 +1,23 @@
-# vantage-vinext
+# ContextForDev
 
-Clean-room **vinext** (Next.js API surface on Vite) rebuild of Vantage targeting **Cloudflare Workers** natively. It runs in parallel to `sodown4thecause/vantage` (OpenNext / Next 16.3.8); that repo keeps production and is untouched by this one.
+[contextfor.dev](https://contextfor.dev) is the hosted SaaS for dev-tool builders who need to find the right technical conversations after shipping. This repository is the vinext successor to the OpenNext app; it is not authorization to move the production domain.
 
-Read `AGENTS.md` before doing anything here. Short version: staging-only deploys under Liam's standing permission after the initial resource-list approval; no production deploys or Cloudflare/Neon Auth changes without explicit approval, one agent per slice issue, PR-driven Git loop, measure everything against the OpenNext baseline.
+**Start here:** [private delivery board](https://github.com/users/sodown4thecause/projects/4) for status, [GitHub Issues](https://github.com/sodown4thecause/vantage-vinext/issues) for implementation contracts, [product frame](docs/product-frame.md) for decisions, and [cutover runbook](docs/cutover.md) before deploying. [AGENTS.md](AGENTS.md) sets the worktree and approval rules.
 
-Read `docs/product-frame.md` too — it is the product story (the GTM workspace for dev tools: four AI-agentic tabs — GTM, SEO, GEO, Content — ranking signals, morning digest, paid-call approvals) that the port has to deliver.
+## What we are shipping
 
-## Decisions (7-8 Nov, Liam)
-- **Deploy approval mode B (8 Nov):** standing permission covers only `vantage-vinext-staging`, after its initial resource list is approved. Production deploys and any unlisted resources or new paid-resource types still require explicit approval. See AGENTS.md rules 1-2.
-- **Workers Paid plan is available and features are approved.** Durable Objects, Queues, Workflows, cron triggers and the like are first-choice, not fallbacks. Resource creation (bindings, queues, DO classes, secrets) is still listed in the slice PR before it happens — approval to *use* is not approval to skip the checkpoint list (AGENTS.md rule 2).
-- **Blog is in-repo MDX content collections**, replacing the Sanity plan. No external CMS, no Sanity env/credentials. Blog code stays runtime-agnostic anyway (no `getCloudflareContext` inside blog components).
-- **Neon stays.** Free-tier usage is fine; Neon Paid upgrades or new branches are still routed through rule 2.
-- **Agent engine is Pi Durable (`PiHarness`, Agents SDK >= 0.33 / Pi 1.5).** Durable turn loops in Durable Objects; approvals stay in our runtime (see AGENTS.md architecture section). AI SDK `createAI` is the fallback.
-- **DataForSEO via Pi's MCP code-mode adapter with a tiered decision router** — precomputed task-template → endpoint mapping first (no model call), embedding shortlist + small decision model for novel cases; paid calls gated behind the approval runtime with a cost estimate.
+A short queue of relevant developer conversations with source context, claim receipts, and a legitimate **no reply needed** outcome. Humans decide what to write or post. The differentiator to prove is workspace-specific learning from approved comment choices and corrections, not merely collecting more threads. The extension and skill are acquisition and trust surfaces; the service stays managed.
 
-## Slice board
+## Development
 
-| # | Slice | Owner |
-|---|-------|-------|
-| 1 | Scaffold: pristine create-vinext-app baseline + CI (typecheck/tests/build) | first agent in |
-| 2 | Port App Router pages + API routes (22 pages, 39 routes) | after #1 |
-| 3 | Neon Postgres + Neon Auth wiring (`nodejs_compat`/ALS flags, staging/dev branch) | after #1 |
-| 4 | Background jobs parity: scheduled jobs, queues, scan workflow — use Workers Paid features natively (Durable Objects, Queues, Workflows, cron); separate small Worker only as documented fallback | after #1 |
-| 5 | Blog pipeline: in-repo MDX content collections (no external CMS; empty content is fine) | after #1 |
-| 9 | Agent surfaces: `auth.md` signup, installable skills, MCP tools (+ thin CLI later) | after #8 |
-| 10 | Source adapters: Firecrawl dev/AI-forum/subreddit sweep, X ladder (Scavio free tier primary, no official API) | after #1 |
-| 6 | Parity map + measurement report vs OpenNext baseline | last |
+Use the pnpm version in package.json and the Node version in CI. Run these on an isolated worktree; provider and account flows are not part of the local fixture check.
 
-## Status
-- [x] Repo created with AGENTS.md spec
-- [x] Scaffold merged (PR #11) — vinext baseline, CI green
-- [x] ADR + design docs merged (PR #12, #34, #36) — `docs/adr/agentic-workspace.md`, D1–D9
-- [x] Slice 2 — pages + API routes: home, blog, workspace console, artifacts, interview (PRs #33, #37, #41, #44)
-- [x] Slice 3 — Neon schema/migrations, human sign-in, agent OAuth 2.1, hybrid retrieval (PR #42)
-- [x] Slice 4 — hourly cron + scan queue + durable scan workflow (PR #57)
-- [x] Slice 5 — in-repo MDX blog pipeline (PR #18)
-- [x] Slice 7 — workspace-scoped approvals + ApprovalCard console (PRs #55, #58, #59)
-- [x] Parity map + measurement report delivered — [`docs/parity.md`](docs/parity.md) (issue #6)
-- [ ] Slice 9 (agent surfaces: skills + MCP tools), Slice 10 (remaining source adapters), #15 PostHog, #17 DO test lane, #35 Directus spike
+1. `pnpm install --frozen-lockfile`
+2. `pnpm typecheck`, `pnpm test`, `pnpm test:workers`, and `pnpm run build`
+3. `pnpm test:smoke` against the built Worker, or `pnpm dev` for local development.
 
-## Architecture: agentic workspace (7 Nov)
-This rebuild is an **agentic workspace**, not an app with AI features: every product feature first exists as a named `Agent` (Cloudflare Agents SDK Durable Object), the UI is a console over live agents, and one orchestrator drives feature agents via agents-as-tools. Full spec: `AGENTS.md` (Architecture intent) + issue #8. Porting rule: every slice PR names its owning Agent class or it does not merge.
+Database-dependent suites require a disposable `TEST_DATABASE_URL`. Never point tests at production. See [CI](.github/workflows/ci.yml) and the runbook for environment checks. Local setup is not a supported self-hosting product.
 
-| # | Slice | Owner |
-|---|-------|-------|
-| 8 | Agentic workspace ADR + agent registry (write first, alongside #1) | any agent, now |
-| 9 | Agent surfaces: `auth.md` signup, installable skills, MCP tools (+ thin CLI later) | after #8 |
-| 10 | Source adapters: Firecrawl dev/AI-forum/subreddit sweep, X ladder (Scavio free tier primary, no official API) | after #1 |
-| 1 | Scaffold: pristine create-vinext-app baseline + CI (typecheck/tests/build) | first agent in |
-| 2 | Port App Router pages + API routes (22 pages, 39 routes) | after #1 |
-| 3 | Neon Postgres + Neon Auth wiring (`nodejs_compat`/ALS flags, staging/dev branch) | after #1 |
-| 4 | Background jobs parity: scheduled jobs, queues, scan workflow — use Workers Paid features natively (Durable Objects, Queues, Workflows, cron); separate small Worker only as documented fallback | after #1 |
-| 5 | Blog pipeline: in-repo MDX content collections; drafts ship as agents for Liam to post | after #1 |
-| 7 | Agent layer: scan agent as Durable Object (AI SDK 7 via `createAI`, durable approvals) | after #1 |
-| 6 | Parity map + measurement report vs OpenNext baseline | last |
+## Historical references
+
+[Parity inventory](docs/parity.md) and [docs index](docs/README.md) preserve implementation history. Older slice numbers, Directus, auth alternatives, broad four-lane parity and anonymous audit proposals do not define current work.

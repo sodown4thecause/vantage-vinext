@@ -1,3 +1,5 @@
+> **Archived reference: not an active plan.** See the [current product frame](product-frame.md) and [delivery board](https://github.com/users/sodown4thecause/projects/4).
+
 Status: **close-out report (2026-11-09)**. Route inventory taken from a real OpenNext build; build time and bundle size measured on this VM. Cold-start CPU and request latency remain `unknown` — they need a deployed endpoint, which is a rule-2 checkpoint below.
 
 # OpenNext parity map + measurement report (vinext rebuild)

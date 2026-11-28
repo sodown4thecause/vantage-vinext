@@ -1,3 +1,5 @@
+> **Archived reference: not an active plan.** See the [current product frame](../../product-frame.md) and [delivery board](https://github.com/users/sodown4thecause/projects/4).
+
 # Slice 3 — Human sign-up, agent OAuth, and the retrieval vertical
 
 Status: proposed — needs Liam's approval before any code.

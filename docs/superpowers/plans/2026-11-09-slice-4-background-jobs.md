@@ -1,3 +1,5 @@
+> **Archived reference: not an active plan.** See the [current product frame](../../product-frame.md) and [delivery board](https://github.com/users/sodown4thecause/projects/4).
+
 # Slice 4 — background jobs parity (cron, queues, scan workflow)
 
 Issue #4. Branch `slice-4-background-jobs`, worktree
