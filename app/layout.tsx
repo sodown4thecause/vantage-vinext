@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Vantage",
+  title: "ContextForDev",
   description:
-    "The GTM workspace for dev tools: ranked conversations, grounded drafts, and four agentic lanes — GTM, SEO, GEO and Content.",
+    "Find developer conversations worth joining. Inspect the original evidence before you decide whether to reply.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
