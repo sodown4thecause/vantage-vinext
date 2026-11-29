@@ -183,10 +183,20 @@ test.describe("workspace console", () => {
     audit.expectClean("a workspace the visitor is not a member of");
   });
 
-  test("a missing or malformed workspaceId sends the visitor home", async ({ page }) => {
+  test("a signed-out visitor is sent home when the workspaceId is missing or unusable", async ({
+    page,
+  }) => {
     const audit = new PageAudit(page);
-
-    for (const url of ["/workspace", "/workspace/seo?workspaceId=not-a-uuid"]) {
+    // `/workspace` with no id is the post-sign-in landing, but this preview has
+    // no session, so there is no workspace to resolve and the console keeps its
+    // redirect home. An empty or malformed id is a bad link and redirects too.
+    // (A signed-in landing is covered by test/workspace-landing.test.ts, because
+    // this Worker has no session.)
+    for (const url of [
+      "/workspace",
+      "/workspace?workspaceId=",
+      "/workspace/seo?workspaceId=not-a-uuid",
+    ]) {
       await page.goto(url, { waitUntil: "load" });
       await expect(page).toHaveURL(/\/$/);
       await expect(page.getByRole("link", { name: "ContextForDev", exact: true })).toBeVisible();

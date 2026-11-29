@@ -42,14 +42,21 @@ export default async function WorkspacePage({
   searchParams: Promise<{ workspaceId?: string | string[] }>;
 }) {
   const params = await searchParams;
-  const parsed = z.uuid().safeParse(workspaceIdParam(params.workspaceId)?.trim());
-  if (!parsed.success) redirect("/");
-  const workspaceId = parsed.data;
+  const requested = workspaceIdParam(params.workspaceId)?.trim();
+  const parsed = z.uuid().safeParse(requested);
+  // A supplied id that is not a UUID is a bad link, not a landing: send it home.
+  // Only an absent parameter is the post-sign-in default target, which the
+  // session resolves (`?workspaceId=` is a supplied value, so it redirects).
+  if (requested !== undefined && !parsed.success) redirect("/");
 
-  const authorization = await authorizeWorkspace(workspaceId);
+  const authorization = await authorizeWorkspace(parsed.success ? parsed.data : undefined);
   if (!authorization.ok) {
+    // Without a session there is nothing to resolve, so the id-less landing
+    // keeps its previous behaviour and sends the visitor home.
+    if (requested === undefined && authorization.status === 401) redirect("/");
     return <WorkspaceAccessDenied />;
   }
+  const workspaceId = authorization.workspaceId;
 
   const { analytics, context } = await requestAnalytics();
   analytics?.capture(

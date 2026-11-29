@@ -106,13 +106,11 @@ describe("workspace lane pages", () => {
     expect(content).toContain("BlogDraftAgent");
   });
 
-  it("redirects instead of throwing when workspaceId is missing, invalid or repeated", async () => {
+  it("redirects instead of throwing when workspaceId is invalid or repeated", async () => {
     const { default: SeoPage } = await import("@/app/workspace/seo/page");
-    const invalid = [
-      {},
-      { workspaceId: "not-a-uuid" },
-      { workspaceId: ["not-a-uuid", "also-not"] },
-    ];
+    // An empty object is no longer an error: it is the post-sign-in landing and
+    // resolves the session's workspace (see test/workspace-landing.test.ts).
+    const invalid = [{ workspaceId: "not-a-uuid" }, { workspaceId: ["not-a-uuid", "also-not"] }];
     for (const params of invalid) {
       await expect(
         SeoPage({ searchParams: Promise.resolve(params) }),
