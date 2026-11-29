@@ -70,11 +70,33 @@ test.describe("public pages", () => {
       /Find developer conversations worth joining/i,
     );
     const example = page.getByRole("link", { name: "See an example" });
-    await example.focus();
+    // Resolve the measured slate-600 token through the browser (not class-string matching).
+    const focusColor = await page.evaluate(() => {
+      const probe = document.createElement("span");
+      probe.style.color = "var(--color-slate-600)";
+      document.body.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    });
+    // Tab from the browser entry point, not a programmatic focus call.
+    for (let i = 0; i < 10 && !(await example.evaluate(el => el === document.activeElement)); i++) {
+      await page.keyboard.press("Tab");
+    }
+    await expect(example).toBeFocused();
+    await expect(example).toHaveCSS("outline-style", "solid");
+    await expect(example).toHaveCSS("outline-width", "2px");
+    await expect(example).toHaveCSS("outline-color", focusColor);
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/#example$/);
     await expect(page.getByRole("heading", { name: /Why does this React effect/ })).toBeFocused();
-    await expect(page.getByRole("link", { name: /Read the original React issue/ })).toHaveAttribute(
+    await page.keyboard.press("Tab");
+    const source = page.getByRole("link", { name: /Read the original React issue/ });
+    await expect(source).toBeFocused();
+    await expect(source).toHaveCSS("outline-style", "solid");
+    await expect(source).toHaveCSS("outline-width", "2px");
+    await expect(source).toHaveCSS("outline-color", focusColor);
+    await expect(source).toHaveAttribute(
       "href", "https://github.com/facebook/react/issues/24502",
     );
 
