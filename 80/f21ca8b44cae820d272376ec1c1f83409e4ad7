@@ -1,0 +1,32 @@
+lib/collectors/fixture-watchlist.ts
+  h_8caffbe5526538 1-111
+lib/collectors/registry.ts
+  h_8caffbe5526538 2,15-16
+lib/jobs/queue.ts
+  h_8caffbe5526538 1-200
+lib/jobs/scan-workflow.ts
+  h_8caffbe5526538 32-38
+lib/jobs/scan.ts
+  h_8caffbe5526538 4-7,10-18,37-65,69,71,274-300,302-307,309-310,312-347,349-352,354-360,378-385,397
+lib/jobs/watchlist.ts
+  h_8caffbe5526538 1-212
+test/collectors-registry.test.ts
+  h_8caffbe5526538 10-12
+test/scan-jobs.test.ts
+  h_8caffbe5526538 142
+test/watchlist-executor.test.ts
+  h_8caffbe5526538 1-165
+test/watchlist-queue.test.ts
+  h_8caffbe5526538 1-123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "80f21ca8b44cae820d272376ec1c1f83409e4ad7",
+  "prompts": {},
+  "humans": {
+    "h_8caffbe5526538": {
+      "author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}
