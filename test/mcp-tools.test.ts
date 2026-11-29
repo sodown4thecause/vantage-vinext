@@ -178,6 +178,7 @@ describeWithDb("draft_reply", () => {
         passages: [
           {
             evidenceId: "11111111-1111-4111-8111-111111111111",
+passageId: "p1:" + "1".repeat(64),
             ordinal: 0,
             headingPath: "Intro",
             text: "Vantage finds conversations worth joining.",
@@ -205,6 +206,7 @@ describeWithDb("draft_reply", () => {
         passages: [
           {
             evidenceId: "11111111-1111-4111-8111-111111111111",
+passageId: "p1:" + "1".repeat(64),
             ordinal: 0,
             headingPath: "Intro",
             text: "Vantage finds conversations worth joining.",
