@@ -139,7 +139,7 @@ describeWithDb("scan jobs", () => {
         throw new Error("collector exploded");
       },
     );
-    expect(outcome).toEqual({ outcome: "failed" });
+    expect(outcome).toMatchObject({ outcome: "failed", reason: "collector exploded" });
 
     const [row] = await getDb()
       .select()

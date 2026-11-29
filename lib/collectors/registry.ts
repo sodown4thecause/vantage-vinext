@@ -1,4 +1,5 @@
 import { firecrawlForumSweepCollector } from "@/lib/collectors/firecrawl-forum-sweep";
+import { fixtureWatchlistCollector } from "@/lib/collectors/fixture-watchlist";
 import type { Collector } from "@/lib/collectors/types";
 import { xCollector } from "@/lib/collectors/x";
 
@@ -11,6 +12,8 @@ import { xCollector } from "@/lib/collectors/x";
  */
 export const collectors = {
   "firecrawl-forum-sweep": firecrawlForumSweepCollector,
+  // Free, non-production sample lane for the watchlist executor (issue #85).
+  "fixture-watchlist": fixtureWatchlistCollector,
   x: xCollector,
 } as const satisfies Record<string, Collector>;
 

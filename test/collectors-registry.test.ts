@@ -7,9 +7,9 @@ import { xCollector } from "@/lib/collectors/x";
 const DEMO_ENV = { VANTAGE_DEMO_FIXTURES: "true", NODE_ENV: "development" };
 
 describe("collector registry (Slice 10 light subset)", () => {
-  it("registers exactly firecrawl-forum-sweep + x; no cron, no other lanes yet", () => {
-    expect(Object.keys(collectors).sort()).toEqual(["firecrawl-forum-sweep", "x"]);
-    expect(allCollectors.map(c => c.name).sort()).toEqual(["firecrawl-forum-sweep", "x"]);
+  it("registers firecrawl-forum-sweep, the fixture watchlist lane and x; no cron, no other lanes yet", () => {
+    expect(Object.keys(collectors).sort()).toEqual(["firecrawl-forum-sweep", "fixture-watchlist", "x"]);
+    expect(allCollectors.map(c => c.name).sort()).toEqual(["firecrawl-forum-sweep", "fixture-watchlist", "x"]);
     expect(getCollector("x")).toBe(xCollector);
     expect(getCollector("hn")).toBeUndefined();
   });

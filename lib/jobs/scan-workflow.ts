@@ -29,6 +29,13 @@ export class ScanWorkspace extends WorkflowEntrypoint<WorkflowEnv, ScanJob> {
       return row ? { workspaceId: row.workspaceId } : null;
     });
     if (!claimed) return { outcome: "skipped" as const };
+    // Same binding rule as the queue consumer: the claim owns the workspace.
+    if (claimed.workspaceId !== job.workspaceId) {
+      await step.do("mismatch", async () =>
+        failScanRun(job.runId, new Error("scan job workspace mismatch")),
+      );
+      return { outcome: "skipped" as const, reason: "workspace_mismatch" as const };
+    }
 
     try {
       const result = await step.do("scan", async () =>
