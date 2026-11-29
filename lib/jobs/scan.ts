@@ -1,8 +1,19 @@
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
+import { runScan } from "@/lib/agents/scan";
+import { InMemoryConversationStore, InMemoryRunStore, type ConversationStore, type RunStore } from "@/lib/agents/store";
+import type { CollectorDeps } from "@/lib/collectors/types";
 import { getDb } from "@/lib/db/client";
 import { scanRuns, workspaces } from "@/lib/db/schema";
+import { planQueue, type QueuePlan } from "@/lib/jobs/queue";
+import {
+  isPaidCollector,
+  loadWatchlist,
+  type Watchlist,
+  type WatchlistProblem,
+  type WatchlistResolution,
+} from "@/lib/jobs/watchlist";
 
 /** Free-plan cadence. Plans are not modelled in this repo yet. */
 export const DUE_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -21,12 +32,40 @@ export type ScanExecution = {
   picked: number;
   costUsd: string;
   capped: boolean;
+  /** What the run actually produced and what it refused; never a promise of N. */
+  detail?: {
+    queue: QueuePlan["items"];
+    isolated: QueuePlan["isolated"];
+    failures: string[];
+  };
+};
+
+/** A scan with no runnable watchlist is a config error, not a successful scan. */
+export class WatchlistIncompleteError extends Error {
+  readonly problems: WatchlistProblem[];
+
+  constructor(problems: WatchlistProblem[]) {
+    super(`watchlist_incomplete: ${problems.join(", ")}`);
+    this.name = "WatchlistIncompleteError";
+    this.problems = problems;
+  }
+}
+
+export type ExecuteScanDeps = {
+  /** Test/profile seam; production reads `workspace_context`. */
+  loadWatchlist?: (workspaceId: string) => Promise<WatchlistResolution>;
+  /** Conversation/run stores for the scan core. Two runs in one isolate share them. */
+  conversations?: ConversationStore;
+  /** Run store; sharing it across calls is what makes a replay a replay. */
+  runs?: RunStore;
+  collectorDeps?: CollectorDeps;
+  now?: () => Date;
 };
 
 export type ScanJobOutcome =
-  | { outcome: "skipped"; reason: "not_queued" }
+  | { outcome: "skipped"; reason: "not_queued" | "workspace_mismatch" }
   | { outcome: "done" | "partial" }
-  | { outcome: "failed" };
+  | { outcome: "failed"; reason?: string };
 
 export type DispatchTarget = "queue" | "workflow" | "none";
 
@@ -229,24 +268,68 @@ export async function failScanRun(runId: string, error: unknown): Promise<void> 
 }
 
 /**
- * The scan itself.
+ * The scan itself: watchlist in, queue items out.
  *
- * This repo has collectors but no `sources` table yet, so there is nothing a
- * scheduled scan could poll: the executor returns zero documents instead of
- * inventing traffic. The run lifecycle around it — claim, retry, terminal
- * state, cadence — is real. Slice 7 (issue #20) replaces this body with the
- * collector pipeline; nothing else in this module changes.
+ * Order of operations is the safety story. The watchlist is resolved first and
+ * a workspace with no topics or no approved source throws, so an unconfigured
+ * job fails loudly instead of recording an empty "done" scan. A metered source
+ * is then refused outright — this slice has no trusted spend gate, so it does
+ * not matter what gate a caller passes: paid collectors cannot run here, and
+ * "can this gate be trusted" is not a question this function tries to answer
+ * from a function's identity. Collection, scoring and ranking are the existing
+ * `runScan` core; this function adds the watchlist gate and the queue plan.
  *
- * shortcut: zero-document executor, upgrade with issue #20.
+ * `costUsd` stays "0" because the only source that can run cannot bill.
  */
-export async function executeScan(_job: ScanJob): Promise<ScanExecution> {
+export async function executeScan(
+  job: ScanJob,
+  deps: ExecuteScanDeps = {},
+): Promise<ScanExecution> {
+  const resolve = deps.loadWatchlist ?? ((id) => loadWatchlist(id));
+  const resolution = await resolve(job.workspaceId);
+  if (!resolution.ok) throw new WatchlistIncompleteError(resolution.problems);
+
+  const watchlist: Watchlist = resolution.watchlist;
+  const paid = watchlist.sources.filter((source) => isPaidCollector(source.collector));
+  if (paid.length) {
+    throw new WatchlistIncompleteError(["paid_source_not_enabled"]);
+  }
+  const runnable = watchlist.sources.filter((source) => !isPaidCollector(source.collector));
+  if (!runnable.length) {
+    throw new WatchlistIncompleteError(["no_approved_source"]);
+  }
+
+  const now = deps.now ?? (() => new Date());
+  const result = await runScan(
+    { workspaceId: job.workspaceId, operationId: job.runId, sources: runnable },
+    {
+      conversations: deps.conversations ?? new InMemoryConversationStore(),
+      runs: deps.runs ?? new InMemoryRunStore(),
+      profile: watchlist.profile,
+      now,
+      ...(deps.collectorDeps ? { collectorDeps: deps.collectorDeps } : {}),
+    },
+  );
+
+  const plan = planQueue(result.ranked, {
+    liveHours: watchlist.liveHours,
+    archivalDays: watchlist.archivalDays,
+    maxItems: watchlist.maxItems,
+    now: now().getTime(),
+  });
+
   return {
-    status: "done",
-    read: 0,
-    relevant: 0,
-    picked: 0,
+    status: result.failures.length ? "partial" : "done",
+    read: result.collected,
+    relevant: result.scored,
+    picked: plan.items.length,
     costUsd: "0",
-    capped: false,
+    capped: plan.capped,
+    detail: {
+      queue: plan.items,
+      isolated: plan.isolated,
+      failures: result.failures,
+    },
   };
 }
 
@@ -264,6 +347,14 @@ export async function runScanJob(
   const claimed = await claimScanRun(job.runId);
   if (!claimed) return { outcome: "skipped", reason: "not_queued" };
 
+  // The claim is the only authority on which workspace this run belongs to. A
+  // message naming a different workspace is malformed: fail it instead of
+  // scanning one workspace's sources against another workspace's run row.
+  if (claimed.workspaceId !== job.workspaceId) {
+    await failScanRun(job.runId, new Error("scan job workspace mismatch"));
+    return { outcome: "skipped", reason: "workspace_mismatch" };
+  }
+
   try {
     const result = await execute({ runId: job.runId, workspaceId: claimed.workspaceId });
     await finishScanRun(job.runId, result);
@@ -275,6 +366,6 @@ export async function runScanJob(
       job.runId,
       error instanceof Error ? error.message : "unknown error",
     );
-    return { outcome: "failed" };
+    return { outcome: "failed", reason: error instanceof Error ? error.message : "unknown error" };
   }
 }
