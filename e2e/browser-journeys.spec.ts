@@ -189,9 +189,7 @@ test.describe("workspace console", () => {
     for (const url of ["/workspace", "/workspace/seo?workspaceId=not-a-uuid"]) {
       await page.goto(url, { waitUntil: "load" });
       await expect(page).toHaveURL(/\/$/);
-      await expect(page.getByRole("heading", { level: 1 })).toContainText(
-        /Find the developers already asking for what you built/i,
-      );
+      await expect(page.getByRole("link", { name: "ContextForDev", exact: true })).toBeVisible();
       audit.expectClean(url);
     }
   });
