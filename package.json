@@ -54,7 +54,9 @@
     "typecheck": "pnpm mcp-app:build && cf workers types && tsc --noEmit",
     "test": "pnpm mcp-app:build && vitest run",
     "test:workers": "vitest run --config vitest.workers.config.ts",
-    "deploy": "pnpm mcp-app:build && vinext-cloudflare deploy",
+    "preflight:staging": "node scripts/staging-target-preflight.mjs",
+    "deploy:staging": "pnpm preflight:staging",
+    "deploy": "node scripts/staging-target-preflight.mjs --generic-deploy",
     "test:smoke": "SMOKE=1 vitest run test/parity-live.smoke.test.ts",
     "test:e2e": "pnpm build && playwright test"
   }
