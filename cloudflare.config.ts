@@ -128,21 +128,33 @@ export default defineConfig({
     // Staging has no scheduled trigger: production ticks hourly and the due
     // query enforces the 24h per-workspace cadence; staging stays manual.
     triggers: isStaging ? [scanQueueTrigger] : [hourlyCronTrigger, scanQueueTrigger],
-    exports: {
-      ScanWorkspace: exports.workflow({
-        name: names.workflow,
-        // Scheduled workflow runs are production-only; staging stays manual.
-        ...(isStaging ? {} : { schedules: "0 * * * *" }),
-      }),
-    },
+    // Staging declares no workflow resource: dogfood is manual and dispatch
+    // prefers the queue, and lib/jobs/scan.ts treats SCAN_WORKFLOW as optional
+    // (queue -> workflow -> none), so an absent staging workflow is safe.
+    // Production alone owns the vantage-scan workflow (one scheduler owner).
+    ...(isStaging
+      ? {}
+      : {
+          exports: {
+            ScanWorkspace: exports.workflow({
+              name: names.workflow,
+              schedules: "0 * * * *",
+            }),
+          },
+        }),
     env: {
       ASSETS: bindings.assets(),
       SCAN_QUEUE: bindings.queue({ name: names.queue }),
-      SCAN_WORKFLOW: bindings.workflow({
-        name: names.workflow,
-        worker: names.worker,
-        exportName: "ScanWorkspace",
-      }),
+      // Staging binds only its suffixed queue; no workflow binding.
+      ...(isStaging
+        ? {}
+        : {
+            SCAN_WORKFLOW: bindings.workflow({
+              name: names.workflow,
+              worker: names.worker,
+              exportName: "ScanWorkspace",
+            }),
+          }),
     },
     // Liam, 8 Nov: Cloudflare Workers Observability replaces Sentry in this rebuild.
     // Workers Logs + Issues grouping is the error/log path, agent-facing via the

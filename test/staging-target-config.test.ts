@@ -59,7 +59,9 @@ describe("staging worker config shape", () => {
       const mod = await import("@/cloudflare.config");
       const worker = (
         mod.default as unknown as {
-          worker: Record<string, unknown> & {
+          worker: {
+            [k: string]: unknown;
+            env?: Record<string, unknown>;
             exports?: Record<string, Record<string, unknown>>;
           };
         }
@@ -78,9 +80,16 @@ describe("staging worker config shape", () => {
           deadLetterQueue: "vantage-scan-jobs-dlq-staging",
         }),
       );
-      expect(worker.exports).toHaveProperty("ScanWorkspace");
-      expect(worker.env).toHaveProperty("SCAN_QUEUE");
-      expect(worker.env).toHaveProperty("SCAN_WORKFLOW");
+      // Isolation contract: the staging binding targets the suffixed staging
+      // queue, not the shared production one (cubic P2 on PR #107).
+      expect(worker.env?.SCAN_QUEUE).toEqual({
+        type: "queue",
+        name: "vantage-scan-jobs-staging",
+      });
+      // Minimal staging surface: no workflow resource or binding at all
+      // (manual dogfood only; dispatch tolerates an absent SCAN_WORKFLOW).
+      expect(worker.env).not.toHaveProperty("SCAN_WORKFLOW");
+      expect(worker.exports).toBeUndefined();
     } finally {
       delete process.env.VANTAGE_CF_TARGET;
     }
@@ -94,7 +103,9 @@ describe("production worker config shape (unchanged)", () => {
     const mod = await import("@/cloudflare.config");
     const worker = (
       mod.default as unknown as {
-        worker: Record<string, unknown> & {
+        worker: {
+          [k: string]: unknown;
+          env?: Record<string, unknown>;
           exports?: Record<string, Record<string, unknown>>;
         };
       }
@@ -112,6 +123,17 @@ describe("production worker config shape (unchanged)", () => {
         deadLetterQueue: "vantage-scan-jobs-dlq",
       }),
     );
+    // Production bindings must point at the production resources.
+    expect(worker.env?.SCAN_QUEUE).toEqual({
+      type: "queue",
+      name: "vantage-scan-jobs",
+    });
+    expect(worker.env?.SCAN_WORKFLOW).toEqual({
+      type: "workflow",
+      name: "vantage-scan",
+      worker: "vantage-vinext",
+      exportName: "ScanWorkspace",
+    });
     expect(worker.exports?.ScanWorkspace).toEqual(
       expect.objectContaining({ name: "vantage-scan" }),
     );
