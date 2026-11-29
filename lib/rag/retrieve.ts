@@ -14,6 +14,8 @@ import {
 } from "@/lib/rag/models";
 
 export type Passage = {
+  /** Opaque, scoped identity; a citation, never an authorization token. */
+  passageId: string;
   evidenceId: string;
   ordinal: number;
   headingPath: string;
@@ -39,6 +41,9 @@ export type RetrievalDeps = {
 type ChunkRow = {
   id: string;
   evidence_id: string;
+  source: string;
+  external_id: string;
+  content_hash: string;
   ordinal: number;
   heading_path: string;
   text: string;
@@ -78,10 +83,10 @@ async function lexicalCandidates(
   query: string,
 ): Promise<ChunkRow[]> {
   const rows = await getDb().execute(sql`
-    select c.id, c.evidence_id, c.ordinal, c.heading_path, c.text, e.title,
+    select c.id, c.evidence_id, c.ordinal, c.heading_path, c.text, e.title, e.source, e.external_id, e.content_hash,
            ts_rank(e.search_vector, plainto_tsquery('english', ${query})) as score
     from evidence_chunks c
-    join evidence e on e.id = c.evidence_id
+    join evidence e on e.id = c.evidence_id and e.workspace_id = c.workspace_id
     where c.workspace_id = ${workspaceId}
       and e.search_vector @@ plainto_tsquery('english', ${query})
     order by score desc, c.ordinal asc
@@ -98,10 +103,10 @@ async function denseCandidates(
   // literal, and a silently wrong cast would produce meaningless distances.
   const literal = `[${vector.join(",")}]`;
   const rows = await getDb().execute(sql`
-    select c.id, c.evidence_id, c.ordinal, c.heading_path, c.text, e.title,
+    select c.id, c.evidence_id, c.ordinal, c.heading_path, c.text, e.title, e.source, e.external_id, e.content_hash,
            1 - (c.embedding <=> ${literal}::vector) as score
     from evidence_chunks c
-    join evidence e on e.id = c.evidence_id
+    join evidence e on e.id = c.evidence_id and e.workspace_id = c.workspace_id
     where c.workspace_id = ${workspaceId}
       and c.embedding is not null
     order by c.embedding <=> ${literal}::vector
@@ -221,14 +226,20 @@ export async function retrieve(
       : reranked;
 
   const limit = input.limit ?? RESULT_LIMIT;
-  const passages: Passage[] = kept.slice(0, limit).map(({ row, score }) => ({
+  // Use the schema's evidence identity plus exact chunk boundaries/content,
+  // not generated row UUIDs or the query-dependent retrieval rank.
+  const passages: Passage[] = await Promise.all(kept.slice(0, limit).map(async ({ row, score }) => ({
+    passageId: `p1:${await sha256Hex(JSON.stringify([
+      input.workspaceId, row.source, row.external_id, row.content_hash,
+      row.ordinal, row.heading_path, row.text,
+    ]))}`,
     evidenceId: row.evidence_id,
     ordinal: row.ordinal,
     headingPath: row.heading_path,
     text: row.text,
     score,
     citation: [row.title, row.heading_path].filter(Boolean).join(" › "),
-  }));
+  })));
 
   const refused = passages.length === 0;
   // No candidates at all is a different fact from "everything scored too low".
