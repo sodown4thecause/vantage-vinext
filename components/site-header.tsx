@@ -8,7 +8,7 @@ export function SiteHeader() {
         className="text-sm font-semibold uppercase tracking-wide text-orange-700"
         href="/"
       >
-        Vantage
+        ContextForDev
       </Link>
       <nav aria-label="Primary" className="flex gap-4 text-sm font-medium">
         <Link className="hover:underline" href="/blog">

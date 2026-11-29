@@ -56,7 +56,7 @@ class PageAudit {
 test.describe.configure({ mode: "serial" });
 
 test.describe("public pages", () => {
-  test("landing page renders the pitch and all four lanes with 0 console errors", async ({ page }) => {
+  test("landing page offers a keyboard-accessible evidence example with 0 console errors", async ({ page }) => {
     const audit = new PageAudit(page);
 
     const response = await page.goto("/", { waitUntil: "load" });
@@ -64,15 +64,19 @@ test.describe("public pages", () => {
 
     // SiteHeader sits inside <main>, so <header> is not a banner landmark here;
     // assert the wordmark link and the labelled nav a user actually sees.
-    await expect(page.getByRole("link", { name: "Vantage", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "ContextForDev", exact: true })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 1 })).toContainText(
-      /Find the developers already asking for what you built/i,
+      /Find developer conversations worth joining/i,
     );
-    await expect(page.getByRole("heading", { name: "Four lanes, one workspace" })).toBeVisible();
-    for (const lane of ["GTM", "SEO", "GEO", "Content"]) {
-      await expect(page.getByRole("heading", { level: 3, name: lane, exact: true })).toBeVisible();
-    }
+    const example = page.getByRole("link", { name: "See an example" });
+    await example.focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/#example$/);
+    await expect(page.getByRole("heading", { name: /Why does this React effect/ })).toBeFocused();
+    await expect(page.getByRole("link", { name: /Read the original React issue/ })).toHaveAttribute(
+      "href", "https://github.com/facebook/react/issues/24502",
+    );
 
     audit.expectClean("/");
   });

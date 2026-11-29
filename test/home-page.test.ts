@@ -1,43 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-
 import Home from "@/app/page";
 import { metadata } from "@/app/layout";
 
 const html = renderToStaticMarkup(createElement(Home));
 
-describe("landing page", () => {
-  it("says what Vantage is, in the product frame's words", () => {
-    expect(html).toContain("GTM workspace for dev tools");
-    expect(html).toContain("already asking");
-    expect(html).toContain("fit, intent, evidence, momentum, timing");
+describe("ContextForDev homepage", () => {
+  it("describes the offer without promising unverified coverage", () => {
+    expect(html).toContain("Find developer conversations worth joining");
+    expect(html).not.toMatch(/hourly|four lanes|morning digest/i);
+    expect(metadata.title).toBe("ContextForDev");
+    expect(metadata.description).toContain("original evidence");
   });
-
-  it("names all four lanes", () => {
-    for (const lane of ["GTM", "SEO", "GEO", "Content"]) {
-      expect(html, lane).toContain(`>${lane}<`);
-    }
-  });
-
-  it("keeps the human in the loop", () => {
-    expect(html).toContain("Agents draft");
-    expect(html).toContain("never posts for you");
-  });
-
-  it("offers a way in and a way to read more", () => {
-    expect(html).toContain('href="/sign-in"');
-    expect(html).toContain('href="/blog"');
-  });
-
-  it("no longer ships the scaffold", () => {
-    expect(html).not.toContain("/api/hello");
-    expect(html.toLowerCase()).not.toContain("vinext");
-    expect(html).not.toContain("deploy them to the edge");
-  });
-
-  it("titles the site as Vantage", () => {
-    expect(metadata.title).toBe("Vantage");
-    expect(metadata.description).toContain("GTM workspace for dev tools");
+  it("links a labelled example to its original evidence", () => {
+    expect(html).toMatch(/href="#example"[^>]*>See an example</);
+    expect(html).toContain('id="example"');
+    expect(html).toContain("Worked example, not a live scan");
+    expect(html).toContain('href="https://github.com/facebook/react/issues/24502"');
+    expect(html).toContain("Skip this conversation");
+    expect(html).toContain("you decide whether to reply");
   });
 });
