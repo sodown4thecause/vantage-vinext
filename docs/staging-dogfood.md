@@ -3,16 +3,15 @@
 \`pnpm deploy\` is intentionally disabled. It must never target the unsuffixed
 \`vantage-vinext\` Worker.
 
-\`pnpm deploy:staging\` currently runs only \`preflight:staging\`; it does not
-deploy or provision anything. It fails unless a separately approved
-\`cloudflare.staging.config.ts\` exists and all of the following are true:
+\`pnpm deploy:staging\` currently runs only \`preflight:staging\`; it always
+fails and does not deploy or provision anything. It is a policy guard, **not** a
+validation of a future Cloudflare configuration or hosted runtime safety.
 
-- Worker name is exactly \`vantage-vinext-staging\`.
-- It does not reference \`vantage-scan-jobs\`, \`vantage-scan-jobs-dlq\`, or
-  \`vantage-scan\`, which belong to the existing generic configuration.
-- It has no \`triggers.scheduled\` declaration, so manual dogfood cannot enqueue
-  background work.
+A real staging deploy remains blocked until Liam separately approves all of:
 
-Creating that config, assigning a route/DNS record, or adding bindings, queues,
-DLQs, Workflows, Durable Objects, secrets, databases, or a real deployment
-command remains a separate approval checkpoint.
+- a distinct configuration targeting \`vantage-vinext-staging\`;
+- route/DNS, bindings, queues, DLQs, Workflows, Durable Objects, secrets and
+  non-production data resources; and
+- the manual-only scheduling design and the actual deployment command.
+
+No resource names are reserved or approved by this guard.
