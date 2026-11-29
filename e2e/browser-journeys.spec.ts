@@ -74,7 +74,7 @@ test.describe("public pages", () => {
     const focusColor = await page.evaluate(() => {
       const probe = document.createElement("span");
       probe.style.color = "var(--color-slate-600)";
-      document.body.append(probe);
+      document.body.appendChild(probe);
       const color = getComputedStyle(probe).color;
       probe.remove();
       return color;
