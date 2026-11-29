@@ -4,7 +4,8 @@ import { InMemoryConversationStore, InMemoryRunStore } from "@/lib/agents/store"
 import { canonicalUrl } from "@/lib/collectors/firecrawl-forum-sweep";
 import type { ScanRequest } from "@/lib/agents/types";
 
-const a = "https://old.reddit.com/r/webdev/comments/abc1/first_title/c123/?context=3";
+const cleanComment = "https://old.reddit.com/r/webdev/comments/abc1/first_title/c123/";
+const a = cleanComment + "?context=3&utm_source=fixture&opaque=discard#fragment";
 const b = "https://www.reddit.com/r/webdev/comments/abc1/another_slug/?utm_source=fixture";
 const other = "https://www.reddit.com/r/webdev/comments/abc2/another_post/";
 
@@ -23,7 +24,7 @@ describe("forum first scan and a later scan of the same threads", () => {
     const first = await runScan(request, deps);
     expect(first.failures).toEqual([]);
     expect(first.scored).toBe(2);
-    expect(first.ranked.find(r => r.conversation.url.endsWith("/abc1/"))?.conversation.provenance).toMatchObject({ sourceUrl: a });
+    expect(first.ranked.find(r => r.conversation.url.endsWith("/abc1/"))?.conversation.provenance).toMatchObject({ sourceUrl: cleanComment });
     urls = [b];
     const replay = await runScan({ ...request, operationId: "next-day" }, deps);
     expect(replay.skipped).toBe(1);

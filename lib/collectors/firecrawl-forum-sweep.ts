@@ -76,13 +76,20 @@ export const firecrawlForumSweepCollector: Collector = {
       const url = canonicalUrl(hit.url);
       if (!url || seen.has(url)) continue;
       seen.add(url);
+      let sourceUrl: string | undefined;
+      if (url.startsWith("https://www.reddit.com/comments/")) {
+        // Reddit identifies comments by path; no query or fragment is needed.
+        const evidence = new URL(hit.url);
+        const clean = `https://${evidence.hostname}${evidence.pathname}`;
+        if (clean !== url) sourceUrl = clean;
+      }
       conversations.push({
         url,
         title: hit.title || hit.url,
         text: hit.snippet,
         ...(hit.date ? { postedAt: hit.date } : {}),
         provenance: { provider: "firecrawl_search", sourceType: "web_search", mocked: false,
-          ...(url.startsWith("https://www.reddit.com/comments/") && hit.url !== url ? { sourceUrl: hit.url } : {}),
+          ...(sourceUrl ? { sourceUrl } : {}),
           packageId: hit.packageId, query: hit.query },
       });
     }
