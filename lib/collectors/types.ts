@@ -25,6 +25,8 @@ export type ConversationProvenance = {
   mocked: boolean;
   /** Forum package id for Firecrawl sweeps (dev-forums | ai-forums | gtm-subreddits). */
   packageId?: string;
+  /** Original permalink when the canonical thread key omits comment-level context. */
+  sourceUrl?: string;
   /** The exact provider query, including any subreddit qualifier. */
   query?: string;
   /** Model that supplied significance opinions, when the gateway experiment ran. */

@@ -7,6 +7,12 @@ import type { CollectedConversation, Collector, CollectorContext, CollectorDeps,
 export function canonicalUrl(raw: string): string | undefined {
   if (!isPublicHttpUrl(raw)) return;
   const url = new URL(raw);
+  // Post IDs are site-wide. The subreddit, slug, comment ID and permalink
+  // query describe the evidence location, not a different discussion.
+  if (["reddit.com", "www.reddit.com", "old.reddit.com"].includes(url.hostname)) {
+    const post = /^\/(?:r\/[a-z0-9_]+\/)?comments\/([a-z0-9]+)(?:\/[^/]+(?:\/[a-z0-9]+)?)?\/?$/i.exec(url.pathname);
+    if (post) return `https://www.reddit.com/comments/${post[1]!.toLowerCase()}/`;
+  }
   url.hash = "";
   for (const key of [...url.searchParams.keys()]) {
     if (/^(utm_|ref$|ref_src$|fbclid$|gclid$|mc_)/i.test(key)) url.searchParams.delete(key);
@@ -70,12 +76,20 @@ export const firecrawlForumSweepCollector: Collector = {
       const url = canonicalUrl(hit.url);
       if (!url || seen.has(url)) continue;
       seen.add(url);
+      let sourceUrl: string | undefined;
+      if (url.startsWith("https://www.reddit.com/comments/")) {
+        // Reddit identifies comments by path; no query or fragment is needed.
+        const evidence = new URL(hit.url);
+        const clean = `https://${evidence.hostname}${evidence.pathname}`;
+        if (clean !== url) sourceUrl = clean;
+      }
       conversations.push({
         url,
         title: hit.title || hit.url,
         text: hit.snippet,
         ...(hit.date ? { postedAt: hit.date } : {}),
         provenance: { provider: "firecrawl_search", sourceType: "web_search", mocked: false,
+          ...(sourceUrl ? { sourceUrl } : {}),
           packageId: hit.packageId, query: hit.query },
       });
     }
