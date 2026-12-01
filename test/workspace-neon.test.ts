@@ -31,7 +31,18 @@ describeWithDb("neon artifacts", () => {
 
     expect(
       await authorizeWorkspace(a.workspaceId, requestWith(a.cookie)),
-    ).toEqual({ ok: true, userId: a.userId });
+    ).toEqual({ ok: true, userId: a.userId, workspaceId: a.workspaceId });
+    // The post-sign-in landing has no id: the session resolves its own workspace.
+    expect(await authorizeWorkspace(undefined, requestWith(a.cookie))).toEqual({
+      ok: true,
+      userId: a.userId,
+      workspaceId: a.workspaceId,
+    });
+    // A supplied empty id is a value, not a landing.
+    expect(await authorizeWorkspace("", requestWith(a.cookie))).toEqual({
+      ok: false,
+      status: 403,
+    });
     expect(await authorizeWorkspace(a.workspaceId, requestWith(""))).toEqual({
       ok: false,
       status: 401,
