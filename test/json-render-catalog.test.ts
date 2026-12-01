@@ -33,6 +33,8 @@ describe("workspace catalog", () => {
       "ApprovalCard",
       "ArtifactCard",
       "Card",
+      "ClaimReceipt",
+      "ClaimReceipts",
       "DataTable",
       "Metric",
     ]);

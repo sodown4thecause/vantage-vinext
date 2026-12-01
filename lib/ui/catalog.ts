@@ -53,6 +53,28 @@ export const workspaceCatalog = defineCatalog(schema, {
       description:
         "Asks the human to approve or deny one gated action (sending, publishing, a paid provider call). Never describe the action as already done.",
     },
+    ClaimReceipts: {
+      props: z.object({
+        decision: z.enum(["show_receipts", "needs_narrowing", "abstain"]),
+        blocked: z.boolean(),
+      }),
+      description:
+        "The brief-level claim policy: show receipts, narrow the wording, or abstain. Blocked means the reply brief must not ship.",
+    },
+    ClaimReceipt: {
+      props: z.object({
+        claimId: z.string(),
+        claimText: z.string(),
+        verdict: z.enum(["supported", "needs_narrowing", "contradicted", "unverified"]),
+        passageId: z.string().nullable(),
+        quote: z.string().nullable(),
+        canonicalUrl: z.string().nullable(),
+        reasons: z.array(z.string()),
+        narrowedText: z.string().nullable(),
+      }),
+      description:
+        "One claim's verification verdict and its exact passage+quote receipt (or the reason it was not verified).",
+    },
   },
   actions: {
     approve: { description: "Approve the gated action so it may run." },
