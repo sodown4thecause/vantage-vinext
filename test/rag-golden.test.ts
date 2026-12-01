@@ -91,10 +91,10 @@ async function seedWorkspace(): Promise<{ workspaceId: string; ids: Map<string, 
       const literal = `[${embed(chunk.text).join(",")}]`;
       await getDb().execute(sql`
         insert into evidence_chunks
-          (workspace_id, evidence_id, ordinal, heading_path, text, tokens, embedding)
+          (workspace_id, evidence_id, ordinal, heading_path, text, tokens, start_offset, end_offset, embedding)
         values
           (${workspaceId}, ${inserted!.id}, ${chunk.ordinal}, ${chunk.headingPath},
-           ${chunk.text}, ${chunk.tokens}, ${literal}::vector)
+           ${chunk.text}, ${chunk.tokens}, ${chunk.startOffset}, ${chunk.endOffset}, ${literal}::vector)
       `);
     }
   }

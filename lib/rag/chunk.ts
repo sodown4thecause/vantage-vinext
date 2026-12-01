@@ -1,6 +1,8 @@
 /**
  * Heading-aware chunking. Each chunk keeps the heading path it came from, so a
- * retrieved passage can cite "Pricing › Enterprise" instead of a bare page.
+ * retrieved passage can cite "Pricing › Enterprise" instead of a bare page, and
+ * the character offsets of its text within the source body, so a passage can
+ * cite an exact quote/offset rather than a re-joined fragment.
  *
  * Token counts are estimated at four characters per token rather than computed
  * with a tokenizer: the boundary only needs to be approximately right, and a
@@ -13,6 +15,10 @@ export type Chunk = {
   headingPath: string;
   text: string;
   tokens: number;
+  /** Character offset of the chunk's first character within the source `body`. */
+  startOffset: number;
+  /** Character offset one past the chunk's last character within `body`. */
+  endOffset: number;
 };
 
 const MAX_TOKENS = 400;
@@ -25,19 +31,31 @@ export function estimateTokens(text: string): number {
   return Math.ceil(text.length / CHARS_PER_TOKEN);
 }
 
-type Section = { path: string[]; text: string };
+/** A substring of some text, with its inclusive/exclusive character offsets. */
+type Span = { text: string; start: number; end: number };
 
-/** Splits on ATX headings, tracking the open heading stack. */
+type Section = { path: string[]; text: string; start: number };
+
+/**
+ * Splits on ATX headings, tracking the open heading stack and, for each section,
+ * the absolute character offset where its text begins in the body.
+ */
 function splitSections(body: string): Section[] {
   const sections: Section[] = [];
   const stack: Array<{ level: number; title: string }> = [];
-  let current: Section = { path: [], text: "" };
+  let current: Section = { path: [], text: "", start: 0 };
+  let pos = 0;
 
   const flush = () => {
     if (current.text.trim()) sections.push(current);
   };
 
-  for (const line of body.split(/\r?\n/)) {
+  while (pos <= body.length) {
+    const newline = body.indexOf("\n", pos);
+    const lineEnd = newline === -1 ? body.length : newline;
+    let line = body.slice(pos, lineEnd);
+    if (line.endsWith("\r")) line = line.slice(0, -1);
+
     const heading = /^(#{1,6})\s+(.*\S)\s*$/.exec(line);
     if (heading) {
       flush();
@@ -46,86 +64,153 @@ function splitSections(body: string): Section[] {
         stack.pop();
       }
       stack.push({ level, title: heading[2]! });
-      current = { path: stack.map((entry) => entry.title), text: "" };
-      continue;
+      current = {
+        path: stack.map((entry) => entry.title),
+        text: "",
+        start: newline === -1 ? body.length : newline + 1,
+      };
+    } else {
+      current.text += `${line}\n`;
     }
-    current.text += `${line}\n`;
+
+    if (newline === -1) break;
+    pos = newline + 1;
   }
   flush();
   return sections;
 }
 
-/** Sentence-ish split: keeps the punctuation with the sentence. */
-function sentences(text: string): string[] {
-  return text
-    .split(/(?<=[.!?])\s+/)
-    .map((sentence) => sentence.trim())
-    .filter(Boolean);
+/** Sentence-ish split, keeping punctuation with the sentence and its offsets. */
+function sentences(text: string): Span[] {
+  const spans: Span[] = [];
+  const n = text.length;
+  let start = 0;
+  for (let i = 0; i < n; i += 1) {
+    const char = text[i]!;
+    if (char === "." || char === "!" || char === "?") {
+      const next = i + 1 < n ? text[i + 1]! : "";
+      if (next === "" || /\s/.test(next)) {
+        let j = i + 1;
+        while (j < n && /\s/.test(text[j]!)) j += 1;
+        const span = trimSpan(text, start, i + 1);
+        if (span) spans.push(span);
+        start = j;
+        i = j - 1;
+      }
+    }
+  }
+  const tail = trimSpan(text, start, n);
+  if (tail) spans.push(tail);
+  return spans;
 }
 
-/** A single sentence larger than the budget is cut on words, or on characters
- * when it has no spaces at all (a URL, a hashed blob). */
-function hardSplit(sentence: string): string[] {
-  const parts: string[] = [];
-  let buffer = "";
+/** A span with surrounding whitespace trimmed away, or null when blank. */
+function trimSpan(text: string, start: number, end: number): Span | null {
+  let s = start;
+  let e = end;
+  while (s < e && /\s/.test(text[s]!)) s += 1;
+  while (e > s && /\s/.test(text[e - 1]!)) e -= 1;
+  if (s >= e) return null;
+  return { text: text.slice(s, e), start: s, end: e };
+}
+
+/**
+ * A single sentence larger than the budget is cut on words, or on characters
+ * when it has no spaces at all (a URL, a hashed blob). Positions are preserved.
+ */
+function hardSplit(sentence: Span): Span[] {
+  const parts: Span[] = [];
+  const words: Span[] = [];
+  const wordRe = /\S+/g;
+  let match: RegExpExecArray | null;
+  while ((match = wordRe.exec(sentence.text)) !== null) {
+    words.push({
+      text: match[0],
+      start: sentence.start + match.index,
+      end: sentence.start + match.index + match[0].length,
+    });
+  }
+
+  let buffer: Span | null = null;
   const flush = () => {
     if (buffer) parts.push(buffer);
-    buffer = "";
+    buffer = null;
   };
 
-  for (const word of sentence.split(/\s+/).filter(Boolean)) {
-    if (word.length > MAX_CHARS) {
+  for (const word of words) {
+    if (word.text.length > MAX_CHARS) {
       flush();
-      for (let index = 0; index < word.length; index += MAX_CHARS) {
-        parts.push(word.slice(index, index + MAX_CHARS));
+      for (let index = 0; index < word.text.length; index += MAX_CHARS) {
+        const piece = word.text.slice(index, index + MAX_CHARS);
+        parts.push({
+          text: piece,
+          start: word.start + index,
+          end: word.start + index + piece.length,
+        });
       }
       continue;
     }
-    if (buffer && buffer.length + word.length + 1 > MAX_CHARS) flush();
-    buffer = buffer ? `${buffer} ${word}` : word;
+    if (buffer && buffer.text.length + word.text.length + 1 > MAX_CHARS) flush();
+    if (buffer) {
+      buffer = { text: `${buffer.text} ${word.text}`, start: buffer.start, end: word.end };
+    } else {
+      buffer = { text: word.text, start: word.start, end: word.end };
+    }
   }
   flush();
   return parts;
 }
 
-function packSplit(sectionText: string): string[] {
+function packSplit(sectionText: string): Span[] {
   const units = sentences(sectionText).flatMap((sentence) =>
-    sentence.length > MAX_CHARS ? hardSplit(sentence) : [sentence],
+    sentence.text.length > MAX_CHARS ? hardSplit(sentence) : [sentence],
   );
 
-  const chunks: string[] = [];
-  let current: string[] = [];
+  const chunks: Span[] = [];
+  let current: Span[] = [];
   let length = 0;
 
   const push = () => {
     if (current.length === 0) return;
-    chunks.push(current.join(" "));
+    chunks.push({
+      text: current.map((unit) => unit.text).join(" "),
+      start: current[0]!.start,
+      end: current[current.length - 1]!.end,
+    });
     // Carry the last sentence into the next chunk when it fits the overlap budget.
     const tail = current[current.length - 1]!;
-    current = tail.length <= OVERLAP_CHARS ? [tail] : [];
-    length = current.join(" ").length;
+    current = tail.text.length <= OVERLAP_CHARS ? [tail] : [];
+    length = current.map((unit) => unit.text).join(" ").length;
   };
 
   for (const unit of units) {
-    const extra = unit.length + (current.length > 0 ? 1 : 0);
+    const extra = unit.text.length + (current.length > 0 ? 1 : 0);
     if (length + extra > MAX_CHARS) push();
     current.push(unit);
-    length += unit.length + (current.length > 1 ? 1 : 0);
+    length += unit.text.length + (current.length > 1 ? 1 : 0);
   }
-  if (current.length > 0) chunks.push(current.join(" "));
-  return chunks.filter(Boolean);
+  if (current.length > 0) {
+    chunks.push({
+      text: current.map((unit) => unit.text).join(" "),
+      start: current[0]!.start,
+      end: current[current.length - 1]!.end,
+    });
+  }
+  return chunks.filter((chunk) => chunk.text.length > 0);
 }
 
 export function chunkDocument(input: { title?: string; body: string }): Chunk[] {
   const chunks: Chunk[] = [];
   for (const section of splitSections(input.body)) {
     const headingPath = section.path.join(" › ");
-    for (const text of packSplit(section.text)) {
+    for (const span of packSplit(section.text)) {
       chunks.push({
         ordinal: chunks.length,
         headingPath,
-        text,
-        tokens: estimateTokens(text),
+        text: span.text,
+        tokens: estimateTokens(span.text),
+        startOffset: section.start + span.start,
+        endOffset: section.start + span.end,
       });
     }
   }

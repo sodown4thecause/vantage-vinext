@@ -7,6 +7,7 @@ import { getAi } from "@/lib/rag/ai";
 import { embedTexts } from "@/lib/rag/embed";
 import {
   FUSION_KEEP,
+  MAX_PASSAGE_CHARS,
   REFUSAL_THRESHOLD,
   RESULT_LIMIT,
   RERANK_MODEL,
@@ -16,10 +17,19 @@ import {
 export type Passage = {
   /** Opaque, scoped identity; a citation, never an authorization token. */
   passageId: string;
+  /** The workspace this passage was retrieved within. */
+  workspaceId: string;
   evidenceId: string;
+  /** Evidence content hash; the version of this document snapshot. */
+  contentHash: string;
   ordinal: number;
   headingPath: string;
   text: string;
+  /** Character offsets of this passage within the evidence body. */
+  startOffset: number;
+  endOffset: number;
+  /** Canonical URL of the source evidence, when known. */
+  url: string | null;
   score: number;
   citation: string;
 };
@@ -48,6 +58,10 @@ type ChunkRow = {
   heading_path: string;
   text: string;
   title?: string;
+  url?: string | null;
+  start_offset?: number | null;
+  end_offset?: number | null;
+  expires_at?: string | number | Date | null;
   score?: number;
 };
 
@@ -78,17 +92,32 @@ function rowsOf(result: unknown): ChunkRow[] {
   return Array.isArray(value) ? value : (value.rows ?? []);
 }
 
+/** An evidence row is live when it has no expiry, or its expiry is in the future. */
+function isExpired(expiresAt: unknown): boolean {
+  if (expiresAt === null || expiresAt === undefined) return false;
+  const time =
+    expiresAt instanceof Date
+      ? expiresAt.getTime()
+      : typeof expiresAt === "number"
+        ? expiresAt
+        : Date.parse(String(expiresAt));
+  if (Number.isNaN(time)) return false;
+  return time <= Date.now();
+}
+
 async function lexicalCandidates(
   workspaceId: string,
   query: string,
 ): Promise<ChunkRow[]> {
   const rows = await getDb().execute(sql`
-    select c.id, c.evidence_id, c.ordinal, c.heading_path, c.text, e.title, e.source, e.external_id, e.content_hash,
-           ts_rank(e.search_vector, plainto_tsquery('english', ${query})) as score
+    select c.id, c.evidence_id, c.ordinal, c.heading_path, c.text, c.start_offset, c.end_offset,
+           e.title, e.source, e.external_id, e.content_hash, e.url, e.expires_at,
+           ts_rank(to_tsvector('english', c.text), plainto_tsquery('english', ${query})) as score
     from evidence_chunks c
     join evidence e on e.id = c.evidence_id and e.workspace_id = c.workspace_id
     where c.workspace_id = ${workspaceId}
-      and e.search_vector @@ plainto_tsquery('english', ${query})
+      and to_tsvector('english', c.text) @@ plainto_tsquery('english', ${query})
+      and (e.expires_at is null or e.expires_at > now())
     order by score desc, c.ordinal asc
     limit ${MAX_CANDIDATES}
   `);
@@ -103,12 +132,14 @@ async function denseCandidates(
   // literal, and a silently wrong cast would produce meaningless distances.
   const literal = `[${vector.join(",")}]`;
   const rows = await getDb().execute(sql`
-    select c.id, c.evidence_id, c.ordinal, c.heading_path, c.text, e.title, e.source, e.external_id, e.content_hash,
+    select c.id, c.evidence_id, c.ordinal, c.heading_path, c.text, c.start_offset, c.end_offset,
+           e.title, e.source, e.external_id, e.content_hash, e.url, e.expires_at,
            1 - (c.embedding <=> ${literal}::vector) as score
     from evidence_chunks c
     join evidence e on e.id = c.evidence_id and e.workspace_id = c.workspace_id
     where c.workspace_id = ${workspaceId}
       and c.embedding is not null
+      and (e.expires_at is null or e.expires_at > now())
     order by c.embedding <=> ${literal}::vector
     limit ${MAX_CANDIDATES}
   `);
@@ -141,11 +172,88 @@ async function defaultRerank(
   return out;
 }
 
+/** A ranked chunk, carrying everything a coalesced passage needs to cite itself. */
+export type RankedChunk = {
+  workspaceId: string;
+  evidenceId: string;
+  source: string;
+  externalId: string;
+  contentHash: string;
+  headingPath: string;
+  ordinal: number;
+  text: string;
+  startOffset: number;
+  endOffset: number;
+  url: string | null;
+  title: string | null;
+  score: number;
+};
+
 /**
- * Hybrid retrieval: lexical (tsvector) and dense (pgvector cosine) candidates
- * fused with RRF, then reranked. Refusal is a first-class outcome: a workspace
- * with no evidence gets `no_evidence`, and a weaker-than-threshold top rerank
- * score gets `low_confidence`, rather than letting the model answer from noise.
+ * Coalesces adjacent ranked chunks from the same source into bounded passages.
+ * Chunks merge only when they share the workspace, evidence, content hash and
+ * heading path AND their ordinals are consecutive, and only up to `maxChars`
+ * total text, so a matched section never becomes the whole document.
+ */
+export function coalesceNeighbors(
+  chunks: RankedChunk[],
+  maxChars: number = MAX_PASSAGE_CHARS,
+): RankedChunk[] {
+  const keyOf = (chunk: RankedChunk) =>
+    [chunk.workspaceId, chunk.evidenceId, chunk.contentHash, chunk.headingPath].join("\u0000");
+
+  const groups = new Map<string, RankedChunk[]>();
+  for (const chunk of chunks) {
+    const key = keyOf(chunk);
+    const list = groups.get(key);
+    if (list) list.push(chunk);
+    else groups.set(key, [chunk]);
+  }
+
+  const out: RankedChunk[] = [];
+  for (const list of groups.values()) {
+    list.sort((a, b) => a.ordinal - b.ordinal);
+    let run: RankedChunk[] = [];
+    let runChars = 0;
+    const flush = () => {
+      if (run.length === 0) return;
+      const anchor = run[0]!;
+      out.push({
+        workspaceId: anchor.workspaceId,
+        evidenceId: anchor.evidenceId,
+        source: anchor.source,
+        externalId: anchor.externalId,
+        contentHash: anchor.contentHash,
+        headingPath: anchor.headingPath,
+        ordinal: anchor.ordinal,
+        text: run.map((chunk) => chunk.text).join("\n"),
+        startOffset: Math.min(...run.map((chunk) => chunk.startOffset)),
+        endOffset: Math.max(...run.map((chunk) => chunk.endOffset)),
+        url: anchor.url,
+        title: anchor.title,
+        score: Math.max(...run.map((chunk) => chunk.score)),
+      });
+      run = [];
+      runChars = 0;
+    };
+
+    for (const chunk of list) {
+      const adjacent = run.length === 0 || chunk.ordinal === run[run.length - 1]!.ordinal + 1;
+      if (!adjacent || (runChars > 0 && runChars + chunk.text.length > maxChars)) flush();
+      run.push(chunk);
+      runChars += chunk.text.length;
+    }
+    flush();
+  }
+  return out;
+}
+
+/**
+ * Hybrid retrieval: lexical (tsvector over chunk text) and dense (pgvector
+ * cosine) candidates fused with RRF, then reranked. Refusal is a first-class
+ * outcome: a workspace with no live evidence gets `no_evidence`, and a
+ * weaker-than-threshold top rerank score gets `low_confidence`, rather than
+ * letting the model answer from noise.
  *
  * Degradation is explicit in the result (`dense`/`rerank`) so a caller can tell
  * "nothing matched" from "half the pipeline was unavailable".
@@ -167,9 +275,10 @@ export async function retrieve(
   }
 
   const lexical = await lexicalCandidates(input.workspaceId, query);
+  const liveLexical = lexical.filter((row) => !isExpired(row.expires_at));
   const byId = new Map<string, ChunkRow>();
-  for (const row of lexical) byId.set(row.id, row);
-  const lexicalIds = lexical.map((row) => row.id);
+  for (const row of liveLexical) byId.set(row.id, row);
+  const lexicalIds = liveLexical.map((row) => row.id);
 
   let denseIds: string[] = [];
   let dense: "ok" | "skipped" = "skipped";
@@ -178,8 +287,11 @@ export async function retrieve(
     const [vector] = await embed([query]);
     if (vector && vector.length > 0) {
       const rows = await denseCandidates(input.workspaceId, vector);
-      for (const row of rows) if (!byId.has(row.id)) byId.set(row.id, row);
-      denseIds = rows.map((row) => row.id);
+      for (const row of rows) {
+        if (isExpired(row.expires_at)) continue;
+        if (!byId.has(row.id)) byId.set(row.id, row);
+        denseIds.push(row.id);
+      }
       dense = "ok";
     }
   } catch {
@@ -225,20 +337,44 @@ export async function retrieve(
       ? reranked.filter((entry) => entry.score >= REFUSAL_THRESHOLD)
       : reranked;
 
+  // Coalesce bounded neighbors before truncating, so a matched chunk carries
+  // its same-source context instead of being returned as a bare fragment.
+  const rankedChunks: RankedChunk[] = kept.map(({ row, score }) => ({
+    workspaceId: input.workspaceId,
+    evidenceId: row.evidence_id,
+    source: row.source,
+    externalId: row.external_id,
+    contentHash: row.content_hash,
+    headingPath: row.heading_path,
+    ordinal: row.ordinal,
+    text: row.text,
+    startOffset: row.start_offset ?? 0,
+    endOffset: row.end_offset ?? row.text.length,
+    url: row.url ?? null,
+    title: row.title ?? null,
+    score,
+  }));
+  const coalesced = coalesceNeighbors(rankedChunks);
+
   const limit = input.limit ?? RESULT_LIMIT;
   // Use the schema's evidence identity plus exact chunk boundaries/content,
   // not generated row UUIDs or the query-dependent retrieval rank.
-  const passages: Passage[] = await Promise.all(kept.slice(0, limit).map(async ({ row, score }) => ({
+  const passages: Passage[] = await Promise.all(coalesced.slice(0, limit).map(async (chunk) => ({
     passageId: `p1:${await sha256Hex(JSON.stringify([
-      input.workspaceId, row.source, row.external_id, row.content_hash,
-      row.ordinal, row.heading_path, row.text,
+      chunk.workspaceId, chunk.source, chunk.externalId, chunk.contentHash,
+      chunk.ordinal, chunk.headingPath, chunk.text,
     ]))}`,
-    evidenceId: row.evidence_id,
-    ordinal: row.ordinal,
-    headingPath: row.heading_path,
-    text: row.text,
-    score,
-    citation: [row.title, row.heading_path].filter(Boolean).join(" › "),
+    workspaceId: chunk.workspaceId,
+    evidenceId: chunk.evidenceId,
+    contentHash: chunk.contentHash,
+    ordinal: chunk.ordinal,
+    headingPath: chunk.headingPath,
+    text: chunk.text,
+    startOffset: chunk.startOffset,
+    endOffset: chunk.endOffset,
+    url: chunk.url,
+    score: chunk.score,
+    citation: [chunk.title, chunk.headingPath].filter(Boolean).join(" › "),
   })));
 
   const refused = passages.length === 0;

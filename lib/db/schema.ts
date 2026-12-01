@@ -204,6 +204,8 @@ export const evidence = pgTable(
     contentHash: text("content_hash").notNull(),
     embeddingModel: text("embedding_model"),
     embeddingVersion: text("embedding_version"),
+    retrievedAt: timestamp("retrieved_at", { withTimezone: true }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
     searchVector: tsvector("search_vector").generatedAlwaysAs(
       sql`to_tsvector('english', coalesce(title, '') || ' ' || coalesce(body, ''))`,
     ),
@@ -236,6 +238,8 @@ export const evidenceChunks = pgTable(
     headingPath: text("heading_path").notNull().default(""),
     text: text("text").notNull(),
     tokens: integer("tokens").notNull().default(0),
+    startOffset: integer("start_offset"),
+    endOffset: integer("end_offset"),
     embedding: vector("embedding", { dimensions: 768 }),
   },
   (table) => [

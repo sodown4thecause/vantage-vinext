@@ -1,0 +1,207 @@
+import { describe, expect, it, vi } from "vitest";
+import { coalesceNeighbors, retrieve } from "@/lib/rag/retrieve";
+
+const { execute } = vi.hoisted(() => ({ execute: vi.fn() }));
+vi.mock("@/lib/db/client", () => ({ getDb: () => ({ execute, insert: () => ({ values: vi.fn() }) }) }));
+
+/** A full chunk row, shaped the way the retriever's SQL returns it. */
+const row = (overrides: Record<string, unknown> = {}) => ({
+  id: "c0",
+  evidence_id: "ev1",
+  source: "docs",
+  external_id: "guide",
+  content_hash: "v1",
+  ordinal: 0,
+  heading_path: "Install",
+  text: "Run the installer.",
+  title: "Install guide",
+  url: "https://example.test/guide",
+  start_offset: 0,
+  end_offset: 18,
+  expires_at: null,
+  score: 1,
+  ...overrides,
+});
+
+/** Flattens the drizzle `sql` template's chunks back into one string. */
+function sqlText(arg: unknown): string {
+  const chunks = (arg as { queryChunks?: Array<unknown> }).queryChunks ?? [];
+  return chunks
+    .map((c) => {
+      if (typeof c === "string" || typeof c === "number") return String(c);
+      const value = (c as { value?: string[] }).value;
+      return Array.isArray(value) ? value.join("") : "";
+    })
+    .join("");
+}
+
+const noDense = { embed: async () => [], rerank: async () => null } as const;
+
+describe("chunk-level lexical ranking", () => {
+  it("scores the chunk text, never the parent document's search vector", async () => {
+    execute.mockResolvedValueOnce({ rows: [row()] });
+    await retrieve({ workspaceId: "ws", query: "installer" }, noDense);
+
+    const sql = sqlText(execute.mock.calls[0]![0]);
+    expect(sql).toContain("to_tsvector('english', c.text)");
+    expect(sql).toContain("plainto_tsquery('english',");
+    expect(sql).not.toContain("e.search_vector");
+  });
+});
+
+describe("passage fields", () => {
+  it("returns offsets, url, content hash and workspace scope alongside the id", async () => {
+    execute.mockResolvedValueOnce({
+      rows: [row({ start_offset: 10, end_offset: 40, url: "https://example.test/guide#install", content_hash: "abc123" })],
+    });
+    const result = await retrieve({ workspaceId: "ws", query: "installer" }, noDense);
+
+    expect(result.refused).toBe(false);
+    expect(result.passages[0]).toMatchObject({
+      workspaceId: "ws",
+      evidenceId: "ev1",
+      contentHash: "abc123",
+      startOffset: 10,
+      endOffset: 40,
+      url: "https://example.test/guide#install",
+    });
+  });
+});
+
+describe("neighbor coalescing", () => {
+  it("coalesces adjacent chunks from the same source into one passage", async () => {
+    execute.mockResolvedValueOnce({
+      rows: [
+        row({ id: "c0", ordinal: 0, text: "Run the installer.", start_offset: 0, end_offset: 18 }),
+        row({ id: "c1", ordinal: 1, text: "Then configure it.", start_offset: 19, end_offset: 38 }),
+      ],
+    });
+    const result = await retrieve({ workspaceId: "ws", query: "installer" }, noDense);
+
+    expect(result.refused).toBe(false);
+    expect(result.passages).toHaveLength(1);
+    expect(result.passages[0]).toMatchObject({
+      evidenceId: "ev1",
+      contentHash: "v1",
+      headingPath: "Install",
+      ordinal: 0,
+      startOffset: 0,
+      endOffset: 38,
+      url: "https://example.test/guide",
+      workspaceId: "ws",
+    });
+    expect(result.passages[0]!.text).toContain("Run the installer.");
+    expect(result.passages[0]!.text).toContain("Then configure it.");
+  });
+
+  it("never merges across evidence, heading, content hash or workspace", () => {
+    const base = { workspaceId: "ws", evidenceId: "ev1", source: "docs", externalId: "g", contentHash: "v1", headingPath: "Install", ordinal: 0, text: "a", startOffset: 0, endOffset: 1, url: null, title: null, score: 1 };
+    expect(
+      coalesceNeighbors([
+        base,
+        { ...base, ordinal: 1, text: "b", startOffset: 2, endOffset: 3 }, // same source: merges
+      ]),
+    ).toHaveLength(1);
+
+    expect(
+      coalesceNeighbors([
+        base,
+        { ...base, evidenceId: "ev2", ordinal: 1, text: "b" }, // different evidence
+      ]),
+    ).toHaveLength(2);
+
+    expect(
+      coalesceNeighbors([
+        base,
+        { ...base, contentHash: "v2", ordinal: 1, text: "b" }, // different version
+      ]),
+    ).toHaveLength(2);
+
+    expect(
+      coalesceNeighbors([
+        base,
+        { ...base, headingPath: "Uninstall", ordinal: 1, text: "b" }, // different heading
+      ]),
+    ).toHaveLength(2);
+
+    expect(
+      coalesceNeighbors([
+        base,
+        { ...base, workspaceId: "other", ordinal: 1, text: "b" }, // different workspace
+      ]),
+    ).toHaveLength(2);
+  });
+
+  it("never merges across an ordinal gap", () => {
+    const base = { workspaceId: "ws", evidenceId: "ev1", source: "docs", externalId: "g", contentHash: "v1", headingPath: "Install", ordinal: 0, text: "a", startOffset: 0, endOffset: 1, url: null, title: null, score: 1 };
+    expect(
+      coalesceNeighbors([
+        base,
+        { ...base, ordinal: 2, text: "b" }, // ordinal 0 then 2: not adjacent
+      ]),
+    ).toHaveLength(2);
+  });
+
+  it("bounds a merged passage so a section never becomes the whole document", () => {
+    const base = { workspaceId: "ws", evidenceId: "ev1", source: "docs", externalId: "g", contentHash: "v1", headingPath: "Install", ordinal: 0, text: "a".repeat(10), startOffset: 0, endOffset: 10, url: null, title: null, score: 1 };
+    const chunks = [0, 1, 2, 3].map((i) => ({
+      ...base,
+      ordinal: i,
+      text: "a".repeat(10),
+      startOffset: i * 10,
+      endOffset: i * 10 + 10,
+    }));
+    // Three 10-char chunks exceed the 25-char budget, so the run splits in two.
+    const merged = coalesceNeighbors(chunks, 25);
+    expect(merged.map((p) => p.ordinal)).toEqual([0, 2]);
+    expect(merged).toHaveLength(2);
+  });
+});
+
+describe("expiry", () => {
+  it("excludes expired evidence and keeps live evidence", async () => {
+    execute.mockResolvedValueOnce({
+      rows: [
+        row({ id: "live", evidence_id: "ev1", external_id: "a", text: "Current pricing.", expires_at: null }),
+        row({ id: "dead", evidence_id: "ev2", external_id: "b", content_hash: "v2", text: "Stale pricing.", expires_at: "2000-01-01T00:00:00.000Z" }),
+      ],
+    });
+    const result = await retrieve({ workspaceId: "ws", query: "pricing" }, noDense);
+
+    expect(result.refused).toBe(false);
+    expect(result.passages.map((p) => p.evidenceId)).toEqual(["ev1"]);
+  });
+
+  it("filters expired evidence in the query as well as in memory", async () => {
+    execute.mockResolvedValueOnce({ rows: [row()] });
+    await retrieve({ workspaceId: "ws", query: "installer" }, noDense);
+
+    const sql = sqlText(execute.mock.calls[0]![0]);
+    expect(sql).toContain("expires_at");
+  });
+});
+
+describe("refusal and fallback", () => {
+  it("refuses an empty workspace with no_evidence", async () => {
+    execute.mockResolvedValueOnce({ rows: [] });
+    const result = await retrieve({ workspaceId: "ws", query: "anything" }, noDense);
+    expect(result).toMatchObject({ refused: true, reason: "no_evidence" });
+  });
+
+  it("refuses a low-confidence rerank with low_confidence", async () => {
+    execute.mockResolvedValueOnce({ rows: [row()] });
+    const result = await retrieve({ workspaceId: "ws", query: "installer" }, { embed: async () => [], rerank: async () => [0.1] });
+    expect(result).toMatchObject({ refused: true, reason: "low_confidence" });
+  });
+
+  it("still answers lexically when the dense arm is unavailable", async () => {
+    execute.mockResolvedValueOnce({ rows: [row()] });
+    const result = await retrieve(
+      { workspaceId: "ws", query: "installer" },
+      { embed: async () => { throw new Error("no AI binding"); }, rerank: async () => null },
+    );
+    expect(result.dense).toBe("skipped");
+    expect(result.refused).toBe(false);
+    expect(result.passages[0]!.text).toContain("Run the installer.");
+  });
+});

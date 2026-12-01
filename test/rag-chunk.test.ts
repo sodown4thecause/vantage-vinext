@@ -10,6 +10,12 @@ describe("chunkDocument", () => {
     expect(chunks.map((chunk) => chunk.ordinal)).toEqual([0, 1]);
   });
 
+  it("records each chunk's character offsets within the body", () => {
+    const chunks = chunkDocument({ title: "T", body: "# A\nalpha\n## B\nbeta" });
+    expect(chunks[0]).toMatchObject({ headingPath: "A", text: "alpha", startOffset: 4, endOffset: 9 });
+    expect(chunks[1]).toMatchObject({ headingPath: "A › B", text: "beta", startOffset: 15, endOffset: 19 });
+  });
+
   it("keeps text before the first heading at the top level", () => {
     const chunks = chunkDocument({
       title: "T",

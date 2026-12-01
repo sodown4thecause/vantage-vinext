@@ -32,3 +32,8 @@ export const FUSION_KEEP = 20;
 export const RESULT_LIMIT = 8;
 /** RRF rank constant from the parent spec. */
 export const RRF_K = 60;
+/**
+ * A coalesced passage stops growing beyond this many characters (~two chunk
+ * budgets), so a matched section never becomes the whole document.
+ */
+export const MAX_PASSAGE_CHARS = 3200;
