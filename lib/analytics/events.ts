@@ -10,6 +10,10 @@ export const ANALYTICS_EVENTS = {
   approvalRequested: "approval_requested",
   approvalGranted: "approval_granted",
   approvalDenied: "approval_denied",
+  exemplarSaved: "exemplar_saved",
+  exemplarExcluded: "exemplar_excluded",
+  exemplarRestored: "exemplar_restored",
+  exemplarDeleted: "exemplar_deleted",
 } as const;
 
 export const WORKSPACE_TABS = ["GTM", "SEO", "GEO", "Content"] as const;
@@ -46,4 +50,18 @@ export function agentRunProperties(input: {
     agent: input.agentClass ?? "GtmCollectorAgent",
     ...(input.outcome ? { outcome: input.outcome } : {}),
   };
+}
+
+/**
+ * Exemplar lifecycle telemetry (#89): ids and labels only. Excerpt, why,
+ * permalink and draft diff text must never reach analytics.
+ */
+export function exemplarEventProperties(input: {
+  workspaceId: string;
+  exemplarId: string;
+  community: string;
+  split: string;
+  judgment: string;
+}) {
+  return { ...input };
 }
