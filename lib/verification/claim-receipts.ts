@@ -111,6 +111,16 @@ const CITATION_RE = /\[([^\]\s]+)\]/g;
 const ADVICE_RE =
   /^(try|start|consider|measure|use|check|you should|we recommend|i recommend|i think|in my opinion)\b/i;
 const COMPARISON_RE = /\b(faster|slower|better|worse|cheaper|than|vs\.?|compared to|outperforms)\b/i;
+/**
+ * A factual predicate the draft can assert about the product: a capability,
+ * a price, or an inclusion. "I think Acme CLI supports Windows" is still a
+ * checkable claim because "supports" is a factual predicate; "I think Acme is
+ * great" is not. Deliberately excludes bare copulas ("is"/"are"), which are
+ * more often opinion ("is great") than fact, and are covered by comparison and
+ * numerical predicates when they are factual.
+ */
+const FACTUAL_PREDICATE_RE =
+  /\b(supports?|works?|runs?|installs?|ships?|has|have|costs?|includes?|provides?)\b/i;
 const PREDICATE_START_RE =
   /^(supports?|works?|runs?|installs?|ships?|has|have|is|are|costs?|includes?|provides?)\b/i;
 const SUBJECT_RE =
@@ -124,9 +134,26 @@ const NUMBER_RE = new RegExp(
     `(?:\\s*(%|${CURRENCY_SYMBOL}|[A-Za-z]+(?:\\/[A-Za-z]+)?|\\/[A-Za-z]+))?`,
   "g",
 );
-const UNIT_STOPWORDS = new Set([
-  "and", "or", "the", "a", "an", "of", "in", "on", "at", "to", "for", "with",
-  "is", "are", "than", "per", "when", "while", "by", "from",
+/**
+ * Allow-list of units a measured quantity may carry. A word after a bare number
+ * that is not a recognized unit ("supports", "installs", …) is a predicate, not
+ * a unit, so "Windows 11 supports Acme CLI" stays a product claim rather than a
+ * bogus `11 supports` numerical claim. Per-unit slash notation ("0/month") is
+ * normalized to the word before lookup.
+ */
+const RECOGNIZED_UNITS = new Set([
+  // time
+  "ms", "s", "sec", "secs", "second", "seconds",
+  "min", "mins", "minute", "minutes",
+  "h", "hr", "hrs", "hour", "hours",
+  "d", "day", "days", "w", "wk", "wks", "week", "weeks",
+  "mo", "month", "months", "yr", "yrs", "year", "years",
+  // data size
+  "b", "byte", "bytes", "kb", "mb", "gb", "tb", "pb",
+  // percent and currency (also valid as a trailing unit token)
+  "%", "$", "€", "£", "¥",
+  // count / multiplier
+  "x",
 ]);
 
 function escapeRegex(value: string): string {
@@ -142,7 +169,7 @@ function extractNumbers(text: string): ClaimNumber[] {
     if (rawUnit) {
       // "0/month" is per-unit: the slash is notation, the word is the unit.
       const normalized = rawUnit.startsWith("/") ? rawUnit.slice(1) : rawUnit;
-      unit = UNIT_STOPWORDS.has(normalized) ? undefined : normalized;
+      unit = RECOGNIZED_UNITS.has(normalized) ? normalized : undefined;
     } else if (currency) {
       // "$5" has no word unit: the currency symbol is the unit.
       unit = currency;
@@ -164,6 +191,15 @@ function claimFromSentence(sentence: string, id: string, citationIds: string[]):
   return { id, kind, text: sentence, subject, version, numbers, citationIds };
 }
 
+/** A hedged sentence is still a claim when it asserts a factual predicate. */
+function hasFactualPredicate(text: string): boolean {
+  return (
+    COMPARISON_RE.test(text) ||
+    FACTUAL_PREDICATE_RE.test(text) ||
+    extractNumbers(text).length > 0
+  );
+}
+
 /** Enumerate atomic checkable assertions; advice/opinion/questions are not claims. */
 export function extractClaims(draftText: string): AtomicClaim[] {
   const claims: AtomicClaim[] = [];
@@ -171,13 +207,14 @@ export function extractClaims(draftText: string): AtomicClaim[] {
   for (const sentence of sentences) {
     const citationIds = [...new Set([...sentence.matchAll(CITATION_RE)].map((m) => m[1]))];
     const text = sentence.replace(CITATION_RE, "").replace(/\s+/g, " ").replace(/[.!?]+$/, "").trim();
-    if (!text || sentence.endsWith("?") || ADVICE_RE.test(text)) continue;
+    if (!text || sentence.endsWith("?") || (ADVICE_RE.test(text) && !hasFactualPredicate(text))) continue;
     // Split multi-fact sentences when the right side is another predicate.
     const parts = text.split(/\s+and\s+/);
     if (parts.length === 2 && PREDICATE_START_RE.test(parts[1])) {
       const left = claimFromSentence(parts[0], `c${claims.length + 1}`, citationIds);
       const rightText = left.subject ? `${left.subject} ${parts[1]}` : parts[1];
-      claims.push(left, claimFromSentence(rightText, `c${claims.length + 1}`, citationIds));
+      claims.push(left);
+      claims.push(claimFromSentence(rightText, `c${claims.length + 1}`, citationIds));
     } else {
       claims.push(claimFromSentence(text, `c${claims.length + 1}`, citationIds));
     }

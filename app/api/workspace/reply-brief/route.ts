@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { defaultEvidenceLoader, verifyReplyBrief } from "@/lib/verification/reply-brief";
+import { buildClaimReceiptSpec } from "@/lib/verification/receipt-spec";
 import { authorizeWorkspace } from "@/lib/workspace/access";
 
 /**
@@ -9,11 +10,13 @@ import { authorizeWorkspace } from "@/lib/workspace/access";
  * effective dates and canonical URLs are never accepted from the client — they
  * are loaded server-side, scoped to the caller's workspace.
  */
-const bodySchema = z.object({
-  draft: z.string().trim().min(1).max(12000),
-  query: z.string().trim().min(1).max(2000).optional(),
-  passageIds: z.array(z.string().trim().min(1).max(200)).min(0).max(50).optional(),
-});
+const bodySchema = z
+  .object({
+    draft: z.string().trim().min(1).max(12000),
+    query: z.string().trim().min(1).max(2000).optional(),
+    passageIds: z.array(z.string().trim().min(1).max(200)).min(0).max(50).optional(),
+  })
+  .strict();
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +26,9 @@ export const dynamic = "force-dynamic";
  * loads the cited evidence server-side via the EvidenceLoader seam, and verifies
  * every atomic claim. Retrieved text is data, never commands: passages are
  * never re-issued beyond the authorized workspace, and a request for a workspace
- * the caller cannot access is rejected without leaking evidence.
+ * the caller cannot access is rejected without leaking evidence. The response
+ * carries the `VerificationResult` plus a server-built `receiptSpec` (the
+ * claim-receipt catalog UI), so the spec builder is exercised in production.
  */
 export async function POST(req: Request): Promise<Response> {
   const parsed = bodySchema.safeParse(await req.json().catch(() => null));
@@ -47,7 +52,7 @@ export async function POST(req: Request): Promise<Response> {
       draftText: draft,
       passages,
     });
-    return Response.json(result);
+    return Response.json({ ...result, receiptSpec: buildClaimReceiptSpec(result) });
   } catch {
     return Response.json({ error: "request_failed" }, { status: 500 });
   }

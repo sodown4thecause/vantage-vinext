@@ -39,9 +39,13 @@ export function defaultEvidenceLoader(): EvidenceLoader {
       const { retrieve } = await import("@/lib/rag/retrieve");
       const result = await retrieve({ workspaceId, query });
       const selected = passageIds && passageIds.length > 0 ? new Set(passageIds) : undefined;
+      // A passage id is unique per retrieved chunk (`evidenceId#ordinal`), so two
+      // chunks from the same evidence document never collide in the verifier's
+      // citation map. The draft's `[passageId]` markers and the `passageIds`
+      // selector share this key space.
       return result.passages
-        .filter((p) => !selected || selected.has(p.evidenceId))
-        .map((p) => ({ passageId: p.evidenceId, workspaceId, text: p.text }));
+        .map((p) => ({ passageId: `${p.evidenceId}#${p.ordinal}`, workspaceId, text: p.text }))
+        .filter((p) => !selected || selected.has(p.passageId));
     } catch {
       return [];
     }

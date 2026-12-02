@@ -3,7 +3,6 @@
 import { defineRegistry } from "@json-render/react";
 
 import { ApprovalCard } from "@/components/approval-card";
-import { ClaimReceiptView, ClaimReceiptsView } from "@/components/claim-receipt";
 import { workspaceCatalog } from "@/lib/ui/catalog";
 
 export type WorkspaceActionName = "approve" | "deny";
@@ -100,27 +99,6 @@ export function createWorkspaceRegistry(
             onDeny={(actionId) => onAction({ name: "deny", actionId })}
             risk={props.risk}
             summary={props.summary}
-          />
-        );
-      },
-      ClaimReceipts: ({ props, children }) => {
-        return (
-          <ClaimReceiptsView decision={props.decision} blocked={props.blocked}>
-            {children}
-          </ClaimReceiptsView>
-        );
-      },
-      ClaimReceipt: ({ props }) => {
-        return (
-          <ClaimReceiptView
-            claimId={props.claimId}
-            claimText={props.claimText}
-            verdict={props.verdict}
-            passageId={props.passageId}
-            quote={props.quote}
-            canonicalUrl={props.canonicalUrl}
-            reasons={props.reasons}
-            narrowedText={props.narrowedText}
           />
         );
       },

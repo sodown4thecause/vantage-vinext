@@ -12,7 +12,7 @@ import {
   type VerifyBriefInput,
 } from "@/lib/verification/claim-receipts";
 import { buildClaimReceiptSpec } from "@/lib/verification/receipt-spec";
-import { workspaceCatalog } from "@/lib/ui/catalog";
+import { claimReceiptCatalog } from "@/lib/ui/verification-catalog";
 
 const session: {
   current: { userId: string; email: string; workspaceId: string } | null;
@@ -153,7 +153,19 @@ describe("POST /api/workspace/reply-brief — auth and workspace scoping", () =>
     expect(typeof body.draftHash).toBe("string");
   });
 
-  it("ignores a sneaked `passages` field and never echoes its text", async () => {
+  it("includes a server-built receiptSpec in the response", async () => {
+    const { POST } = await loadRoute();
+    const res = await POST(post(validBody));
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      receiptSpec?: { root: string; elements: Record<string, { type: string }> };
+    };
+    expect(body.receiptSpec).toBeDefined();
+    expect(body.receiptSpec?.root).toBe("receipts");
+    expect(body.receiptSpec?.elements.receipts.type).toBe("ClaimReceipts");
+  });
+
+  it("rejects a sneaked `passages` field with HTTP 400 (strict body)", async () => {
     const { POST } = await loadRoute();
     const sneaked = {
       draft: "Acme CLI supports Windows 11 [p1].",
@@ -170,10 +182,22 @@ describe("POST /api/workspace/reply-brief — auth and workspace scoping", () =>
       ],
     };
     const res = await POST(post(sneaked));
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { policy: { decision: string } };
-    expect(JSON.stringify(body)).not.toContain("FABRICATED SECRET EVIDENCE");
-    expect(body.policy.decision).toBe("abstain");
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "invalid_request" });
+  });
+
+  it("rejects a client-supplied `workspaceId` field with HTTP 400 (strict body)", async () => {
+    const { POST } = await loadRoute();
+    const res = await POST(
+      post({
+        draft: "Acme CLI supports Windows 11 [p1].",
+        query: "cli",
+        passageIds: ["p1"],
+        workspaceId: DEV_WORKSPACE_ID,
+      }),
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "invalid_request" });
   });
 });
 
@@ -216,14 +240,14 @@ describe("claim receipt spec builder", () => {
     });
   });
 
-  it("validates against the constrained workspace catalog", async () => {
+  it("validates against the server-only claim-receipt catalog", async () => {
     const result = await verifyBrief(baseInput());
     const spec = buildClaimReceiptSpec(result);
-    expect(workspaceCatalog.validate(spec).success).toBe(true);
+    expect(claimReceiptCatalog.validate(spec).success).toBe(true);
   });
 
   it("rejects a non-https canonicalUrl in the ClaimReceipt catalog props", () => {
-    const props = workspaceCatalog.data.components.ClaimReceipt.props;
+    const props = claimReceiptCatalog.data.components.ClaimReceipt.props;
     const base = {
       claimId: "c1",
       claimText: "x",

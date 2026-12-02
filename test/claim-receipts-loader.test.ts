@@ -25,13 +25,13 @@ describe("defaultEvidenceLoader (server-side evidence seam)", () => {
 
   it("maps workspace-scoped retrieval onto EvidencePassage[]", async () => {
     mocks.retrieve.mockResolvedValue({
-      passages: [{ evidenceId: "p1", text: "Acme CLI supports Windows 11.", score: 1 }],
+      passages: [{ evidenceId: "p1", ordinal: 0, text: "Acme CLI supports Windows 11.", score: 1 }],
       refused: false,
     });
     const loader = defaultEvidenceLoader();
-    const passages = await loader({ workspaceId: "ws-a", query: "cli", passageIds: ["p1"] });
+    const passages = await loader({ workspaceId: "ws-a", query: "cli", passageIds: ["p1#0"] });
     expect(passages).toEqual([
-      { passageId: "p1", workspaceId: "ws-a", text: "Acme CLI supports Windows 11." },
+      { passageId: "p1#0", workspaceId: "ws-a", text: "Acme CLI supports Windows 11." },
     ]);
     expect(mocks.retrieve).toHaveBeenCalledWith({ workspaceId: "ws-a", query: "cli" });
   });
@@ -39,14 +39,27 @@ describe("defaultEvidenceLoader (server-side evidence seam)", () => {
   it("filters to the requested passageIds within the authorized workspace", async () => {
     mocks.retrieve.mockResolvedValue({
       passages: [
-        { evidenceId: "p1", text: "A.", score: 1 },
-        { evidenceId: "p2", text: "B.", score: 1 },
+        { evidenceId: "p1", ordinal: 0, text: "A.", score: 1 },
+        { evidenceId: "p2", ordinal: 0, text: "B.", score: 1 },
       ],
       refused: false,
     });
     const loader = defaultEvidenceLoader();
-    const passages = await loader({ workspaceId: "ws-a", query: "cli", passageIds: ["p2"] });
-    expect(passages.map((p) => p.passageId)).toEqual(["p2"]);
+    const passages = await loader({ workspaceId: "ws-a", query: "cli", passageIds: ["p2#0"] });
+    expect(passages.map((p) => p.passageId)).toEqual(["p2#0"]);
+  });
+
+  it("gives each retrieved chunk a unique passageId (no collisions within one document)", async () => {
+    mocks.retrieve.mockResolvedValue({
+      passages: [
+        { evidenceId: "doc-1", ordinal: 0, text: "First chunk.", score: 1 },
+        { evidenceId: "doc-1", ordinal: 1, text: "Second chunk.", score: 0.9 },
+      ],
+      refused: false,
+    });
+    const loader = defaultEvidenceLoader();
+    const passages = await loader({ workspaceId: "ws-a", query: "cli" });
+    expect(passages.map((p) => p.passageId)).toEqual(["doc-1#0", "doc-1#1"]);
   });
 
   it("returns [] when retrieval throws or refuses (fail closed → abstain)", async () => {

@@ -154,6 +154,28 @@ describe("extractClaims", () => {
     expect(claims).toHaveLength(2);
     expect(claims.map((c) => c.citationIds)).toEqual([["p1"], ["p2"]]);
   });
+
+  it("extracts a hedged factual claim with an opinion prefix (I think … supports)", () => {
+    const claims = extractClaims("I think Acme CLI supports Windows [p1].");
+    expect(claims).toHaveLength(1);
+    expect(claims[0]).toMatchObject({
+      kind: "product",
+      text: "I think Acme CLI supports Windows",
+      citationIds: ["p1"],
+    });
+  });
+
+  it("does not treat a predicate word after a bare number as a unit", () => {
+    const claims = extractClaims("Windows 11 supports Acme CLI [p1].");
+    expect(claims).toHaveLength(1);
+    expect(claims[0].kind).toBe("product");
+    expect(claims[0].numbers).toEqual([]);
+  });
+
+  it("assigns unique claim ids when splitting a multi-fact sentence", () => {
+    const claims = extractClaims("Acme CLI installs in 30 seconds and supports Windows [p1].");
+    expect(claims.map((c) => c.id)).toEqual(["c1", "c2"]);
+  });
 });
 
 describe("verifyBrief — deterministic gates", () => {
@@ -482,6 +504,23 @@ describe("verifyBrief — hedged factual claims are verified, not dropped", () =
     expect(result.claims).toHaveLength(1);
     expect(result.claims[0].verdict).toBe("unverified");
     expect(result.claims[0].reasons).toContain("number-mismatch");
+  });
+
+  it("verifies a hedged factual claim with an opinion prefix (I think … supports)", async () => {
+    const judge = mockJudge({
+      relation: "supports",
+      passageId: "p1",
+      quote: "Acme CLI supports Windows 11",
+    });
+    const result = await verifyBrief(
+      baseInput({
+        draftText: "I think Acme CLI supports Windows [p1].",
+        judge,
+      }),
+    );
+    expect(result.claims).toHaveLength(1);
+    expect(result.claims[0].verdict).toBe("supported");
+    expect(result.policy.decision).toBe("show_receipts");
   });
 });
 
