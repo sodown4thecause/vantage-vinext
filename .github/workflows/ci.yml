@@ -85,6 +85,8 @@ jobs:
 
       - name: Test extension (manifest, secrets, panel UI)
         run: pnpm --filter brain-extension test
+        env:
+          REQUIRE_BUILT_MANIFEST: "1"
 
   # Separate lane (#17): Durable-Object tests run inside workerd via Miniflare,
   # not the Node test environment, and need their own bindings.
