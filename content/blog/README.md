@@ -14,7 +14,7 @@ Frontmatter:
 | `title` | yes | |
 | `description` | yes | Used for metadata and the index listing |
 | `date` | yes | `YYYY-MM-DD` |
-| `author` | no | Defaults to `Vantage` |
+| `author` | no | Defaults to `ContextForDev` |
 | `tags` | no | List of kebab-case tags |
 | `draft` | no | `true` keeps the file in the repo but off the site |
 

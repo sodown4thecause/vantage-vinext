@@ -175,7 +175,7 @@ test.describe("public pages", () => {
     audit.allowConsole(/Failed to load resource.*503/);
 
     await page.goto("/sign-in", { waitUntil: "load" });
-    await expect(page.getByRole("heading", { name: "Sign in to Vantage" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Sign in to ContextForDev" })).toBeVisible();
 
     const email = page.getByRole("textbox", { name: "Email" });
     await expect(email).toBeVisible();
@@ -196,6 +196,60 @@ test.describe("public pages", () => {
     expect(response.status()).toBe(200);
     expect(response.headers()["content-type"] ?? "").toMatch(/^image\//);
     expect((await response.body()).byteLength).toBeGreaterThan(0);
+  });
+
+  test("legacy public routes answer with redirects or pages, never 404s", async ({ request }) => {
+    // Issue #82: these URLs answered 200 on the OpenNext site; the free pilot
+    // must keep them live as intentional redirects, not silent 404s.
+    const redirects: Record<string, string> = {
+      "/auth/sign-up": "/sign-in",
+      "/tour": "/#example",
+      "/launch": "/",
+    };
+    for (const [path, location] of Object.entries(redirects)) {
+      const response = await request.get(path, { maxRedirects: 0 });
+      expect(response.status(), `${path} status`).toBe(302);
+      expect(response.headers().location, `${path} location`).toBe(location);
+    }
+
+    for (const path of [
+      "/",
+      "/sign-in",
+      "/pricing",
+      "/blog",
+      "/robots.txt",
+      "/sitemap.xml",
+      "/llms.txt",
+      "/blog/rss.xml",
+    ]) {
+      const response = await request.get(path);
+      expect(response.status(), `${path} status`).toBe(200);
+    }
+  });
+
+  test("pricing states the free-pilot facts and offers no checkout", async ({ page }) => {
+    const audit = new PageAudit(page);
+
+    const response = await page.goto("/pricing", { waitUntil: "load" });
+    expect(response?.status()).toBe(200);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(
+      /free while we pilot/i,
+    );
+    await expect(page.getByText(/invite-only/i)).toBeVisible();
+
+    // Zero paid CTAs: no form anywhere on the page, no price, no upgrade.
+    // Visible text only: body textContent would include RSC script payloads.
+    expect(await page.locator("form").count()).toBe(0);
+    const visible = (await page.locator("main").textContent()) ?? "";
+    expect(visible).not.toMatch(/\$\s?\d/);
+    expect(visible).not.toMatch(/upgrade/i);
+    expect(visible).not.toMatch(/polar/i);
+
+    const signIn = page.getByRole("link", { name: /sign in with an email code/i });
+    await expect(signIn).toBeVisible();
+    await expect(signIn).toHaveAttribute("href", "/sign-in");
+
+    audit.expectClean("/pricing");
   });
 });
 

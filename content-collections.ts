@@ -22,7 +22,7 @@ const posts = defineCollection({
     description: z.string(),
     /** YYYY-MM-DD */
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    author: z.string().default("Vantage"),
+    author: z.string().default("ContextForDev"),
     tags: z.array(z.string()).default([]),
     /** Drafts stay in the repo but are not listed or rendered. */
     draft: z.boolean().default(false),
