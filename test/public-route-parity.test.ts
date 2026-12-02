@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
 /**
  * Issue #82: free-pilot public entry-point parity. Every public route named
@@ -34,6 +36,31 @@ describe("legacy public entry points", () => {
     const res = GET();
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe("/");
+  });
+});
+
+describe("/pricing free-pilot page", () => {
+  it("renders an honest free-pilot page and never a checkout CTA", async () => {
+    const { default: PricingPage } = await import("@/app/pricing/page");
+    const html = renderToStaticMarkup(createElement(PricingPage));
+
+    expect(html).toMatch(/free pilot/i);
+    expect(html).toMatch(/invite-only/i);
+    expect(html).toContain('href="/sign-in"');
+
+    // Zero paid CTAs: no form, no price, no upgrade, no billing route, no Polar.
+    expect(html).not.toContain("<form");
+    expect(html).not.toMatch(/\$\s?\d/);
+    expect(html).not.toMatch(/upgrade/i);
+    expect(html).not.toContain("/api/billing");
+    expect(html).not.toMatch(/polar/i);
+  });
+
+  it("carries indexable metadata with a /pricing canonical", async () => {
+    const { metadata } = await import("@/app/pricing/page");
+    expect(metadata.title).toBe("Pricing");
+    expect(metadata.alternates?.canonical).toBe("/pricing");
+    expect(metadata.description ?? "").not.toMatch(/vantage/i);
   });
 });
 
