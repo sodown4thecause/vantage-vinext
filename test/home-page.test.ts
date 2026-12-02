@@ -148,6 +148,19 @@ describe("ContextForDev homepage", () => {
     const fallback = await layoutMetadataWithEnv({ SITE_URL: "not a url" });
     expect(hrefOf(fallback.metadataBase)).toBe("https://contextfor.dev/");
   });
+  it("rejects non-http(s) schemes like mailto: instead of shipping them as metadataBase", async () => {
+    // `new URL` happily parses mailto:/ftp:/data:, but only http(s) is a web
+    // origin: a mailto: metadataBase would emit nonsense canonical and
+    // og:url on every route (cubic review: same trust boundary as above).
+    const mailto = await layoutMetadataWithEnv({
+      SITE_URL: "mailto:support@contextfor.dev",
+    });
+    expect(hrefOf(mailto.metadataBase)).toBe("https://contextfor.dev/");
+    const nonHttpAlias = await layoutMetadataWithEnv({
+      NEXT_PUBLIC_SITE_URL: "ftp://files.example.test",
+    });
+    expect(hrefOf(nonHttpAlias.metadataBase)).toBe("https://contextfor.dev/");
+  });
   it("keeps checkout and paid entry points off the homepage and its root layout (free pilot)", () => {
     expect(htmlInRootLayout).not.toMatch(
       /pricing|checkout|upgrade|subscribe|subscription|billing|portal|\$\d|per month|per year/i,

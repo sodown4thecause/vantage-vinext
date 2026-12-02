@@ -14,6 +14,29 @@ const OTHER_WORKSPACE_ID = "11111111-1111-4111-8111-111111111111";
 
 const WORKSPACE_LANES = ["/workspace", "/workspace/seo", "/workspace/geo", "/workspace/content"];
 
+/**
+ * Absolute origin the built head must publish for canonical/og:url: the same
+ * SITE_URL/NEXT_PUBLIC_SITE_URL the root layout reads at build time. Pinning
+ * production here would fail any staging deployment built with its own
+ * SITE_URL; an unset, invalid or non-http(s) value builds with the hosted
+ * origin, so that is the fallback here too.
+ */
+function expectedOrigin(): string {
+  for (const candidate of [process.env.SITE_URL, process.env.NEXT_PUBLIC_SITE_URL]) {
+    const value = candidate?.trim();
+    if (!value) continue;
+    try {
+      const url = new URL(value);
+      if (url.protocol === "http:" || url.protocol === "https:") {
+        return url.origin;
+      }
+    } catch {
+      // Unparseable: the layout falls back to the hosted origin as well.
+    }
+  }
+  return "https://contextfor.dev";
+}
+
 /** Records everything a user would notice as broken on the current page. */
 class PageAudit {
   private readonly issues: string[] = [];
@@ -65,16 +88,19 @@ test.describe("public pages", () => {
     // #96 review P1: the built document must publish ABSOLUTE canonical and
     // og:url. The root layout's metadataBase resolves the page's relative "/"
     // values; vinext renders the root path in origin form (no trailing slash).
+    // The expected origin follows the build-time SITE_URL so a staging
+    // deployment built with its own origin passes without editing this spec.
+    const origin = expectedOrigin();
     const canonicalHref = await page.$eval(
       'link[rel="canonical"]',
       (el) => el.getAttribute("href"),
     );
-    expect(canonicalHref).toBe("https://contextfor.dev");
+    expect(canonicalHref).toBe(origin);
     const ogUrlContent = await page.$eval(
       'meta[property="og:url"]',
       (el) => el.getAttribute("content"),
     );
-    expect(ogUrlContent).toBe("https://contextfor.dev");
+    expect(ogUrlContent).toBe(origin);
 
     // SiteHeader sits inside <main>, so <header> is not a banner landmark here;
     // assert the wordmark link and the labelled nav a user actually sees.
