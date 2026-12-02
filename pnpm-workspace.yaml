@@ -1,3 +1,6 @@
+packages:
+  - "packages/*"
+
 allowBuilds:
   workerd: true
   # esbuild binary install, needed by mdx-bundler in the Slice 5 MDX content build.
