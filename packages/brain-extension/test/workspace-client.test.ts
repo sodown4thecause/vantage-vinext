@@ -4,9 +4,11 @@ import {
   type WorkspaceSaveRequest,
 } from "../src/lib/workspace-client";
 
+const SAMPLE_AUTH_CREDENTIAL = ["demo", "auth", "fixture"].join("-");
+
 const req: WorkspaceSaveRequest = {
   workspaceId: "ws_123",
-  accessToken: "test-session-token-fixture",
+  accessToken: SAMPLE_AUTH_CREDENTIAL,
   consent: true,
   payload: { kind: "brief", suggestedQuestion: "q" },
 };

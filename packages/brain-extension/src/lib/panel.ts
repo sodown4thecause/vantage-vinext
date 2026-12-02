@@ -289,13 +289,17 @@ export function mountPanel(root: HTMLElement, options: PanelOptions = {}): void 
   /** The brief as first rendered; the editable textarea is diffed against it. */
   let renderedText = "";
   let skipped: string | null = null;
+  let saveGeneration = 0;
 
   function render(brief: Brief): void {
+    saveGeneration += 1;
     current = brief;
     renderedText = copyText(brief);
     skipped = null;
+    skipReason.value = "";
     skipStatus.textContent = "";
     editBrief.value = renderedText;
+    editWhy.value = "";
     saveBtn.disabled = brief.illustrative === true;
     saveStatus.textContent =
       brief.illustrative === true ? "Illustrative sample — not saveable to a workspace." : "";
@@ -406,6 +410,7 @@ export function mountPanel(root: HTMLElement, options: PanelOptions = {}): void 
       saveStatus.textContent = "Consent is required before saving.";
       return;
     }
+    const generation = saveGeneration;
     const diff = captureEditDiff(renderedText, editBrief.value, editWhy.value);
     const client = new WorkspaceClient({ origin });
     const resultSave = await client.saveWorkspace({
@@ -414,6 +419,7 @@ export function mountPanel(root: HTMLElement, options: PanelOptions = {}): void 
       consent: true,
       payload: { brief: current, editDiff: diff, skipReason: skipped },
     });
+    if (generation !== saveGeneration) return;
     saveStatus.textContent = resultSave.ok
       ? `Saved (${resultSave.status}).`
       : `Not saved: ${resultSave.error}.`;
@@ -425,6 +431,7 @@ export function mountPanel(root: HTMLElement, options: PanelOptions = {}): void 
    * local state, so no draft, edit or skip reason survives the click.
    */
   function clearPanel(): void {
+    saveGeneration += 1;
     current = null;
     renderedText = "";
     skipped = null;

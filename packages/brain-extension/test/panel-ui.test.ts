@@ -200,6 +200,38 @@ describe("mountPanel: illustrative samples cannot be saved", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(field(root, "#save-status").textContent).toMatch(/illustrative/i);
   });
+
+  it("resets editWhy and skipReason when generating a new brief, and ignores stale in-flight saves after Reset", async () => {
+    let resolveSave!: (res: Response) => void;
+    const fetchImpl = vi.fn().mockImplementation(
+      () => new Promise<Response>((resolve) => { resolveSave = resolve; }),
+    );
+    vi.stubGlobal("fetch", fetchImpl);
+
+    const root = mount();
+    fillSource(root);
+    await click(root, "#generate");
+    field(root, "#edit-why").value = "Old brief reason";
+    field(root, "#skip-reason").value = "already-answered";
+
+    // Re-generating clears stale editWhy & skipReason from previous brief.
+    await click(root, "#generate");
+    expect(field(root, "#edit-why").value).toBe("");
+    expect(field(root, "#skip-reason").value).toBe("");
+
+    // Start an async save, then Reset and enter a fresh token before save resolves.
+    field(root, "#workspace-token").value = "old-value";
+    field<StubElement>(root, "#consent").checked = true;
+    const pendingClick = click(root, "#save-btn");
+    await click(root, "#reset");
+    field(root, "#workspace-token").value = "new-value";
+
+    resolveSave(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    await pendingClick;
+
+    expect(field(root, "#workspace-token").value).toBe("new-value");
+    expect(field(root, "#save-status").textContent).toBe("");
+  });
 });
 
 describe("panel source hygiene", () => {

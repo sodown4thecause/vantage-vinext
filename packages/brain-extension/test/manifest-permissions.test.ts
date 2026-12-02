@@ -32,9 +32,18 @@ const manifest = existsSync(BUILT_MANIFEST)
       permissions?: string[];
       host_permissions?: string[];
       optional_permissions?: string[];
+      optional_host_permissions?: string[];
       content_scripts?: Array<{ matches?: string[] }>;
     })
   : null;
+
+describe("built manifest presence in CI", () => {
+  it("requires built manifest artifact when CI=true", () => {
+    if (process.env.CI) {
+      expect(manifest, `Expected built manifest at ${BUILT_MANIFEST}`).not.toBeNull();
+    }
+  });
+});
 
 describe.skipIf(!manifest)("built manifest audit", () => {
   // Exact allowlist: any additional permission, host, optional permission or
@@ -50,6 +59,10 @@ describe.skipIf(!manifest)("built manifest audit", () => {
 
   it("requests no optional permissions", () => {
     expect(manifest!.optional_permissions ?? []).toEqual([]);
+  });
+
+  it("requests no optional host permissions", () => {
+    expect(manifest!.optional_host_permissions ?? []).toEqual([]);
   });
 
   it("declares no content scripts", () => {
