@@ -313,3 +313,24 @@ export async function evaluateAbstentionGate(
   }
   return { ...raw, mode };
 }
+
+export type FounderChoiceShadowResult = {
+  gate: GateResult;
+  /** True whenever the gate would skip a thread the founder actively chose. */
+  probableFalseSkip: boolean;
+};
+
+/**
+ * Runs the gate silently on founder-pasted threads (#91 side panel). The
+ * founder choosing a thread is ground truth that it deserved attention, so
+ * any would-skip is a probable false skip — the live calibration signal for
+ * the gate. Always shadow semantics: nothing is hidden, nothing is flagged
+ * for exploration; the signal is the skip itself.
+ */
+export async function evaluateShadowOnFounderChoice(
+  thread: GateThreadInput,
+  config: GateConfig = {},
+): Promise<FounderChoiceShadowResult> {
+  const gate = await evaluateAbstentionGate(thread, { ...config, mode: "shadow" });
+  return { gate, probableFalseSkip: gate.shadowDecision === "skip" };
+}

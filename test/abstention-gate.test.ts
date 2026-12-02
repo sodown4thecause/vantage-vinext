@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 import {
   SKIP_REASONS,
   evaluateAbstentionGate,
+  evaluateShadowOnFounderChoice,
   isSkipReason,
   type GateConfig,
   type GateThreadInput,
@@ -387,5 +388,45 @@ describe("shadow mode + permanent exploration slice", () => {
       explorationRate: -3,
     });
     expect(none.decision).toBe("skip");
+  });
+});
+
+describe("evaluateShadowOnFounderChoice (#91 side-panel pasted threads)", () => {
+  it("emits probableFalseSkip=true when the gate would skip a founder-chosen thread", async () => {
+    const { gate, probableFalseSkip } = await evaluateShadowOnFounderChoice(
+      thread({ flair: "Solved" }),
+    );
+    expect(probableFalseSkip).toBe(true);
+    expect(gate.decision).toBe("surface");
+    expect(gate.shadowDecision).toBe("skip");
+    expect(gate.reason).toBe("already-answered");
+  });
+
+  it("probableFalseSkip=false on a founder-chosen open thread", async () => {
+    const { gate, probableFalseSkip } = await evaluateShadowOnFounderChoice(thread());
+    expect(probableFalseSkip).toBe(false);
+    expect(gate.decision).toBe("surface");
+  });
+
+  it("runs silently in shadow semantics even when config.mode='enforce'", async () => {
+    const { gate, probableFalseSkip } = await evaluateShadowOnFounderChoice(
+      thread({ flair: "Solved" }),
+      { mode: "enforce", explorationRate: 0 },
+    );
+    expect(gate.mode).toBe("shadow");
+    expect(gate.decision).toBe("surface");
+    expect(gate.explorationFlag).toBeUndefined();
+    expect(probableFalseSkip).toBe(true);
+  });
+
+  it("flags residual-judge skips on founder-chosen threads too", async () => {
+    const { probableFalseSkip } = await evaluateShadowOnFounderChoice(thread(), {
+      judge: () => ({
+        decision: "skip",
+        reason: "no-concrete-opening",
+        rationale: "rant",
+      }),
+    });
+    expect(probableFalseSkip).toBe(true);
   });
 });
