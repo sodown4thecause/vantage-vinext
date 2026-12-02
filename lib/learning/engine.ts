@@ -234,9 +234,12 @@ export const memoryLearningEngine: LearningEngine = {
       throw new LearningError("invalid", "exemplarIds");
     }
     // Every cited exemplar must pass the live learning gate right now: deleted,
-    // excluded, opted-out, holdout or foreign ids can never justify a diff.
+    // excluded, opted-out, holdout, foreign-workspace or foreign-community ids
+    // can never justify a diff.
     const eligible = await memoryLearningEngine.retrieveLearningExemplars(workspaceId);
-    const eligibleIds = new Set(eligible.map((view) => view.id));
+    const eligibleIds = new Set(
+      eligible.filter((view) => view.source.community === community).map((view) => view.id),
+    );
     if (!exemplarIds.every((id) => eligibleIds.has(id))) {
       throw new LearningError("invalid", "exemplar not eligible for learning");
     }

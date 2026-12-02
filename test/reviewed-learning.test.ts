@@ -268,6 +268,39 @@ describe("narrow skill-diff proposals with lineage and scope", () => {
     ).rejects.toBeInstanceOf(LearningError);
   });
 
+  it("rejects an exemplar from another community in the same workspace", async () => {
+    const { engine, train } = await setupTrain();
+    const [redditTrain] = await threadIdsOn("train", 1, "reddit");
+    const reddit = await saveExemplar(DEV_WORKSPACE_ID, "reddit", redditTrain!, {
+      source: {
+        community: "reddit",
+        threadId: redditTrain!,
+        permalink: `https://reddit.com/r/dev/comments/${redditTrain}`,
+        postedAt: "2026-05-14T09:30:00.000Z",
+      },
+    });
+    // The reddit exemplar IS an eligible train input of this workspace...
+    expect(
+      (await engine.retrieveLearningExemplars(DEV_WORKSPACE_ID)).map((e) => e.id),
+    ).toContain(reddit.id);
+    const base = { kind: "fix" as const, diff: DIFF_SENTINEL };
+    // ...but it can never justify a hacker-news diff, alone or mixed with own ids.
+    for (const ids of [[reddit.id], [train.id, reddit.id]]) {
+      await expect(
+        engine.propose(DEV_WORKSPACE_ID, { ...base, community: "hacker-news", exemplarIds: ids }),
+      ).rejects.toMatchObject({ code: "invalid" });
+    }
+    // Its own community may still cite it: the gate is community-scoped, not a ban.
+    const own = await engine.propose(DEV_WORKSPACE_ID, {
+      ...base,
+      community: "reddit",
+      exemplarIds: [reddit.id],
+    });
+    expect(own.community).toBe("reddit");
+    expect(own.exemplarIds).toEqual([reddit.id]);
+    expect(own.version).toBe(1);
+  });
+
   it("chains version lineage inside one workspace+community scope only", async () => {
     const { engine, train } = await setupTrain();
     const v1 = await engine.propose(DEV_WORKSPACE_ID, {
@@ -295,12 +328,22 @@ describe("narrow skill-diff proposals with lineage and scope", () => {
         baseVersionId: "00000000-0000-4000-8000-000000000099",
       }),
     ).rejects.toBeInstanceOf((await import("@/lib/learning/types")).LearningError);
-    // Another community starts its own lineage at version 1.
+    // Another community starts its own lineage at version 1, citing its own
+    // exemplars: a hacker-news id can never justify a reddit diff.
+    const [redditTrain] = await threadIdsOn("train", 1, "reddit");
+    const reddit = await saveExemplar(DEV_WORKSPACE_ID, "reddit", redditTrain!, {
+      source: {
+        community: "reddit",
+        threadId: redditTrain!,
+        permalink: `https://reddit.com/r/dev/comments/${redditTrain}`,
+        postedAt: "2026-05-14T09:30:00.000Z",
+      },
+    });
     const other = await engine.propose(DEV_WORKSPACE_ID, {
       community: "reddit",
       kind: "fix",
       diff: DIFF_SENTINEL,
-      exemplarIds: [train.id],
+      exemplarIds: [reddit.id],
     });
     expect(other.version).toBe(1);
     expect(other.parentVersionId).toBeNull();
