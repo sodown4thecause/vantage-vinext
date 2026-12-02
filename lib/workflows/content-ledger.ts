@@ -53,7 +53,13 @@ export function recommendContent(workspaceId: string, proposedTopic?: string): C
   });
   const recommendation = recommendationFor(source);
   if (source?.kind === "competitor_event") {
-    const decision = appendLedgerEntry(workspaceId, {
+    const existingDecision = readActiveLedger(workspaceId, {
+      kind: "decision",
+      topic: source.topic,
+    }).find(
+      entry => entry.writtenBy === "workflow:content" && entry.evidenceRefId === source.id,
+    );
+    const decision = existingDecision ?? appendLedgerEntry(workspaceId, {
       kind: "decision",
       topic: source.topic,
       summary: recommendation.message,
