@@ -199,3 +199,103 @@ describe("deterministic structural rules (zero model cost)", () => {
     expect(result.reason).toBe("already-answered");
   });
 });
+
+describe("residual judge seam (ambiguous threads only)", () => {
+  it("honors an async judge skip verdict with a valid reason", async () => {
+    const result = await evaluateAbstentionGate(thread(), {
+      ...RAW,
+      judge: async () => ({
+        decision: "skip",
+        reason: "no-concrete-opening",
+        rationale: "Rant with no ask.",
+      }),
+    });
+    expect(result.decision).toBe("skip");
+    expect(result.reason).toBe("no-concrete-opening");
+    expect(result.rule).toBe("residual_judge");
+    expect(result.rationale).toBe("Rant with no ask.");
+  });
+
+  it("honors a judge surface verdict", async () => {
+    const result = await evaluateAbstentionGate(thread(), {
+      ...RAW,
+      judge: () => ({ decision: "surface", rationale: "Genuine open question." }),
+    });
+    expect(result.decision).toBe("surface");
+    expect(result.reason).toBeNull();
+    expect(result.rule).toBe("residual_judge");
+  });
+
+  it("strips ALL engagement metrics before calling the judge", async () => {
+    let seen: unknown = null;
+    await evaluateAbstentionGate(
+      thread({
+        metrics: { likes: 999, views: 10000, upvotes: 42, followers: 7, score: 123 },
+      }),
+      {
+        ...RAW,
+        judge: (input) => {
+          seen = input;
+          return { decision: "surface", rationale: "ok" };
+        },
+      },
+    );
+    expect(seen).toEqual({
+      platform: "reddit",
+      community: "r/SaaS",
+      threadId: "t3_abc123",
+      title: "How do you keep tokens valid during a migration?",
+      body: "We're moving auth providers and existing tokens keep expiring. Any concrete workaround?",
+      author: "op_user",
+      flair: null,
+      opReplies: [],
+      ageHours: 3,
+    });
+    for (const key of ["metrics", "likes", "views", "upvotes", "followers", "score"]) {
+      expect(seen).not.toHaveProperty(key);
+    }
+  });
+
+  it("never calls the judge when a structural rule fires", async () => {
+    let calls = 0;
+    const result = await evaluateAbstentionGate(thread({ flair: "Solved" }), {
+      ...RAW,
+      judge: () => {
+        calls += 1;
+        return { decision: "surface", rationale: "should not run" };
+      },
+    });
+    expect(calls).toBe(0);
+    expect(result.rule).toBe("solved_flair");
+  });
+
+  it("fail-closed: a throwing judge surfaces instead of hiding the thread", async () => {
+    const result = await evaluateAbstentionGate(thread(), {
+      ...RAW,
+      judge: () => {
+        throw new Error("judge offline");
+      },
+    });
+    expect(result.decision).toBe("surface");
+    expect(result.rule).toBe("residual_unwired");
+  });
+
+  it("coerces a skip verdict with missing reason to insufficient-evidence", async () => {
+    const result = await evaluateAbstentionGate(thread(), {
+      ...RAW,
+      judge: () => ({ decision: "skip", rationale: "unclear" }),
+    });
+    expect(result.decision).toBe("skip");
+    expect(result.reason).toBe("insufficient-evidence");
+  });
+
+  it("coerces a skip verdict with an out-of-enum reason to insufficient-evidence", async () => {
+    const result = await evaluateAbstentionGate(thread(), {
+      ...RAW,
+      judge: () =>
+        ({ decision: "skip", reason: "boring", rationale: "unclear" }) as never,
+    });
+    expect(result.decision).toBe("skip");
+    expect(result.reason).toBe("insufficient-evidence");
+  });
+});

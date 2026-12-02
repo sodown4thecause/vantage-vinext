@@ -204,19 +204,67 @@ function structuralRules(
   return null;
 }
 
+/** Judge input built from named fields only: metrics can never enter. */
+function residualJudgeInput(thread: GateThreadInput): ResidualJudgeInput {
+  return {
+    platform: thread.platform,
+    community: thread.community,
+    threadId: thread.threadId,
+    title: thread.title ?? "",
+    body: thread.body,
+    author: thread.author ?? null,
+    flair: thread.flair ?? null,
+    opReplies: [...(thread.opReplies ?? [])],
+    ageHours: thread.ageHours,
+  };
+}
+
+const UNWIRED: RawDecision = {
+  decision: "surface",
+  reason: null,
+  rule: "residual_unwired",
+  researchLinksOnly: false,
+  rationale:
+    "No structural rule fired and no residual judge is wired; surfacing fail-closed.",
+};
+
+async function residualDecision(
+  thread: GateThreadInput,
+  config: GateConfig,
+): Promise<RawDecision> {
+  if (!config.judge) return UNWIRED;
+  let verdict: JudgeVerdict;
+  try {
+    verdict = await config.judge(residualJudgeInput(thread));
+  } catch {
+    // Fail-closed on skipping: a broken judge never hides a thread.
+    return UNWIRED;
+  }
+  if (verdict.decision === "surface") {
+    return {
+      decision: "surface",
+      reason: null,
+      rule: "residual_judge",
+      researchLinksOnly: false,
+      rationale: verdict.rationale,
+    };
+  }
+  return {
+    decision: "skip",
+    reason: isSkipReason(verdict.reason) ? verdict.reason : "insufficient-evidence",
+    rule: "residual_judge",
+    researchLinksOnly: false,
+    rationale: verdict.rationale,
+  };
+}
+
 export async function evaluateAbstentionGate(
   thread: GateThreadInput,
   config: GateConfig = {},
 ): Promise<GateResult> {
   const mode = config.mode ?? "shadow";
-  const raw: RawDecision = structuralRules(thread, config) ?? {
-    decision: "surface",
-    reason: null,
-    rule: "residual_unwired",
-    researchLinksOnly: false,
-    rationale:
-      "No structural rule fired and no residual judge is wired; surfacing fail-closed.",
-  };
+  const raw: RawDecision =
+    structuralRules(thread, config) ?? (await residualDecision(thread, config));
 
   if (mode === "shadow") {
     return {
