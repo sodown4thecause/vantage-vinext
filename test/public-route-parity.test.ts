@@ -14,6 +14,29 @@ afterEach(() => {
   else process.env.NEXT_PUBLIC_APP_URL = ORIGINAL_APP_URL;
 });
 
+describe("legacy public entry points", () => {
+  it("redirects the legacy /auth/sign-up URL to the invite-safe sign-in page", async () => {
+    const { GET } = await import("@/app/auth/sign-up/route");
+    const res = GET();
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("/sign-in");
+  });
+
+  it("redirects /tour to the home page worked example", async () => {
+    const { GET } = await import("@/app/tour/route");
+    const res = GET();
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("/#example");
+  });
+
+  it("redirects /launch to the home page instead of 404ing", async () => {
+    const { GET } = await import("@/app/launch/route");
+    const res = GET();
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("/");
+  });
+});
+
 describe("public site identity", () => {
   it("uses the hosted service name, not the internal repo name", async () => {
     const { SITE_NAME } = await import("@/lib/site");
