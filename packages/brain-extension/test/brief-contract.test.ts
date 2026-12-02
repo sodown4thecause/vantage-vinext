@@ -243,6 +243,18 @@ describe("buildBrief: redaction collapses to no-fit instead of an empty passage"
     if (result.kind === "no-fit") expect(result.reason).toBe("unsupported-evidence");
     expect(result).not.toHaveProperty("community");
   });
+
+  it("accepts meaningful non-Latin Unicode excerpts", () => {
+    const result = buildBrief(
+      input({
+        evidence: {
+          url: "https://docs.example.com/jp",
+          excerpt: "キャッシュ無効化はタグ単位で実行されます。",
+        },
+      }),
+    );
+    expect(result.kind).toBe("brief");
+  });
 });
 
 describe("buildIllustrativeSample", () => {

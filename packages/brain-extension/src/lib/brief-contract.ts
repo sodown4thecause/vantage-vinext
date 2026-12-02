@@ -155,7 +155,7 @@ export function stripProductMention(
 /** Stripped text must still carry a real claim, not just leftover punctuation. */
 function isMeaningfulPassage(text: string): boolean {
   const trimmed = text.trim();
-  return trimmed.length >= 3 && /[A-Za-z0-9]/.test(trimmed);
+  return trimmed.length >= 3 && /[\p{L}\p{N}]/u.test(trimmed);
 }
 
 function buildQuestion(audience: string, decision: string | undefined, excerpt: string): string {

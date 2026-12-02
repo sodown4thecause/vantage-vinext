@@ -241,8 +241,9 @@ function errorDecision(reason: string, rule: string): RawDecision {
 }
 
 function errorMessage(error: unknown): string {
-  if (error instanceof Error && error.message) return error.message;
-  return String(error ?? "unknown error");
+  if (error instanceof Error && error.message.trim()) return error.message.trim();
+  const text = String(error ?? "").trim();
+  return text || "unknown error";
 }
 
 /** Structural rules in pinned order; null means the residual must judge. */
