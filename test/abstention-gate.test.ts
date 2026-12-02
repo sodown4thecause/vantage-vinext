@@ -101,6 +101,7 @@ describe("deterministic structural rules (zero model cost)", () => {
     "this worked",
     "Thank you! This worked perfectly.",
     "works now, appreciate it",
+    "It didn't work at first, but now it worked",
   ])("(c) OP confirmation %j skips as already-answered", async (reply) => {
     const result = await evaluateAbstentionGate(thread({ opReplies: [reply] }), RAW);
     expect(result.decision).toBe("skip");
@@ -118,13 +119,81 @@ describe("deterministic structural rules (zero model cost)", () => {
     expect(result.rule).not.toBe("op_confirmed_solved");
   });
 
-  it.each(["[deleted]", "[removed]", null, "", "   "])(
+  it.each([
+    "fixed it, but it failed again",
+    "that worked, but now it crashes",
+    "this worked until it broke again",
+  ])(
+    "(c) same-reply relapse %j does NOT trigger op_confirmed_solved",
+    async (reply) => {
+      const result = await evaluateAbstentionGate(
+        thread({ opReplies: [reply] }),
+        RAW,
+      );
+      expect(result.rule).not.toBe("op_confirmed_solved");
+    },
+  );
+
+  it.each([
+    ["fixed it", "It broke again"],
+    ["thanks, that worked", "spoke too soon, still failing"],
+    ["this worked", "still seeing the error"],
+    ["fixed it", "never mind"],
+    ["works now", "still broken"],
+  ])(
+    "(c) a later relapse reply %j after %j overrides the earlier confirmation",
+    async (confirm, relapse) => {
+      const result = await evaluateAbstentionGate(
+        thread({ opReplies: [confirm, relapse] }),
+        RAW,
+      );
+      expect(result.rule).not.toBe("op_confirmed_solved");
+    },
+  );
+
+  it("(c) a later confirmation after an earlier relapse still confirms", async () => {
+    const result = await evaluateAbstentionGate(
+      thread({ opReplies: ["It broke again", "fixed it after the restart"] }),
+      RAW,
+    );
+    expect(result.rule).toBe("op_confirmed_solved");
+  });
+
+  it.each([
+    "If this worked, I wouldn't be asking",
+    "it worked for another user",
+    "I assumed it worked",
+    "wish this worked",
+    "would have worked",
+    "it worked for someone else",
+    "I think it worked",
+  ])(
+    "(c) conditional/hypothetical/third-party %j does NOT trigger op_confirmed_solved",
+    async (reply) => {
+      const result = await evaluateAbstentionGate(
+        thread({ opReplies: [reply] }),
+        RAW,
+      );
+      expect(result.rule).not.toBe("op_confirmed_solved");
+    },
+  );
+
+  it.each(["[deleted]", "[removed]"])(
     "(d) OP author %j skips as no-concrete-opening (op_unavailable)",
     async (author) => {
       const result = await evaluateAbstentionGate(thread({ author }), RAW);
       expect(result.decision).toBe("skip");
       expect(result.reason).toBe("no-concrete-opening");
       expect(result.rule).toBe("op_unavailable");
+    },
+  );
+
+  it.each([undefined, null, "", "   "])(
+    "(d) omitted/blank author %j is NOT op_unavailable (ingestion may omit it)",
+    async (author) => {
+      const result = await evaluateAbstentionGate(thread({ author }), RAW);
+      expect(result.rule).not.toBe("op_unavailable");
+      expect(result.decision).toBe("surface");
     },
   );
 
@@ -278,7 +347,9 @@ describe("residual judge seam (ambiguous threads only)", () => {
       },
     });
     expect(result.decision).toBe("surface");
-    expect(result.rule).toBe("residual_unwired");
+    expect(result.rule).toBe("residual_error");
+    expect(result.gateStatus).toBe("error");
+    expect(result.errorReason).toContain("judge offline");
   });
 
   it("coerces a skip verdict with missing reason to insufficient-evidence", async () => {
@@ -389,6 +460,32 @@ describe("shadow mode + permanent exploration slice", () => {
     });
     expect(none.decision).toBe("skip");
   });
+
+  it("NaN exploration rate falls back to the default instead of disabling the slice", async () => {
+    let surfaced = 0;
+    for (let i = 0; i < 200; i += 1) {
+      const result = await evaluateAbstentionGate(
+        thread({ flair: "Solved", threadId: `t3_nan_${i}` }),
+        { mode: "enforce", explorationRate: Number.NaN },
+      );
+      if (result.decision === "surface") surfaced += 1;
+    }
+    expect(surfaced).toBeGreaterThanOrEqual(10);
+    expect(surfaced).toBeLessThanOrEqual(30);
+  });
+
+  it("NaN exploration rate samples exactly like the default configuration", async () => {
+    for (let i = 0; i < 50; i += 1) {
+      const probe = thread({ flair: "Solved", threadId: `t3_nan_cmp_${i}` });
+      const byDefault = await evaluateAbstentionGate(probe, { mode: "enforce" });
+      const byNaN = await evaluateAbstentionGate(probe, {
+        mode: "enforce",
+        explorationRate: Number.NaN,
+      });
+      expect(byNaN.decision).toBe(byDefault.decision);
+      expect(byNaN.explorationFlag).toBe(byDefault.explorationFlag);
+    }
+  });
 });
 
 describe("evaluateShadowOnFounderChoice (#91 side-panel pasted threads)", () => {
@@ -440,7 +537,9 @@ describe("review fix pass: malformed verdicts, interrogatives, calibration", () 
         judge: () => verdict as never,
       });
       expect(result.decision).toBe("surface");
-      expect(result.rule).toBe("residual_unwired");
+      expect(result.rule).toBe("residual_error");
+      expect(result.gateStatus).toBe("error");
+      expect(result.errorReason).toBeTruthy();
     },
   );
 
@@ -475,5 +574,104 @@ describe("review fix pass: malformed verdicts, interrogatives, calibration", () 
     expect(gate.shadowDecision).toBe("skip");
     expect(gate.researchLinksOnly).toBe(true);
     expect(probableFalseSkip).toBe(false);
+  });
+});
+
+describe("OctoSift status: surface | skip | error (never conflated)", () => {
+  it("records status 'skip' for a deterministic structural skip", async () => {
+    const result = await evaluateAbstentionGate(thread({ flair: "Solved" }), RAW);
+    expect(result.gateStatus).toBe("skip");
+    expect(result.errorReason).toBeUndefined();
+  });
+
+  it("records status 'surface' for a normally surfaced thread", async () => {
+    const result = await evaluateAbstentionGate(thread(), RAW);
+    expect(result.gateStatus).toBe("surface");
+    expect(result.errorReason).toBeUndefined();
+  });
+
+  it("records status 'skip' for a residual-judge skip, not 'error'", async () => {
+    const result = await evaluateAbstentionGate(thread(), {
+      ...RAW,
+      judge: () => ({
+        decision: "skip",
+        reason: "no-concrete-opening",
+        rationale: "rant",
+      }),
+    });
+    expect(result.gateStatus).toBe("skip");
+    expect(result.errorReason).toBeUndefined();
+  });
+
+  it("records status 'surface' for a residual-judge surface, not 'error'", async () => {
+    const result = await evaluateAbstentionGate(thread(), {
+      ...RAW,
+      judge: () => ({ decision: "surface", rationale: "open question" }),
+    });
+    expect(result.gateStatus).toBe("surface");
+  });
+
+  it("a throwing residual judge surfaces fail-open with status 'error' + errorReason", async () => {
+    const result = await evaluateAbstentionGate(thread(), {
+      ...RAW,
+      judge: () => {
+        throw new Error("judge offline");
+      },
+    });
+    expect(result.decision).toBe("surface");
+    expect(result.gateStatus).toBe("error");
+    expect(result.rule).toBe("residual_error");
+    expect(result.errorReason).toContain("judge offline");
+  });
+
+  it("a malformed residual verdict surfaces fail-open with status 'error'", async () => {
+    const result = await evaluateAbstentionGate(thread(), {
+      ...RAW,
+      judge: () => ({ decision: "banana" }) as never,
+    });
+    expect(result.decision).toBe("surface");
+    expect(result.gateStatus).toBe("error");
+    expect(result.errorReason).toBeTruthy();
+  });
+
+  it("an ingestion thread-load failure surfaces fail-open with status 'error'", async () => {
+    const result = await evaluateAbstentionGate(
+      thread({ loadError: "fetch failed: 502 from upstream" }),
+      RAW,
+    );
+    expect(result.decision).toBe("surface");
+    expect(result.gateStatus).toBe("error");
+    expect(result.rule).toBe("thread_load_error");
+    expect(result.errorReason).toContain("502");
+    expect(result.rule).not.toBe("op_confirmed_solved");
+  });
+
+  it("shadow mode keeps a load error as status 'error' and never hides the thread", async () => {
+    const result = await evaluateAbstentionGate(
+      thread({ loadError: "timeout" }),
+      { mode: "shadow" },
+    );
+    expect(result.decision).toBe("surface");
+    expect(result.gateStatus).toBe("error");
+    expect(result.errorReason).toContain("timeout");
+  });
+
+  it("shadow mode: a would-skip keeps status 'surface' with shadowDecision 'skip'", async () => {
+    const result = await evaluateAbstentionGate(thread({ flair: "Solved" }), {
+      mode: "shadow",
+    });
+    expect(result.decision).toBe("surface");
+    expect(result.gateStatus).toBe("surface");
+    expect(result.shadowDecision).toBe("skip");
+  });
+
+  it("enforce exploration slice surfaces with status 'surface', not 'skip'", async () => {
+    const result = await evaluateAbstentionGate(thread({ flair: "Solved" }), {
+      mode: "enforce",
+      explorationRate: 1,
+    });
+    expect(result.decision).toBe("surface");
+    expect(result.gateStatus).toBe("surface");
+    expect(result.originalGateDecision).toBe("skip");
   });
 });

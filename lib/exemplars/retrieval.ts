@@ -42,19 +42,33 @@ function jaccard(a: Set<string>, b: Set<string>): number {
  * excerpt+why+tags) + Jaccard(target tags, exemplar tags); zero-score
  * exemplars are dropped, ties break createdAt asc then id asc. Returns
  * structuredClone copies, never live references.
+ *
+ * Stage separation: the default `brief` stage never returns gate-stage
+ * exemplars, no_reply exemplars or exemplars without an excerpt, so gate
+ * training examples can never occupy the k<=2 brief-contrast slots. Pass
+ * `{ stage: "gate" }` to select gate-stage exemplars instead.
  */
 export function selectCompactContrastExemplars(
   target: ContrastTarget,
   trainExemplars: ExemplarView[],
-  options: { k?: 1 | 2 } = {},
+  options: { k?: 1 | 2; stage?: "gate" | "brief" } = {},
 ): ExemplarView[] {
   const k = Math.max(0, Math.min(options.k ?? 2, 2));
+  const stage = options.stage ?? "brief";
   const targetTokens = tokenSet(target.title, target.text, ...(target.tags ?? []));
   const targetTags = new Set((target.tags ?? []).map((tag) => tag.toLowerCase()));
   const targetCommunity = target.community.toLowerCase();
 
   return trainExemplars
     .filter((view) => view.split === "train" && eligibleForLearning(view))
+    .filter((view) => {
+      if (stage === "gate") return view.targetStage === "gate";
+      return (
+        view.targetStage !== "gate" &&
+        view.judgment !== "no_reply" &&
+        view.excerpt.trim().length > 0
+      );
+    })
     .map((view) => {
       const communityMatch =
         view.source.community.toLowerCase() === targetCommunity ? 2 : 0;
