@@ -22,7 +22,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["test/**/*.test.{ts,mts}"],
+    include: ["test/**/*.test.{ts,mts}", "packages/*/test/**/*.test.{ts,mts}"],
     // DO tests run in workerd via vitest.workers.config.ts; keep them out of
     // the Node lane, which has no cloudflare:test module.
     exclude: ["test/workers/**"],
