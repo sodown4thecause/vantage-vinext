@@ -45,9 +45,18 @@ export type GateThreadInput = {
   ageHours: number;
   /** Engagement metrics — stripped before any judge call, never a signal. */
   metrics?: Record<string, number>;
+  /**
+   * Set by ingestion when the thread itself could not be fetched/loaded.
+   * Surfaces fail-open with status "error" rather than masquerading as a
+   * normal surface or an already-answered skip.
+   */
+  loadError?: string | null;
 };
 
 export type GateMode = "shadow" | "enforce";
+
+/** OctoSift tri-state: never conflate a gate error with a real skip. */
+export type GateStatus = "surface" | "skip" | "error";
 
 /** What the residual judge sees: named structural fields only, no metrics. */
 export type ResidualJudgeInput = {
@@ -88,11 +97,15 @@ export type GateConfig = {
 export type GateResult = {
   decision: "surface" | "skip";
   reason: SkipReason | null;
-  /** Deterministic rule id, `residual_judge`, or `residual_unwired`. */
+  /** Deterministic rule id, `residual_judge`, `residual_error`, or `residual_unwired`. */
   rule: string | null;
   researchLinksOnly: boolean;
   rationale: string;
   mode: GateMode;
+  /** Effective outcome: a gate error is never reported as a skip. */
+  gateStatus: GateStatus;
+  /** Present only when gateStatus === "error"; the fail-open reason. */
+  errorReason?: string;
   /** Shadow mode: the raw gate decision before shadow surfacing. */
   shadowDecision?: "surface" | "skip";
   /** Enforce mode: surfaced only via the permanent exploration slice. */
@@ -121,7 +134,7 @@ function explorationBucket(community: string, threadId: string): number {
 const SOLVED_FLAIRS = new Set(["solved", "answered", "resolved"]);
 const REMOVED_MARKERS = new Set(["[deleted]", "[removed]"]);
 
-/** Affirmative OP resolution confirmations (sentence-level, case-insensitive). */
+/** Affirmative OP resolution confirmations (clause-level, case-insensitive). */
 const OP_CONFIRM_PATTERNS: RegExp[] = [
   /\b(?:thanks|thank you|ty)[,.!]?\s+(?:that|this|it) worked\b/i,
   /\b(?:that|this|it) worked\b/i,
@@ -130,22 +143,62 @@ const OP_CONFIRM_PATTERNS: RegExp[] = [
   /\b(?:problem|issue) (?:is )?solved\b/i,
   /^\s*solved\s*$/i,
 ];
-/** Precision first: any negation in the same sentence voids the confirmation. */
+/** Precision first: any negation in the same clause voids a confirmation. */
 const NEGATION =
-  /\b(?:not|no|never|still|hasn't|haven't|hadn't|didn't|doesn't|don't|isn't|wasn't|aren't|won't|can't|couldn't)\b/i;
-/** A later relapse in the same reply voids an earlier confirmation. */
+  /\b(?:not|no|never|still|hasn't|haven't|hadn't|didn't|doesn't|don't|isn't|wasn't|aren't|won't|can't|couldn't|wouldn't)\b/i;
+/**
+ * Conditional, hypothetical, hedged or third-party phrasing is never a
+ * first-person confirmation: "If this worked...", "it worked for another
+ * user", "I assumed it worked", "wish this worked", "would have worked".
+ */
+const UNRELIABLE =
+  /\b(?:if|would|wouldn't|could have|should have|might|may have|maybe|perhaps|probably|suppose|supposed|supposing|assume|assumed|assuming|wish|unless|whether|hypothetical|in theory|i think|i guess|i believe|not sure|another (?:user|person|guy|dev)|someone else|somebody else|for them|for him|for her|for another|for a friend|they|their|them)\b/i;
+/**
+ * Relapse / still-broken language. Evaluated in order across ALL replies so a
+ * later relapse supersedes an earlier confirmation (and vice versa).
+ */
 const RELAPSE =
-  /\b(?:broken again|broke again|stopped working|not anymore|no longer works)\b|\b(?:but|now|today)\b[^.!?\n]*\b(?:broken|crashes?)\b/i;
+  /\b(?:broke|broken|breaks|crash(?:ed|es|ing)?|fail(?:ed|s|ing)?|stopped working|not working|doesn't work|didn't work|don't work|no longer|not anymore|still (?:broken|failing|fails|not|doesn't|does not|seeing|getting|happening|an issue|having|there)|spoke too soon|never ?mind|regress(?:ed|ion)?|relapsed|came back)\b/i;
+
+type Clause = { text: string; question: boolean };
+
+/**
+ * Sentence and clause segmentation: sentence punctuation is preserved for the
+ * question test, while conjunctions/commas separate the ordered claims inside
+ * one sentence ("didn't work at first, but now it worked").
+ */
+function opClauses(reply: string): Clause[] {
+  const out: Clause[] = [];
+  for (const match of reply.matchAll(/([^.!?\n]+)([.!?]*)/g)) {
+    const question = match[2].includes("?");
+    for (const piece of match[1].split(
+      /\b(?:but|however|though|although|yet|then)\b|[,;]/i,
+    )) {
+      const text = piece.trim();
+      if (text) out.push({ text, question });
+    }
+  }
+  return out;
+}
 
 function opConfirmedSolved(replies: string[]): boolean {
-  return replies.some((reply) => {
-    if (RELAPSE.test(reply)) return false;
-    for (const [, sentence, punctuation] of reply.matchAll(/([^.!?\n]+)([.!?]*)/g)) {
-      if (punctuation.includes("?") || NEGATION.test(sentence)) continue;
-      if (OP_CONFIRM_PATTERNS.some((pattern) => pattern.test(sentence))) return true;
+  let confirmed = false;
+  // Chronological across ALL replies: the latest resolution state wins, so a
+  // later "It broke again" overrides an earlier "fixed it".
+  for (const reply of replies) {
+    for (const clause of opClauses(reply)) {
+      if (RELAPSE.test(clause.text)) {
+        confirmed = false;
+        continue;
+      }
+      if (clause.question) continue;
+      if (NEGATION.test(clause.text) || UNRELIABLE.test(clause.text)) continue;
+      if (OP_CONFIRM_PATTERNS.some((pattern) => pattern.test(clause.text))) {
+        confirmed = true;
+      }
     }
-    return false;
-  });
+  }
+  return confirmed;
 }
 
 function isRemovedMarker(value: string): boolean {
@@ -153,8 +206,10 @@ function isRemovedMarker(value: string): boolean {
 }
 
 function opUnavailable(thread: GateThreadInput): boolean {
-  const author = thread.author?.trim() ?? "";
-  if (author === "" || isRemovedMarker(author)) return true;
+  const author = thread.author?.trim();
+  // Only an explicit removal marker means the OP is gone. An omitted author is
+  // a normal ingestion shape and must never silently skip every thread.
+  if (author && isRemovedMarker(author)) return true;
   const body = thread.body.trim();
   return body === "" || isRemovedMarker(body);
 }
@@ -162,7 +217,7 @@ function opUnavailable(thread: GateThreadInput): boolean {
 type RawDecision = Pick<
   GateResult,
   "decision" | "reason" | "rule" | "researchLinksOnly" | "rationale"
->;
+> & { errorReason?: string };
 
 function skip(
   reason: SkipReason,
@@ -171,6 +226,23 @@ function skip(
   researchLinksOnly = false,
 ): RawDecision {
   return { decision: "skip", reason, rule, researchLinksOnly, rationale };
+}
+
+/** Fail-open error outcome: surfaced, but explicitly not a normal surface. */
+function errorDecision(reason: string, rule: string): RawDecision {
+  return {
+    decision: "surface",
+    reason: null,
+    rule,
+    researchLinksOnly: false,
+    rationale: `Gate error (${rule}): ${reason}. Surfacing fail-open.`,
+    errorReason: reason,
+  };
+}
+
+function errorMessage(error: unknown): string {
+  if (error instanceof Error && error.message) return error.message;
+  return String(error ?? "unknown error");
 }
 
 /** Structural rules in pinned order; null means the residual must judge. */
@@ -250,22 +322,26 @@ async function residualDecision(
   config: GateConfig,
 ): Promise<RawDecision> {
   if (!config.judge) return UNWIRED;
+  let verdict: JudgeVerdict;
   try {
-    const verdict = await config.judge(residualJudgeInput(thread));
-    const decision = verdict?.decision;
-    if (decision !== "surface" && decision !== "skip") return UNWIRED;
-    const skipReason = isSkipReason(verdict.reason) ? verdict.reason : "insufficient-evidence";
-    return {
-      decision,
-      reason: decision === "skip" ? skipReason : null,
-      rule: "residual_judge",
-      researchLinksOnly: false,
-      rationale: String(verdict.rationale ?? ""),
-    };
-  } catch {
-    // Fail-closed on skipping: a broken judge never hides a thread.
-    return UNWIRED;
+    verdict = await config.judge(residualJudgeInput(thread));
+  } catch (error) {
+    // Fail-open: a broken judge never hides a thread, but it is an error
+    // outcome, not a normal surface and never an already-answered skip.
+    return errorDecision(errorMessage(error), "residual_error");
   }
+  const decision = verdict?.decision;
+  if (decision !== "surface" && decision !== "skip") {
+    return errorDecision("judge returned a malformed verdict", "residual_error");
+  }
+  const skipReason = isSkipReason(verdict.reason) ? verdict.reason : "insufficient-evidence";
+  return {
+    decision,
+    reason: decision === "skip" ? skipReason : null,
+    rule: "residual_judge",
+    researchLinksOnly: false,
+    rationale: String(verdict.rationale ?? ""),
+  };
 }
 
 export async function evaluateAbstentionGate(
@@ -273,39 +349,50 @@ export async function evaluateAbstentionGate(
   config: GateConfig = {},
 ): Promise<GateResult> {
   const mode = config.mode ?? "shadow";
-  const raw: RawDecision =
-    structuralRules(thread, config) ?? (await residualDecision(thread, config));
+  const loadError = thread.loadError?.trim();
+  const raw: RawDecision = loadError
+    ? errorDecision(loadError, "thread_load_error")
+    : structuralRules(thread, config) ??
+      (await residualDecision(thread, config));
 
   if (mode === "shadow") {
     return {
       ...raw,
       decision: "surface",
       mode,
+      gateStatus: raw.errorReason ? "error" : "surface",
       shadowDecision: raw.decision,
     };
+  }
+  if (raw.errorReason) {
+    return { ...raw, mode, gateStatus: "error" };
   }
   // Permanent exploration slice: ~10% of would-skips stay visible (flagged)
   // forever, so the gate never censors its own training data and the
   // false-skip rate stays measurable.
   if (raw.decision === "skip") {
-    const rate = Math.min(
-      1,
-      Math.max(0, config.explorationRate ?? DEFAULT_EXPLORATION_RATE),
-    );
+    // Non-finite rates (NaN/Infinity) fall back to the default rather than
+    // silently disabling the slice; finite values still clamp into [0,1].
+    const configured = config.explorationRate;
+    const rate = Number.isFinite(configured)
+      ? (configured as number)
+      : DEFAULT_EXPLORATION_RATE;
+    const clamped = Math.min(1, Math.max(0, rate));
     const inSlice =
       explorationBucket(thread.community, thread.threadId) <
-      Math.round(rate * 100);
+      Math.round(clamped * 100);
     if (inSlice) {
       return {
         ...raw,
         decision: "surface",
         mode,
+        gateStatus: "surface",
         explorationFlag: true,
         originalGateDecision: "skip",
       };
     }
   }
-  return { ...raw, mode };
+  return { ...raw, mode, gateStatus: raw.decision };
 }
 
 export type FounderChoiceShadowResult = {

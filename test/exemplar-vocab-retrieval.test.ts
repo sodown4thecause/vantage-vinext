@@ -137,8 +137,11 @@ function view(p: {
   useForLearning?: boolean;
   status?: "saved" | "excluded";
   createdAt?: string;
+  judgment?: "preferred" | "no_reply";
+  targetStage?: "gate" | "brief";
 } = {}): ExemplarView {
   seq += 1;
+  const judgment = p.judgment ?? "preferred";
   return {
     id: `ex-${String(seq).padStart(4, "0")}`,
     source: {
@@ -147,8 +150,12 @@ function view(p: {
       permalink: `https://reddit.com/r/SaaS/comments/t3_${seq}`,
       postedAt: "2026-05-01T00:00:00.000Z",
     },
-    excerpt: p.excerpt ?? "point them to the rollback section for token validity",
-    judgment: "preferred",
+    excerpt:
+      p.excerpt ??
+      (judgment === "no_reply"
+        ? ""
+        : "point them to the rollback section for token validity"),
+    judgment,
     why: p.why ?? "concrete diagnosis of the token migration question",
     tags: p.tags ?? [],
     consent: { consentToStore: true, useForLearning: p.useForLearning ?? true },
@@ -158,6 +165,7 @@ function view(p: {
     status: p.status ?? "saved",
     split: p.split ?? "train",
     createdAt: p.createdAt ?? "2026-05-01T00:00:00.000Z",
+    ...(p.targetStage ? { targetStage: p.targetStage } : {}),
   };
 }
 
@@ -314,5 +322,77 @@ describe("review fix pass: mechanical k clamp + untrusted feedback types", () =>
         reason: 42,
       } as unknown as FounderFeedback),
     ).toBeNull();
+  });
+
+  it.each([null, undefined, 42, "skip", true])(
+    "malformed feedback payload %j returns null without throwing",
+    (payload) => {
+      expect(
+        routeFounderFeedback(payload as unknown as FounderFeedback),
+      ).toBeNull();
+    },
+  );
+});
+
+describe("gate-stage exemplars never enter brief contrast retrieval", () => {
+  it("excludes a highly similar gate no_reply exemplar from default brief retrieval", () => {
+    const gateExample = view({
+      targetStage: "gate",
+      judgment: "no_reply",
+      why: "tokens expiring during auth migration rollback — no reply was right",
+    });
+    const brief = view({ excerpt: "token migration advice" });
+    const result = selectCompactContrastExemplars(target, [gateExample, brief]);
+    expect(result.map((v) => v.id)).toEqual([brief.id]);
+  });
+
+  it("never lets a gate exemplar occupy a k<=2 brief slot even when it outranks everything", () => {
+    const gateExample = view({
+      targetStage: "gate",
+      judgment: "no_reply",
+      why: "tokens expiring during auth migration rollback existing tokens",
+    });
+    const pool = [gateExample, view({ excerpt: "generic agreement" })];
+    expect(selectCompactContrastExemplars(target, pool)).toHaveLength(1);
+    expect(
+      selectCompactContrastExemplars(target, pool).map((v) => v.id),
+    ).not.toContain(gateExample.id);
+  });
+
+  it("excludes no_reply exemplars from brief retrieval even without a targetStage", () => {
+    const noReply = view({
+      judgment: "no_reply",
+      why: "tokens expiring during auth migration rollback",
+    });
+    const brief = view({ excerpt: "token migration advice" });
+    const result = selectCompactContrastExemplars(target, [noReply, brief]);
+    expect(result.map((v) => v.id)).toEqual([brief.id]);
+  });
+
+  it("excludes preferred exemplars with an empty excerpt from brief retrieval", () => {
+    const empty = view({ excerpt: "" });
+    const brief = view({ excerpt: "token migration advice" });
+    const result = selectCompactContrastExemplars(target, [empty, brief]);
+    expect(result.map((v) => v.id)).toEqual([brief.id]);
+  });
+
+  it("keeps backward compatibility: no targetStage + preferred excerpt stays eligible", () => {
+    const legacy = view({ excerpt: "token migration advice" });
+    expect(selectCompactContrastExemplars(target, [legacy])).toHaveLength(1);
+  });
+
+  it("explicit stage:'gate' selects gate-stage exemplars for gate training", () => {
+    const gateExample = view({
+      targetStage: "gate",
+      judgment: "no_reply",
+      why: "tokens expiring during auth migration rollback",
+    });
+    const brief = view({ excerpt: "token migration advice" });
+    const result = selectCompactContrastExemplars(
+      target,
+      [gateExample, brief],
+      { stage: "gate" },
+    );
+    expect(result.map((v) => v.id)).toEqual([gateExample.id]);
   });
 });

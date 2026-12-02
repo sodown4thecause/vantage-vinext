@@ -42,6 +42,8 @@ export type FounderFeedback =
 export function routeFounderFeedback(
   feedback: FounderFeedback,
 ): "gate" | "brief" | null {
+  // Untrusted payloads: null/undefined/non-object input stays unlabeled.
+  if (feedback == null || typeof feedback !== "object") return null;
   if (feedback.kind === "skip") {
     // Runtime guard: untrusted callers cannot inject out-of-enum reasons.
     return isSkipReason(feedback.skipReason) ? "gate" : null;
