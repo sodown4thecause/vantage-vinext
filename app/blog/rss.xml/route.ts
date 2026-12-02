@@ -23,7 +23,9 @@ export function GET(): Response {
   const posts = getAllPosts();
   const items = posts
     .map((post) => {
-      const url = absoluteUrl(`/blog/${post.slug}`);
+      // post.slug is untrusted frontmatter: encode it as a path segment
+      // before the XML escaping so a "?" or space cannot rewrite the URL.
+      const url = absoluteUrl(`/blog/${encodeURIComponent(post.slug)}`);
       return [
         "    <item>",
         `      <title>${xml(post.title)}</title>`,

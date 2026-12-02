@@ -11,10 +11,13 @@ const DEFAULT_SITE_URL = "https://contextfor.dev";
 /**
  * Absolute origin for canonical URLs, sitemaps and feeds. SITE_URL wins, then
  * the two NEXT_PUBLIC_* names left over from earlier deploys. Unparseable
- * values are skipped, not trusted: the root layout builds
- * `new URL(siteUrl())` at import time, so one bad env var must never 500
- * every page. Deliberately not mirrored from `lib/auth/server.ts`, whose
- * baseURL has its own BETTER_AUTH_URL-first chain and a localhost default.
+ * values — and anything that is not an http(s) web origin, like mailto: —
+ * are skipped, not trusted; a qualifying value contributes only its bare
+ * origin, so absoluteUrl() can never concatenate a stray path or query into
+ * a public URL. The root layout builds `new URL(siteUrl())` at import time,
+ * so one bad env var must never 500 every page. Deliberately not mirrored
+ * from `lib/auth/server.ts`, whose baseURL has its own BETTER_AUTH_URL-first
+ * chain and a localhost default.
  */
 export function siteUrl(): string {
   for (const candidate of [
@@ -25,11 +28,12 @@ export function siteUrl(): string {
     const value = candidate?.trim();
     if (!value) continue;
     try {
-      new URL(value);
+      const url = new URL(value);
+      if (url.protocol !== "http:" && url.protocol !== "https:") continue;
+      return url.origin;
     } catch {
       continue;
     }
-    return value.replace(/\/+$/, "");
   }
   return DEFAULT_SITE_URL;
 }

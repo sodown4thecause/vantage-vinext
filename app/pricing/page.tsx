@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { SiteHeader } from "@/components/site-header";
 
@@ -38,17 +39,17 @@ export default function PricingPage() {
           <p className="text-lg leading-8 text-slate-700">
             There are no paid plans during the pilot and checkout is disabled.
             If you are waiting on pricing news, the{" "}
-            <a className="font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-600" href="/blog">
+            <Link className="font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-600" href="/blog">
               notes
-            </a>{" "}
+            </Link>{" "}
             are where we will publish it.
           </p>
-          <a
+          <Link
             className="w-fit rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-600"
             href="/sign-in"
           >
             Sign in with an email code
-          </a>
+          </Link>
         </section>
       </div>
     </main>

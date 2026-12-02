@@ -58,7 +58,13 @@ const draft: BlogPost = {
   readingMinutes: 1,
 };
 
-vi.mock("content-collections", () => ({ allPosts: [older, newer, draft] }));
+/**
+ * Shared mock collection. Tests may swap an entry for a hostile-input probe
+ * before importing a route; beforeEach restores the baseline three.
+ */
+const posts: BlogPost[] = [older, newer, draft];
+
+vi.mock("content-collections", () => ({ allPosts: posts }));
 
 const ORIGINAL_ENV: Record<string, string | undefined> = {
   NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
@@ -75,6 +81,8 @@ afterEach(() => {
 
 beforeEach(() => {
   vi.resetModules();
+  posts.length = 0;
+  posts.push(older, newer, draft);
 });
 
 
@@ -177,8 +185,15 @@ describe("/robots.txt", () => {
       "Google-Extended",
       "Applebot-Extended",
     ]) {
-      expect(body).toContain(`User-agent: ${agent}`);
-      expect(body).toMatch(new RegExp(`User-agent: ${agent}[\\s\\S]*?Allow: /`));
+      // A crawler's policy is its own blank-line-separated paragraph: an
+      // "Allow: /" anywhere else in the file must not satisfy this check
+      // (the previous [\s\S]*? regex could cross paragraph boundaries).
+      const paragraph = body
+        .split("\n\n")
+        .find((block) => block.startsWith(`User-agent: ${agent}\n`));
+      expect(paragraph, `${agent} must have its own policy paragraph`).toBeDefined();
+      expect(paragraph, `${agent} policy`).toContain("Allow: /");
+      expect(paragraph, `${agent} policy`).toContain("Disallow: /api/");
     }
   });
 });
@@ -212,15 +227,31 @@ describe("/sitemap.xml", () => {
     expect(xml).not.toContain("/api/");
   });
 
-  it("XML-escapes <loc> and <lastmod> when the origin URL carries an ampersand", async () => {
-    process.env.NEXT_PUBLIC_APP_URL = "https://example.dev/?utm_a=1&b=2";
+  it("URL-encodes the post slug as a path segment so hostile frontmatter cannot rewrite the loc URL", async () => {
+    // post.slug is untrusted frontmatter: a raw "?"/space would inject a
+    // query or break the <loc> (cubic review). Encode the segment before
+    // the existing XML escaping.
+    posts[1] = { ...newer, slug: "weird slug?x=1" };
+    process.env.NEXT_PUBLIC_APP_URL = "https://example.dev";
     const { GET } = await import("@/app/sitemap.xml/route");
     const xml = await (await GET()).text();
 
-    expect(xml).toContain("<loc>https://example.dev/?utm_a=1&amp;b=2/</loc>");
-    expect(xml).toContain("<loc>https://example.dev/?utm_a=1&amp;b=2/blog</loc>");
+    expect(xml).toContain("<loc>https://example.dev/blog/weird%20slug%3Fx%3D1</loc>");
+    expect(xml).not.toContain("?x=1");
+  });
+
+  it("strips any path/query from the configured origin so every <loc> stays a clean absolute URL", async () => {
+    process.env.NEXT_PUBLIC_APP_URL = "https://example.dev/promo?utm_a=1&b=2";
+    const { GET } = await import("@/app/sitemap.xml/route");
+    const xml = await (await GET()).text();
+
+    expect(xml).toContain("<loc>https://example.dev/</loc>");
+    expect(xml).toContain("<loc>https://example.dev/blog</loc>");
+    // A configured origin with a query must never leak into a <loc> as a
+    // string-suffix base (cubic review: absoluteUrl must never break).
+    expect(xml).not.toContain("?utm_a=1");
     expect(xml).not.toContain("&b=");
-    // Escaping must not mangle plain dates.
+    // Origin stripping must not mangle plain dates.
     expect(xml).toContain("<lastmod>2026-11-08</lastmod>");
   });
 });
@@ -265,6 +296,24 @@ describe("/llms.txt", () => {
       expect(served, `llms.txt links unserved path ${path}`).toContain(path);
     }
   });
+
+  it("escapes Markdown link syntax and flattens newlines so every post stays one discoverable link", async () => {
+    // Frontmatter is untrusted: a title with brackets/backslashes would
+    // break the note's Markdown link, and a newline in title or description
+    // would split one entry across lines (cubic review P2).
+    posts[1] = {
+      ...newer,
+      title: "Weird \\ title [with] brackets",
+      description: "Line one\nLine two",
+    };
+    process.env.NEXT_PUBLIC_APP_URL = "https://example.dev";
+    const { GET } = await import("@/app/llms.txt/route");
+    const body = await (await GET()).text();
+
+    expect(body).toContain(
+      "- [Weird \\\\ title \\[with\\] brackets](https://example.dev/blog/fixture-post): Line one Line two",
+    );
+  });
 });
 
 describe("/blog/rss.xml", () => {
@@ -302,17 +351,30 @@ describe("/blog/rss.xml", () => {
     expect(body).not.toMatch(/vantage/i);
   });
 
-  it("XML-escapes item links, guids, the channel link and the atom:link href", async () => {
-    process.env.NEXT_PUBLIC_APP_URL = "https://example.dev/?utm_a=1&b=2";
+  it("URL-encodes the post slug as a path segment so hostile frontmatter cannot rewrite the item URL", async () => {
+    posts[1] = { ...newer, slug: "weird slug?x=1" };
+    process.env.NEXT_PUBLIC_APP_URL = "https://example.dev";
     const { GET } = await import("@/app/blog/rss.xml/route");
     const body = await (await GET()).text();
 
-    expect(body).toContain("<link>https://example.dev/?utm_a=1&amp;b=2/blog</link>");
     expect(body).toContain(
-      '<guid isPermaLink="true">https://example.dev/?utm_a=1&amp;b=2/blog/fixture-post</guid>',
+      '<guid isPermaLink="true">https://example.dev/blog/weird%20slug%3Fx%3D1</guid>',
     );
-    expect(body).toContain('<atom:link href="https://example.dev/?utm_a=1&amp;b=2/blog/rss.xml"');
-    // No raw ampersand anywhere once URLs flow through xml().
+    expect(body).not.toContain("?x=1");
+  });
+
+  it("strips any path/query from the configured origin so links, guids and atom:link stay clean", async () => {
+    process.env.NEXT_PUBLIC_APP_URL = "https://example.dev/promo?utm_a=1&b=2";
+    const { GET } = await import("@/app/blog/rss.xml/route");
+    const body = await (await GET()).text();
+
+    expect(body).toContain("<link>https://example.dev/blog</link>");
+    expect(body).toContain(
+      '<guid isPermaLink="true">https://example.dev/blog/fixture-post</guid>',
+    );
+    expect(body).toContain('<atom:link href="https://example.dev/blog/rss.xml"');
+    // A configured origin with a query must never leak into a feed URL.
+    expect(body).not.toContain("?utm_a=1");
     expect(body).not.toContain("&b=");
   });
 });
@@ -346,6 +408,12 @@ describe("absolute canonical metadata", () => {
   });
 
   it("stays importable, on the hosted origin, when the configured URL is unparseable", async () => {
+    // Hermetic scenario (cubic review): clear every origin var first, or an
+    // ambient NEXT_PUBLIC_* from the run environment would satisfy the
+    // SITE_URL fallback and pin the test to a machine's env.
+    delete process.env.SITE_URL;
+    delete process.env.NEXT_PUBLIC_SITE_URL;
+    delete process.env.NEXT_PUBLIC_APP_URL;
     process.env.SITE_URL = "https://ex ample";
     const { metadata } = await import("@/app/layout");
     expect(metadata.metadataBase).toBeInstanceOf(URL);
@@ -440,6 +508,11 @@ describe("public site identity", () => {
   });
 
   it("skips unparseable URLs so the root layout can never 500 on a bad env var", async () => {
+    // Hermetic scenario (cubic review): clear every origin var first, or an
+    // ambient NEXT_PUBLIC_SITE_URL would surface in the second assertion.
+    delete process.env.SITE_URL;
+    delete process.env.NEXT_PUBLIC_SITE_URL;
+    delete process.env.NEXT_PUBLIC_APP_URL;
     const { siteUrl } = await import("@/lib/site");
     process.env.NEXT_PUBLIC_APP_URL = "https://valid.example";
     process.env.SITE_URL = "https://ex ample";
@@ -447,6 +520,22 @@ describe("public site identity", () => {
     process.env.SITE_URL = "not a url";
     delete process.env.NEXT_PUBLIC_APP_URL;
     expect(siteUrl()).toBe("https://contextfor.dev");
+  });
+
+  it("keeps only real http(s) web origins, dropping any path, query or credentials", async () => {
+    // new URL() parses mailto:/ftp:/data: too, but only http(s) is a web
+    // origin; and absoluteUrl() string-concatenates, so a configured origin
+    // carrying a path or query would corrupt every sitemap, feed and llms
+    // link built from it (cubic review: return the bare origin).
+    const { siteUrl } = await import("@/lib/site");
+    process.env.SITE_URL = "https://site.example/some/path?utm=1";
+    expect(siteUrl()).toBe("https://site.example");
+    process.env.SITE_URL = "mailto:support@contextfor.dev";
+    process.env.NEXT_PUBLIC_SITE_URL = "https://public-site.example";
+    expect(siteUrl()).toBe("https://public-site.example");
+    process.env.NEXT_PUBLIC_SITE_URL = "ftp://files.example.test";
+    process.env.NEXT_PUBLIC_APP_URL = "https://app.example";
+    expect(siteUrl()).toBe("https://app.example");
   });
 
   it("builds absolute URLs for feeds, sitemaps and llms.txt", async () => {

@@ -27,7 +27,9 @@ export function GET(): Response {
       : [{ loc: absoluteUrl("/blog") }]),
     { loc: absoluteUrl("/pricing") },
     ...posts.map((post) => ({
-      loc: absoluteUrl(`/blog/${post.slug}`),
+      // post.slug is untrusted frontmatter: encode it as a path segment
+      // before the XML escaping so a "?" or space cannot rewrite the loc.
+      loc: absoluteUrl(`/blog/${encodeURIComponent(post.slug)}`),
       lastmod: post.date,
     })),
   ];

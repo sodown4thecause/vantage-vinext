@@ -2,6 +2,24 @@ import { getAllPosts } from "@/lib/blog";
 import { SITE_NAME, absoluteUrl } from "@/lib/site";
 
 /**
+ * Frontmatter is untrusted. A title carrying backslashes or brackets would
+ * terminate the Markdown link early, and a newline in title or description
+ * would split one note entry across lines, so answer engines would lose the
+ * link. Backslashes double first so the escapes added next survive.
+ */
+function mdLinkText(text: string): string {
+  return text
+    .replace(/\\/g, "\\\\")
+    .replace(/[\[\]]/g, "\\$&")
+    .replace(/\r?\n/g, " ");
+}
+
+/** Description is plain text: only newlines need flattening. */
+function mdPlainText(text: string): string {
+  return text.replace(/\r?\n/g, " ");
+}
+
+/**
  * llms.txt (https://llmstxt.org): a plain summary of the site for language
  * models and answer engines. Same shape as the OpenNext baseline, with copy
  * pinned to what this candidate actually serves — every link below resolves,
@@ -30,7 +48,7 @@ export function GET(): Response {
     "",
     ...posts.map(
       (post) =>
-        `- [${post.title}](${absoluteUrl(`/blog/${post.slug}`)}): ${post.description}`,
+        `- [${mdLinkText(post.title)}](${absoluteUrl(`/blog/${post.slug}`)}): ${mdPlainText(post.description)}`,
     ),
     "",
     "## Resources",

@@ -56,9 +56,9 @@ Branding leaks (public only): `app/sign-in/page.tsx:22`, `app/blog/page.tsx:9`, 
 ### Task 1: `lib/site.ts` public identity helper
 
 **Files:** Create `lib/site.ts`; Test `test/public-route-parity.test.ts` (new).
-**Produces:** `SITE_NAME = "ContextForDev"`, `siteUrl(): string` (`NEXT_PUBLIC_APP_URL` || `https://contextfor.dev`, trailing slashes stripped), `absoluteUrl(path = "/"): string`.
+**Produces:** `SITE_NAME = "ContextForDev"`, `siteUrl(): string` (`SITE_URL` ?? `NEXT_PUBLIC_SITE_URL` ?? `NEXT_PUBLIC_APP_URL`, http/https candidates only, bare origin returned; `https://contextfor.dev` default), `absoluteUrl(path = "/"): string`.
 
-- [ ] RED: `site identity` describe — SITE_NAME is "ContextForDev"; siteUrl honors `NEXT_PUBLIC_APP_URL` and strips trailing `/`; absoluteUrl joins base + path. Env saved/restored.
+- [ ] RED: `site identity` describe — SITE_NAME is "ContextForDev"; siteUrl resolves the `SITE_URL` ?? `NEXT_PUBLIC_SITE_URL` ?? `NEXT_PUBLIC_APP_URL` chain, keeps only http(s) candidates and returns the bare origin; absoluteUrl joins base + path. Env saved/restored.
 - [ ] Run: `pnpm exec vitest run test/public-route-parity.test.ts` → FAIL (module not found).
 - [ ] GREEN: implement `lib/site.ts` (pattern: `lib/auth/server.ts:25-28` env fallback).
 - [ ] Re-run → PASS. Commit.
