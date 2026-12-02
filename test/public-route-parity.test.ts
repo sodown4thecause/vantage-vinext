@@ -238,6 +238,42 @@ describe("/llms.txt", () => {
   });
 });
 
+describe("/blog/rss.xml", () => {
+  it("serves a well-formed RSS 2.0 feed of the published posts", async () => {
+    process.env.NEXT_PUBLIC_APP_URL = "https://example.dev";
+    const { GET } = await import("@/app/blog/rss.xml/route");
+
+    const res = GET();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("application/rss+xml");
+    const body = await res.text();
+
+    expect(body.startsWith("<?xml")).toBe(true);
+    expect(body).toContain('<rss version="2.0"');
+    expect(body.match(/<channel>/g)).toHaveLength(1);
+    expect(body.match(/<item>/g)).toHaveLength(2);
+    // Newest post first, RFC-822 dates, absolute permalink guids.
+    expect(body).toContain("<pubDate>Sun, 08 Nov 2026 00:00:00 GMT</pubDate>");
+    expect(body).toContain(
+      "<guid isPermaLink=\"true\">https://example.dev/blog/fixture-post</guid>",
+    );
+    expect(body.indexOf("fixture-post")).toBeLessThan(body.indexOf("older-post"));
+  });
+
+  it("escapes XML in titles and hides drafts", async () => {
+    const { GET } = await import("@/app/blog/rss.xml/route");
+    const body = await (await GET()).text();
+
+    expect(body).toContain("<title>Q&amp;A &lt;test&gt; &amp; fixtures</title>");
+    expect(body).not.toContain("secret-draft");
+    // Compiled post HTML rides inside CDATA, raw, not XML-escaped.
+    expect(body).toContain(
+      "<content:encoded><![CDATA[<h2>Fixture body</h2>]]></content:encoded>",
+    );
+    expect(body).not.toMatch(/vantage/i);
+  });
+});
+
 describe("public site identity", () => {
   it("uses the hosted service name, not the internal repo name", async () => {
     const { SITE_NAME } = await import("@/lib/site");
