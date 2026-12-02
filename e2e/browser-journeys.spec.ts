@@ -62,6 +62,20 @@ test.describe("public pages", () => {
     const response = await page.goto("/", { waitUntil: "load" });
     expect(response?.status()).toBe(200);
 
+    // #96 review P1: the built document must publish ABSOLUTE canonical and
+    // og:url. The root layout's metadataBase resolves the page's relative "/"
+    // values; vinext renders the root path in origin form (no trailing slash).
+    const canonicalHref = await page.$eval(
+      'link[rel="canonical"]',
+      (el) => el.getAttribute("href"),
+    );
+    expect(canonicalHref).toBe("https://contextfor.dev");
+    const ogUrlContent = await page.$eval(
+      'meta[property="og:url"]',
+      (el) => el.getAttribute("content"),
+    );
+    expect(ogUrlContent).toBe("https://contextfor.dev");
+
     // SiteHeader sits inside <main>, so <header> is not a banner landmark here;
     // assert the wordmark link and the labelled nav a user actually sees.
     await expect(page.getByRole("link", { name: "ContextForDev", exact: true })).toBeVisible();
