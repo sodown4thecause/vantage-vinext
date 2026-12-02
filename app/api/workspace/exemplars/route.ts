@@ -9,7 +9,7 @@ import { authorizeWorkspace } from "@/lib/workspace/access";
 const sourceSchema = z.object({
   community: z.string().trim().min(1).max(60),
   threadId: z.string().trim().min(1).max(200),
-  permalink: z.url(),
+  permalink: z.url({ protocol: /^https?$/ }),
   postedAt: z.iso.datetime(),
 });
 

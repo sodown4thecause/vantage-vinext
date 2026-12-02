@@ -1,10 +1,16 @@
 import { memoryBackend } from "@/lib/workspace/access";
-import type {
-  ExemplarMetrics,
-  ExemplarSplit,
-  ExemplarView,
-  SaveExemplarInput,
+import {
+  canonicalizePermalink,
+  type ExemplarMetrics,
+  type ExemplarSplit,
+  type ExemplarView,
+  type SaveExemplarInput,
 } from "./types";
+
+// The canonicalizer lives in the dependency-free contract module (types.ts)
+// so downstream #90 / eval suites reuse one implementation; re-exported here
+// to keep the original import path working.
+export { canonicalizePermalink };
 
 /**
  * Workspace-scoped exemplar store (issue #89).
@@ -26,24 +32,10 @@ export class DuplicatePermalinkError extends Error {
   }
 }
 
-/** Params that never identify a comment; identity params (HN `id`) survive. */
-const TRACKING_PARAMS = new Set(["fbclid", "gclid", "ref"]);
-
-/** Lowercase host, drop fragment/tracking params/trailing slash; sort params. */
-export function canonicalizePermalink(raw: string): string {
-  const url = new URL(raw);
-  url.hash = "";
-  for (const key of [...url.searchParams.keys()]) {
-    if (key.startsWith("utm_") || TRACKING_PARAMS.has(key)) {
-      url.searchParams.delete(key);
-    }
-  }
-  url.searchParams.sort();
-  const text = url.toString();
-  return url.pathname !== "/" && text.endsWith("/") ? text.slice(0, -1) : text;
-}
-
-/** FNV-1a over community+thread only; time is deliberately not an input. */
+/**
+ * FNV-1a over community+thread only; time is deliberately not an input.
+ * Pinned split contract: see ExemplarSplit in ./types.ts — do not reseed.
+ */
 export function splitForThread(community: string, threadId: string): ExemplarSplit {
   let hash = 0x811c9dc5;
   const key = `${community}\u0000${threadId}`;

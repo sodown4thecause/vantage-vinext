@@ -80,6 +80,57 @@ describe("canonical permalink + split helpers", () => {
     );
   });
 
+  it("rejects non-http(s) permalink schemes with a validation error", async () => {
+    const { canonicalizePermalink } = await import("@/lib/exemplars/store");
+    for (const permalink of [
+      "javascript:alert(1)",
+      "data:text/html;base64,PHNjcmlwdD4=",
+      "ftp://example.com/thread",
+      "mailto:dev@example.com",
+    ]) {
+      expect(() => canonicalizePermalink(permalink), permalink).toThrow(TypeError);
+    }
+  });
+
+  it("strips the trailing slash before query params, so slash variants canonicalize identically", async () => {
+    const { canonicalizePermalink } = await import("@/lib/exemplars/store");
+    expect(canonicalizePermalink("https://example.com/thread/?id=5")).toBe(
+      "https://example.com/thread?id=5",
+    );
+    expect(canonicalizePermalink("https://example.com/thread/?id=5")).toBe(
+      canonicalizePermalink("https://example.com/thread?id=5"),
+    );
+    // Root path keeps its slash; identity params survive tracking cleanup.
+    expect(canonicalizePermalink("https://example.com/?id=5&utm_source=x")).toBe(
+      "https://example.com/?id=5",
+    );
+  });
+
+  it("normalizes mobile/old host aliases to the canonical community host", async () => {
+    const { canonicalizePermalink } = await import("@/lib/exemplars/store");
+    expect(canonicalizePermalink("https://mobile.twitter.com/u/status/1")).toBe(
+      "https://x.com/u/status/1",
+    );
+    expect(canonicalizePermalink("https://m.twitter.com/u/status/1")).toBe(
+      "https://x.com/u/status/1",
+    );
+    for (const host of ["old.reddit.com", "i.reddit.com", "np.reddit.com"]) {
+      expect(canonicalizePermalink(`https://${host}/r/dev/comments/abc`)).toBe(
+        "https://reddit.com/r/dev/comments/abc",
+      );
+    }
+  });
+
+  it("exports the one canonicalizer from the types contract module for downstream reuse", async () => {
+    const fromTypes = await import("@/lib/exemplars/types");
+    const fromStore = await import("@/lib/exemplars/store");
+    // #90 / eval suites must reuse this exact function, never a second copy.
+    expect(fromTypes.canonicalizePermalink).toBe(fromStore.canonicalizePermalink);
+    expect(fromTypes.canonicalizePermalink("https://example.com/thread/?id=5")).toBe(
+      "https://example.com/thread?id=5",
+    );
+  });
+
   it("split is deterministic per community+thread and ignores time entirely", async () => {
     const { splitForThread } = await import("@/lib/exemplars/store");
     const a = splitForThread("hacker-news", "item-41234567");
@@ -156,6 +207,53 @@ describe("exemplar store: workspace isolation and lifecycle", () => {
     ).rejects.toBeInstanceOf(DuplicatePermalinkError);
     // Another workspace may keep the same public thread.
     await expect(memoryExemplarStore.save("ws-b", validInput)).resolves.toBeTruthy();
+  });
+
+  it("refuses to save a non-http(s) permalink and stores nothing", async () => {
+    const { memoryExemplarStore } = await import("@/lib/exemplars/store");
+    await expect(
+      memoryExemplarStore.save("ws-a", {
+        ...validInput,
+        source: { ...validSource, permalink: "javascript:alert(1)" },
+      }),
+    ).rejects.toThrow(TypeError);
+    expect(await memoryExemplarStore.list("ws-a")).toEqual([]);
+  });
+
+  it("dedupes trailing-slash and host-alias variants of the same permalink", async () => {
+    const { memoryExemplarStore, DuplicatePermalinkError } = await import(
+      "@/lib/exemplars/store"
+    );
+    await memoryExemplarStore.save("ws-a", {
+      ...validInput,
+      source: { ...validSource, permalink: "https://example.com/thread/?id=5" },
+    });
+    await expect(
+      memoryExemplarStore.save("ws-a", {
+        ...validInput,
+        source: { ...validSource, permalink: "https://example.com/thread?id=5" },
+      }),
+    ).rejects.toBeInstanceOf(DuplicatePermalinkError);
+    await memoryExemplarStore.save("ws-a", {
+      ...validInput,
+      source: {
+        ...validSource,
+        community: "reddit",
+        threadId: "t3-abc",
+        permalink: "https://old.reddit.com/r/dev/comments/abc",
+      },
+    });
+    await expect(
+      memoryExemplarStore.save("ws-a", {
+        ...validInput,
+        source: {
+          ...validSource,
+          community: "reddit",
+          threadId: "t3-abc",
+          permalink: "https://np.reddit.com/r/dev/comments/abc",
+        },
+      }),
+    ).rejects.toBeInstanceOf(DuplicatePermalinkError);
   });
 
   it("keeps every comment of one thread on one split side, whatever the dates", async () => {
@@ -367,6 +465,22 @@ describe("GET/POST /api/workspace/exemplars", () => {
     }
   });
 
+  it("400s javascript:, data:, ftp: and mailto: permalinks", async () => {
+    const { POST } = await loadRoute();
+    for (const permalink of [
+      "javascript:alert(1)",
+      "data:text/html;base64,PHNjcmlwdD4=",
+      "ftp://example.com/thread",
+      "mailto:dev@example.com",
+    ]) {
+      const res = await POST(
+        post({ ...validBody, source: { ...validSource, permalink } }),
+      );
+      expect(res.status, permalink).toBe(400);
+      expect(await res.json()).toEqual({ error: "invalid_request" });
+    }
+  });
+
   it("201s a saved exemplar and lists it for the authorized workspace", async () => {
     const { GET, POST } = await loadRoute();
     const res = await POST(post(validBody));
@@ -386,6 +500,27 @@ describe("GET/POST /api/workspace/exemplars", () => {
       post({
         ...validBody,
         source: { ...validSource, permalink: `${validSource.permalink}#dup` },
+      }),
+    );
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "duplicate_permalink" });
+  });
+  it("409s a trailing-slash variant with query params as the same permalink", async () => {
+    const { POST } = await loadRoute();
+    expect(
+      (
+        await POST(
+          post({
+            ...validBody,
+            source: { ...validSource, permalink: "https://example.com/thread/?id=5" },
+          }),
+        )
+      ).status,
+    ).toBe(201);
+    const res = await POST(
+      post({
+        ...validBody,
+        source: { ...validSource, permalink: "https://example.com/thread?id=5" },
       }),
     );
     expect(res.status).toBe(409);
