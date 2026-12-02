@@ -1,4 +1,19 @@
+import type { Metadata } from "next";
 import { SiteHeader } from "@/components/site-header";
+
+// Same wording as the root metadata: launch claims the candidate demonstrates.
+// Per-page canonical + Open Graph follow the /blog pattern; the hosted offer is
+// contextfor.dev, so the landing page owns its own link-preview data.
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+  openGraph: {
+    type: "website",
+    url: "/",
+    title: "ContextForDev",
+    description:
+      "Find developer conversations worth joining. Inspect the original evidence before you decide whether to reply.",
+  },
+};
 
 export default function Home() {
   return (

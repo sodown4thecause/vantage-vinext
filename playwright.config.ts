@@ -26,7 +26,17 @@ export default defineConfig({
     screenshot: "only-on-failure",
     video: "retain-on-failure",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    {
+      // Issue #96: the launch homepage must also pass on a phone-width
+      // viewport. Only the landing journey runs here; authenticated workspace
+      // journeys stay desktop-only until a slice owns their mobile behavior.
+      name: "mobile-chrome",
+      use: { ...devices["Pixel 7"] },
+      grep: /landing page/,
+    },
+  ],
   webServer: process.env.PLAYWRIGHT_BASE_URL
     ? undefined
     : {

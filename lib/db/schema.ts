@@ -16,6 +16,13 @@ import {
   uuid,
   vector,
 } from "drizzle-orm/pg-core";
+import type {
+  ApprovedDraftDiff,
+  ExemplarConsent,
+  ExemplarJudgment,
+  ExemplarSplit,
+  ExemplarStatus,
+} from "../exemplars/types";
 
 /**
  * One schema for one database. `workspace_id` is on every tenant-owned row and
@@ -204,6 +211,8 @@ export const evidence = pgTable(
     contentHash: text("content_hash").notNull(),
     embeddingModel: text("embedding_model"),
     embeddingVersion: text("embedding_version"),
+    retrievedAt: timestamp("retrieved_at", { withTimezone: true }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
     searchVector: tsvector("search_vector").generatedAlwaysAs(
       sql`to_tsvector('english', coalesce(title, '') || ' ' || coalesce(body, ''))`,
     ),
@@ -236,6 +245,8 @@ export const evidenceChunks = pgTable(
     headingPath: text("heading_path").notNull().default(""),
     text: text("text").notNull(),
     tokens: integer("tokens").notNull().default(0),
+    startOffset: integer("start_offset"),
+    endOffset: integer("end_offset"),
     embedding: vector("embedding", { dimensions: 768 }),
   },
   (table) => [
@@ -244,6 +255,10 @@ export const evidenceChunks = pgTable(
       table.ordinal,
     ),
     index("evidence_chunks_workspace_idx").on(table.workspaceId),
+    index("evidence_chunks_text_search_idx").using(
+      "gin",
+      sql`to_tsvector('english', ${table.text})`,
+    ),
   ],
 );
 
@@ -395,9 +410,52 @@ export const usageEvents = pgTable(
   (table) => [index("usage_events_kind_idx").on(table.kind, table.createdAt)],
 );
 
+/* -------------------------------------------------------------------------- */
+/* Exemplar feedback (issue #89). Migration pinned UNAPPLIED at               */
+/* drizzle/pending/0004_exemplars.sql until Liam approves it.                 */
+/* -------------------------------------------------------------------------- */
+export const exemplars = pgTable(
+  "exemplars",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    community: text("community").notNull(),
+    threadId: text("thread_id").notNull(),
+    /** As submitted; canonical_permalink is the dedup identity. */
+    permalink: text("permalink").notNull(),
+    canonicalPermalink: text("canonical_permalink").notNull(),
+    /** Original post date, never the capture time. */
+    postedAt: timestamp("posted_at", { withTimezone: true }).notNull(),
+    excerpt: text("excerpt").notNull().default(""),
+    judgment: text("judgment").$type<ExemplarJudgment>().notNull(),
+    why: text("why").notNull(),
+    tags: jsonb("tags").$type<string[]>().notNull().default([]),
+    consent: jsonb("consent").$type<ExemplarConsent>().notNull(),
+    policyVersion: text("policy_version").notNull(),
+    weakerExcerpt: text("weaker_excerpt"),
+    approvedDraftDiff: jsonb("approved_draft_diff").$type<ApprovedDraftDiff | null>(),
+    status: text("status").$type<ExemplarStatus>().notNull().default("saved"),
+    split: text("split").$type<ExemplarSplit>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("exemplars_workspace_permalink_uidx").on(
+      table.workspaceId,
+      table.canonicalPermalink,
+    ),
+    index("exemplars_workspace_idx").on(table.workspaceId, table.createdAt),
+    index("exemplars_thread_idx").on(table.workspaceId, table.community, table.threadId),
+  ],
+);
+
 export type User = typeof user.$inferSelect;
 export type Workspace = typeof workspaces.$inferSelect;
 export type Evidence = typeof evidence.$inferSelect;
 export type EvidenceChunk = typeof evidenceChunks.$inferSelect;
 export type OAuthClient = typeof oauthClients.$inferSelect;
 export type OAuthToken = typeof oauthTokens.$inferSelect;
+export type Exemplar = typeof exemplars.$inferSelect;

@@ -4,8 +4,8 @@ import { siteUrl } from "@/lib/site";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  // Absolute base so every relative canonical and og:url on /pricing, /blog
-  // and /blog/[slug] resolves to the same origin the XML surfaces serve.
+  // Single source of truth for canonical and Open Graph URLs across /,
+  // /pricing, /blog, /blog/[slug], sitemap.xml, robots.txt, RSS, and llms.txt.
   metadataBase: new URL(siteUrl()),
   title: "ContextForDev",
   description:
