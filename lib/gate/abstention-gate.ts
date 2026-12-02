@@ -1,0 +1,230 @@
+/**
+ * Slice 1 abstention gate (docs/thewayforward.md, PR #118).
+ *
+ * One binary question per ingested thread: is there a live question or unmet
+ * need where this founder can add something specific, supported, and still
+ * missing? Deterministic structural rules run FIRST at zero model cost and
+ * 100% precision; only the ambiguous residual reaches the pluggable judge.
+ *
+ * Fail-closed on skipping: without a wired (or with a throwing) judge the
+ * gate never hides a thread — lost opportunities censor the founder's own
+ * training data. Engagement metrics (likes/views/upvotes/followers) are
+ * stripped before any judge call; popularity is never a quality label.
+ *
+ * Dependency-free pure module: no model/provider calls, no DB, no env.
+ */
+
+export const SKIP_REASONS = [
+  "already-answered",
+  "no-concrete-opening",
+  "nothing-new-from-this-founder",
+  "insufficient-evidence",
+] as const;
+/** Closed enum shared verbatim (1:1) with the founder skip-feedback UI. */
+export type SkipReason = (typeof SKIP_REASONS)[number];
+
+export function isSkipReason(value: unknown): value is SkipReason {
+  return (
+    typeof value === "string" &&
+    (SKIP_REASONS as readonly string[]).includes(value)
+  );
+}
+
+export type GatePlatform = "hn" | "reddit" | "x";
+
+export type GateThreadInput = {
+  platform: GatePlatform;
+  community: string;
+  threadId: string;
+  title?: string;
+  body: string;
+  author?: string | null;
+  flair?: string | null;
+  /** OP follow-up replies, used only for resolution confirmation. */
+  opReplies?: string[];
+  ageHours: number;
+  /** Engagement metrics — stripped before any judge call, never a signal. */
+  metrics?: Record<string, number>;
+};
+
+export type GateMode = "shadow" | "enforce";
+
+/** What the residual judge sees: named structural fields only, no metrics. */
+export type ResidualJudgeInput = {
+  platform: GatePlatform;
+  community: string;
+  threadId: string;
+  title: string;
+  body: string;
+  author: string | null;
+  flair: string | null;
+  opReplies: string[];
+  ageHours: number;
+};
+
+export type JudgeVerdict = {
+  decision: "surface" | "skip";
+  reason?: SkipReason;
+  rationale: string;
+};
+
+/** Pluggable binary seam for the ambiguous residual. Never called live here. */
+export type ResidualGateJudge = (
+  input: ResidualJudgeInput,
+) => JudgeVerdict | Promise<JudgeVerdict>;
+
+export type GateConfig = {
+  /** Shadow first (default): would-skips still surface, flagged for review. */
+  mode?: GateMode;
+  /** Permanent exploration slice of would-skips, default 0.10. */
+  explorationRate?: number;
+  /** Global median reply window; ageHours > window is stale. Default 72. */
+  maxAgeHours?: number;
+  /** Per-community median reply windows override the global default. */
+  communityMaxAgeHours?: Record<string, number>;
+  judge?: ResidualGateJudge;
+};
+
+export type GateResult = {
+  decision: "surface" | "skip";
+  reason: SkipReason | null;
+  /** Deterministic rule id, `residual_judge`, or `residual_unwired`. */
+  rule: string | null;
+  researchLinksOnly: boolean;
+  rationale: string;
+  mode: GateMode;
+  /** Shadow mode: the raw gate decision before shadow surfacing. */
+  shadowDecision?: "surface" | "skip";
+  /** Enforce mode: surfaced only via the permanent exploration slice. */
+  explorationFlag?: boolean;
+  originalGateDecision?: "surface" | "skip";
+};
+
+const DEFAULT_MAX_AGE_HOURS = 72;
+
+const SOLVED_FLAIRS = new Set(["solved", "answered", "resolved"]);
+const REMOVED_MARKERS = new Set(["[deleted]", "[removed]"]);
+
+/** Affirmative OP resolution confirmations (sentence-level, case-insensitive). */
+const OP_CONFIRM_PATTERNS: RegExp[] = [
+  /\b(?:thanks|thank you|ty)[,.!]?\s+(?:that|this|it) worked\b/i,
+  /\b(?:that|this|it) worked\b/i,
+  /\bfixed it\b/i,
+  /\bworks (?:now|perfectly|great)\b/i,
+  /\b(?:problem|issue) (?:is )?solved\b/i,
+  /^\s*solved\s*$/i,
+];
+/** Precision first: any negation in the same sentence voids the confirmation. */
+const NEGATION =
+  /\b(?:not|no|never|still|hasn't|haven't|hadn't|didn't|doesn't|don't|isn't|wasn't|aren't|won't|can't|couldn't)\b/i;
+/** A later relapse in the same reply voids an earlier confirmation. */
+const RELAPSE =
+  /\b(?:broken again|broke again|stopped working|not anymore|no longer works)\b/i;
+
+function opConfirmedSolved(replies: string[]): boolean {
+  return replies.some((reply) => {
+    if (RELAPSE.test(reply)) return false;
+    return reply.split(/[.!?\n]+/).some((sentence) => {
+      if (NEGATION.test(sentence)) return false;
+      return OP_CONFIRM_PATTERNS.some((pattern) => pattern.test(sentence));
+    });
+  });
+}
+
+function isRemovedMarker(value: string): boolean {
+  return REMOVED_MARKERS.has(value.trim().toLowerCase());
+}
+
+function opUnavailable(thread: GateThreadInput): boolean {
+  const author = thread.author?.trim() ?? "";
+  if (author === "" || isRemovedMarker(author)) return true;
+  const body = thread.body.trim();
+  return body === "" || isRemovedMarker(body);
+}
+
+type RawDecision = Pick<
+  GateResult,
+  "decision" | "reason" | "rule" | "researchLinksOnly" | "rationale"
+>;
+
+function skip(
+  reason: SkipReason,
+  rule: string,
+  rationale: string,
+  researchLinksOnly = false,
+): RawDecision {
+  return { decision: "skip", reason, rule, researchLinksOnly, rationale };
+}
+
+/** Structural rules in pinned order; null means the residual must judge. */
+function structuralRules(
+  thread: GateThreadInput,
+  config: GateConfig,
+): RawDecision | null {
+  if (thread.platform === "hn") {
+    return skip(
+      "nothing-new-from-this-founder",
+      "hn_research_only",
+      "HN is research/links only; no reply is posted there.",
+      true,
+    );
+  }
+  if (thread.flair && SOLVED_FLAIRS.has(thread.flair.trim().toLowerCase())) {
+    return skip(
+      "already-answered",
+      "solved_flair",
+      `Thread flair marks it resolved: ${thread.flair.trim()}.`,
+    );
+  }
+  if (opConfirmedSolved(thread.opReplies ?? [])) {
+    return skip(
+      "already-answered",
+      "op_confirmed_solved",
+      "OP follow-up reply confirms the issue is resolved.",
+    );
+  }
+  if (opUnavailable(thread)) {
+    return skip(
+      "no-concrete-opening",
+      "op_unavailable",
+      "OP is deleted/inactive or the post body is gone; no concrete opening.",
+    );
+  }
+  const window =
+    config.communityMaxAgeHours?.[thread.community] ??
+    config.maxAgeHours ??
+    DEFAULT_MAX_AGE_HOURS;
+  if (thread.ageHours > window) {
+    return skip(
+      "already-answered",
+      "stale_reply_window",
+      `Thread age ${thread.ageHours}h exceeds the ${window}h reply window.`,
+    );
+  }
+  return null;
+}
+
+export async function evaluateAbstentionGate(
+  thread: GateThreadInput,
+  config: GateConfig = {},
+): Promise<GateResult> {
+  const mode = config.mode ?? "shadow";
+  const raw: RawDecision = structuralRules(thread, config) ?? {
+    decision: "surface",
+    reason: null,
+    rule: "residual_unwired",
+    researchLinksOnly: false,
+    rationale:
+      "No structural rule fired and no residual judge is wired; surfacing fail-closed.",
+  };
+
+  if (mode === "shadow") {
+    return {
+      ...raw,
+      decision: "surface",
+      mode,
+      shadowDecision: raw.decision,
+    };
+  }
+  return { ...raw, mode };
+}

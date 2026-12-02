@@ -1,0 +1,201 @@
+/**
+ * Slice 1 abstention gate (docs/thewayforward.md, PR #118).
+ *
+ * Policy pins:
+ * - closed 4-value SkipReason enum, shared 1:1 with the founder skip UI;
+ * - deterministic structural rules FIRST (zero model cost, 100% precision);
+ * - residual judge is a pluggable seam; engagement metrics never reach it;
+ * - fail-closed: without a wired judge the gate never hides a thread;
+ * - shadow mode before enforcement + permanent ~10% exploration slice.
+ */
+import { describe, expect, it } from "vitest";
+import {
+  SKIP_REASONS,
+  evaluateAbstentionGate,
+  isSkipReason,
+  type GateConfig,
+  type GateThreadInput,
+} from "@/lib/gate/abstention-gate";
+
+/** Enforce with zero exploration: decision === the raw gate decision. */
+const RAW: GateConfig = { mode: "enforce", explorationRate: 0 };
+
+function thread(overrides: Partial<GateThreadInput> = {}): GateThreadInput {
+  return {
+    platform: "reddit",
+    community: "r/SaaS",
+    threadId: "t3_abc123",
+    title: "How do you keep tokens valid during a migration?",
+    body: "We're moving auth providers and existing tokens keep expiring. Any concrete workaround?",
+    author: "op_user",
+    flair: null,
+    opReplies: [],
+    ageHours: 3,
+    ...overrides,
+  };
+}
+
+describe("SkipReason vocabulary", () => {
+  it("is the closed 4-value enum shared with the founder skip UI", () => {
+    expect([...SKIP_REASONS]).toEqual([
+      "already-answered",
+      "no-concrete-opening",
+      "nothing-new-from-this-founder",
+      "insufficient-evidence",
+    ]);
+  });
+
+  it("isSkipReason accepts only enum members", () => {
+    expect(isSkipReason("already-answered")).toBe(true);
+    expect(isSkipReason("insufficient-evidence")).toBe(true);
+    expect(isSkipReason("boring")).toBe(false);
+    expect(isSkipReason(undefined)).toBe(false);
+    expect(isSkipReason(42)).toBe(false);
+  });
+});
+
+describe("deterministic structural rules (zero model cost)", () => {
+  it("(a) HN is research-links-only even with a perfect open question", async () => {
+    const result = await evaluateAbstentionGate(
+      thread({ platform: "hn", community: "hacker-news", threadId: "item-41234567" }),
+      RAW,
+    );
+    expect(result.decision).toBe("skip");
+    expect(result.reason).toBe("nothing-new-from-this-founder");
+    expect(result.rule).toBe("hn_research_only");
+    expect(result.researchLinksOnly).toBe(true);
+  });
+
+  it.each(["Solved", "Answered", "Resolved", "solved", "RESOLVED"])(
+    "(b) Reddit flair %s skips as already-answered",
+    async (flair) => {
+      const result = await evaluateAbstentionGate(thread({ flair }), RAW);
+      expect(result.decision).toBe("skip");
+      expect(result.reason).toBe("already-answered");
+      expect(result.rule).toBe("solved_flair");
+      expect(result.researchLinksOnly).toBe(false);
+    },
+  );
+
+  it("(b) X 'Resolved' flair skips as already-answered", async () => {
+    const result = await evaluateAbstentionGate(
+      thread({ platform: "x", flair: "Resolved" }),
+      RAW,
+    );
+    expect(result.decision).toBe("skip");
+    expect(result.reason).toBe("already-answered");
+    expect(result.rule).toBe("solved_flair");
+  });
+
+  it("(b) unrelated flair does not trigger solved_flair", async () => {
+    const result = await evaluateAbstentionGate(thread({ flair: "Discussion" }), RAW);
+    expect(result.rule).not.toBe("solved_flair");
+    expect(result.decision).toBe("surface");
+  });
+
+  it.each([
+    "thanks, that worked",
+    "fixed it",
+    "solved!",
+    "this worked",
+    "Thank you! This worked perfectly.",
+    "works now, appreciate it",
+  ])("(c) OP confirmation %j skips as already-answered", async (reply) => {
+    const result = await evaluateAbstentionGate(thread({ opReplies: [reply] }), RAW);
+    expect(result.decision).toBe("skip");
+    expect(result.reason).toBe("already-answered");
+    expect(result.rule).toBe("op_confirmed_solved");
+  });
+
+  it.each([
+    "still not solved",
+    "that worked for them, not me",
+    "hasn't worked yet",
+    "this worked before the update, now it's broken again",
+  ])("(c) negated/qualified %j does NOT trigger op_confirmed_solved", async (reply) => {
+    const result = await evaluateAbstentionGate(thread({ opReplies: [reply] }), RAW);
+    expect(result.rule).not.toBe("op_confirmed_solved");
+  });
+
+  it.each(["[deleted]", "[removed]", null, "", "   "])(
+    "(d) OP author %j skips as no-concrete-opening (op_unavailable)",
+    async (author) => {
+      const result = await evaluateAbstentionGate(thread({ author }), RAW);
+      expect(result.decision).toBe("skip");
+      expect(result.reason).toBe("no-concrete-opening");
+      expect(result.rule).toBe("op_unavailable");
+    },
+  );
+
+  it.each(["", "   ", "[deleted]", "[removed]"])(
+    "(d) OP body %j skips as op_unavailable",
+    async (body) => {
+      const result = await evaluateAbstentionGate(thread({ body }), RAW);
+      expect(result.decision).toBe("skip");
+      expect(result.reason).toBe("no-concrete-opening");
+      expect(result.rule).toBe("op_unavailable");
+    },
+  );
+
+  it("(e) age past the configured reply window skips (ageHours > maxAgeHours)", async () => {
+    const result = await evaluateAbstentionGate(thread({ ageHours: 49 }), {
+      ...RAW,
+      maxAgeHours: 48,
+    });
+    expect(result.decision).toBe("skip");
+    expect(result.reason).toBe("already-answered");
+    expect(result.rule).toBe("stale_reply_window");
+  });
+
+  it("(e) age exactly at the window is NOT stale", async () => {
+    const result = await evaluateAbstentionGate(thread({ ageHours: 48 }), {
+      ...RAW,
+      maxAgeHours: 48,
+    });
+    expect(result.rule).not.toBe("stale_reply_window");
+  });
+
+  it("(e) per-community median reply window overrides the global default", async () => {
+    const config: GateConfig = {
+      ...RAW,
+      maxAgeHours: 72,
+      communityMaxAgeHours: { "r/SaaS": 24 },
+    };
+    const stale = await evaluateAbstentionGate(thread({ ageHours: 25 }), config);
+    expect(stale.rule).toBe("stale_reply_window");
+    const freshElsewhere = await evaluateAbstentionGate(
+      thread({ community: "r/programming", ageHours: 25 }),
+      config,
+    );
+    expect(freshElsewhere.rule).not.toBe("stale_reply_window");
+  });
+
+  it("rule precedence: HN beats flair; flair beats OP confirmation and unavailable OP", async () => {
+    const hn = await evaluateAbstentionGate(
+      thread({ platform: "hn", flair: "Solved", author: "[deleted]" }),
+      RAW,
+    );
+    expect(hn.rule).toBe("hn_research_only");
+    const reddit = await evaluateAbstentionGate(
+      thread({ flair: "Solved", opReplies: ["fixed it"], author: "[deleted]" }),
+      RAW,
+    );
+    expect(reddit.rule).toBe("solved_flair");
+  });
+
+  it("fresh open thread with no judge wired surfaces fail-closed", async () => {
+    const result = await evaluateAbstentionGate(thread(), RAW);
+    expect(result.decision).toBe("surface");
+    expect(result.reason).toBeNull();
+    expect(result.rule).toBe("residual_unwired");
+    expect(result.rationale.length).toBeGreaterThan(0);
+  });
+
+  it("defaults to shadow mode: a would-skip still surfaces with shadowDecision", async () => {
+    const result = await evaluateAbstentionGate(thread({ flair: "Solved" }));
+    expect(result.mode).toBe("shadow");
+    expect(result.decision).toBe("surface");
+    expect(result.shadowDecision).toBe("skip");
+    expect(result.reason).toBe("already-answered");
+  });
+});
