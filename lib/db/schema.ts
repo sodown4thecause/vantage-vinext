@@ -248,6 +248,10 @@ export const evidenceChunks = pgTable(
       table.ordinal,
     ),
     index("evidence_chunks_workspace_idx").on(table.workspaceId),
+    index("evidence_chunks_text_search_idx").using(
+      "gin",
+      sql`to_tsvector('english', ${table.text})`,
+    ),
   ],
 );
 

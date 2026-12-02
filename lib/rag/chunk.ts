@@ -179,34 +179,34 @@ function packSplit(sectionText: string): Span[] {
 
   const chunks: Span[] = [];
   let current: Span[] = [];
-  let length = 0;
 
-  const push = () => {
+  const emit = () => {
     if (current.length === 0) return;
     chunks.push({
       text: current.map((unit) => unit.text).join(" "),
       start: current[0]!.start,
       end: current[current.length - 1]!.end,
     });
-    // Carry the last sentence into the next chunk when it fits the overlap budget.
-    const tail = current[current.length - 1]!;
-    current = tail.text.length <= OVERLAP_CHARS ? [tail] : [];
-    length = current.map((unit) => unit.text).join(" ").length;
   };
 
   for (const unit of units) {
-    const extra = unit.text.length + (current.length > 0 ? 1 : 0);
-    if (length + extra > MAX_CHARS) push();
+    // Budget by the exact source-slice span (end - start), which includes the
+    // original blank lines/CRLF that the trimmed units dropped. Counting only
+    // trimmed text would let `body.slice(start, end)` exceed MAX_CHARS.
+    if (current.length > 0 && unit.end - current[0]!.start > MAX_CHARS) {
+      emit();
+      const tail = current[current.length - 1]!;
+      // Carry the last sentence into the next chunk for overlap, but only when
+      // it still fits beside the incoming unit; a huge inter-sentence gap would
+      // otherwise inflate the restored body slice past MAX_CHARS.
+      current =
+        tail.text.length <= OVERLAP_CHARS && unit.end - tail.start <= MAX_CHARS
+          ? [tail]
+          : [];
+    }
     current.push(unit);
-    length += unit.text.length + (current.length > 1 ? 1 : 0);
   }
-  if (current.length > 0) {
-    chunks.push({
-      text: current.map((unit) => unit.text).join(" "),
-      start: current[0]!.start,
-      end: current[current.length - 1]!.end,
-    });
-  }
+  emit();
   return chunks.filter((chunk) => chunk.text.length > 0);
 }
 

@@ -106,23 +106,52 @@ function isExpired(expiresAt: unknown): boolean {
   return time <= Date.now();
 }
 
+/**
+ * Postgres `undefined_column` (SQLSTATE 42703) surfaces as a message naming the
+ * missing column. It is how a pre-0003 database tells us the offset/expiry
+ * columns do not exist yet, so the rollout must not hard-fail on those DBs.
+ */
+function isMissingColumn(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  return /42703|does not exist/i.test(error.message);
+}
+
 async function lexicalCandidates(
   workspaceId: string,
   query: string,
 ): Promise<ChunkRow[]> {
-  const rows = await getDb().execute(sql`
-    select c.id, c.evidence_id, c.ordinal, c.heading_path, c.text, c.start_offset, c.end_offset,
-           e.title, e.source, e.external_id, e.content_hash, e.url, e.expires_at,
-           ts_rank(to_tsvector('english', c.text), plainto_tsquery('english', ${query})) as score
-    from evidence_chunks c
-    join evidence e on e.id = c.evidence_id and e.workspace_id = c.workspace_id
-    where c.workspace_id = ${workspaceId}
-      and to_tsvector('english', c.text) @@ plainto_tsquery('english', ${query})
-      and (e.expires_at is null or e.expires_at > now())
-    order by score desc, c.ordinal asc
-    limit ${MAX_CANDIDATES}
-  `);
-  return rowsOf(rows);
+  try {
+    const rows = await getDb().execute(sql`
+      select c.id, c.evidence_id, c.ordinal, c.heading_path, c.text, c.start_offset, c.end_offset,
+             e.title, e.source, e.external_id, e.content_hash, e.url, e.expires_at,
+             ts_rank(to_tsvector('english', c.text), plainto_tsquery('english', ${query})) as score
+      from evidence_chunks c
+      join evidence e on e.id = c.evidence_id and e.workspace_id = c.workspace_id
+      where c.workspace_id = ${workspaceId}
+        and to_tsvector('english', c.text) @@ plainto_tsquery('english', ${query})
+        and (e.expires_at is null or e.expires_at > now())
+      order by score desc, c.ordinal asc
+      limit ${MAX_CANDIDATES}
+    `);
+    return rowsOf(rows);
+  } catch (error) {
+    if (!isMissingColumn(error)) throw error;
+    // Pre-0003 schema: offsets and expiry do not exist yet. Return the same
+    // lexical ranking without those columns, so rows carry null offsets and are
+    // treated as live (the in-memory expiry filter is a no-op on undefined).
+    const rows = await getDb().execute(sql`
+      select c.id, c.evidence_id, c.ordinal, c.heading_path, c.text,
+             e.title, e.source, e.external_id, e.content_hash, e.url,
+             ts_rank(to_tsvector('english', c.text), plainto_tsquery('english', ${query})) as score
+      from evidence_chunks c
+      join evidence e on e.id = c.evidence_id and e.workspace_id = c.workspace_id
+      where c.workspace_id = ${workspaceId}
+        and to_tsvector('english', c.text) @@ plainto_tsquery('english', ${query})
+      order by score desc, c.ordinal asc
+      limit ${MAX_CANDIDATES}
+    `);
+    return rowsOf(rows);
+  }
 }
 
 async function denseCandidates(
@@ -132,19 +161,35 @@ async function denseCandidates(
   // Passed as a literal: the HTTP driver's array encoding is not a pgvector
   // literal, and a silently wrong cast would produce meaningless distances.
   const literal = `[${vector.join(",")}]`;
-  const rows = await getDb().execute(sql`
-    select c.id, c.evidence_id, c.ordinal, c.heading_path, c.text, c.start_offset, c.end_offset,
-           e.title, e.source, e.external_id, e.content_hash, e.url, e.expires_at,
-           1 - (c.embedding <=> ${literal}::vector) as score
-    from evidence_chunks c
-    join evidence e on e.id = c.evidence_id and e.workspace_id = c.workspace_id
-    where c.workspace_id = ${workspaceId}
-      and c.embedding is not null
-      and (e.expires_at is null or e.expires_at > now())
-    order by c.embedding <=> ${literal}::vector
-    limit ${MAX_CANDIDATES}
-  `);
-  return rowsOf(rows);
+  try {
+    const rows = await getDb().execute(sql`
+      select c.id, c.evidence_id, c.ordinal, c.heading_path, c.text, c.start_offset, c.end_offset,
+             e.title, e.source, e.external_id, e.content_hash, e.url, e.expires_at,
+             1 - (c.embedding <=> ${literal}::vector) as score
+      from evidence_chunks c
+      join evidence e on e.id = c.evidence_id and e.workspace_id = c.workspace_id
+      where c.workspace_id = ${workspaceId}
+        and c.embedding is not null
+        and (e.expires_at is null or e.expires_at > now())
+      order by c.embedding <=> ${literal}::vector
+      limit ${MAX_CANDIDATES}
+    `);
+    return rowsOf(rows);
+  } catch (error) {
+    if (!isMissingColumn(error)) throw error;
+    const rows = await getDb().execute(sql`
+      select c.id, c.evidence_id, c.ordinal, c.heading_path, c.text,
+             e.title, e.source, e.external_id, e.content_hash, e.url,
+             1 - (c.embedding <=> ${literal}::vector) as score
+      from evidence_chunks c
+      join evidence e on e.id = c.evidence_id and e.workspace_id = c.workspace_id
+      where c.workspace_id = ${workspaceId}
+        and c.embedding is not null
+      order by c.embedding <=> ${literal}::vector
+      limit ${MAX_CANDIDATES}
+    `);
+    return rowsOf(rows);
+  }
 }
 
 async function defaultRerank(
@@ -193,7 +238,8 @@ export type RankedChunk = {
 /**
  * The text a chunk contributes to a merged run: when it overlaps the previous
  * chunk (next.startOffset < prev.endOffset, from the tail-carry in chunking),
- * the overlapping prefix is trimmed so a sentence is never duplicated.
+ * the overlapping prefix is trimmed so a sentence is never duplicated. Legacy
+ * rows with null offsets fall back to exact suffix-prefix overlap detection.
  */
 function appendedText(prev: RankedChunk, next: RankedChunk): string {
   if (prev.endOffset !== null && next.startOffset !== null) {
@@ -203,8 +249,41 @@ function appendedText(prev: RankedChunk, next: RankedChunk): string {
       // the overlap it contributes nothing, so a sentence is never duplicated.
       return next.text.slice(Math.min(overlap, next.text.length));
     }
+    return next.text;
   }
-  return next.text;
+  // Pre-0003 rows have no offsets, but the old chunker still carried its tail
+  // sentence into the next chunk. Trim that carried prefix by suffix-prefix
+  // overlap so the duplicated sentence is not emitted twice.
+  const overlap = suffixPrefixOverlap(prev.text, next.text);
+  return overlap > 0 ? next.text.slice(overlap) : next.text;
+}
+
+/** Longest k such that `a`'s suffix equals `b`'s prefix (k >= 1), else 0. */
+function suffixPrefixOverlap(a: string, b: string): number {
+  const max = Math.min(a.length, b.length);
+  for (let k = max; k >= 1; k -= 1) {
+    if (a.endsWith(b.slice(0, k))) return k;
+  }
+  return 0;
+}
+
+/** Slice to at most `maxChars` without splitting a UTF-16 surrogate pair. */
+function truncateText(text: string, maxChars: number): string {
+  let end = Math.min(maxChars, text.length);
+  const last = text.charCodeAt(end - 1);
+  if (last >= 0xd800 && last <= 0xdbff) end -= 1;
+  return text.slice(0, end);
+}
+
+/** A chunk bounded to `maxChars`, keeping its endOffset an exact body slice. */
+function boundedChunk(chunk: RankedChunk, maxChars: number): RankedChunk {
+  if (chunk.text.length <= maxChars) return chunk;
+  const text = truncateText(chunk.text, maxChars);
+  return {
+    ...chunk,
+    text,
+    endOffset: chunk.startOffset !== null ? chunk.startOffset + text.length : null,
+  };
 }
 
 /**
@@ -213,7 +292,8 @@ function appendedText(prev: RankedChunk, next: RankedChunk): string {
  * heading path AND their ordinals are consecutive, and only up to `maxChars`
  * total text (counting the newline separator), so a matched section never
  * becomes the whole document. Overlapping consecutive chunks are trimmed so a
- * carried sentence appears exactly once.
+ * carried sentence appears exactly once, and a single oversized chunk is
+ * truncated so no emitted passage exceeds `maxChars`.
  */
 export function coalesceNeighbors(
   chunks: RankedChunk[],
@@ -238,8 +318,8 @@ export function coalesceNeighbors(
     const flush = () => {
       if (run.length === 0) return;
       const anchor = run[0]!;
-      const starts = run.map((chunk) => chunk.startOffset).filter((value): value is number => value !== null);
-      const ends = run.map((chunk) => chunk.endOffset).filter((value): value is number => value !== null);
+      // Only a single-chunk run is an exact body slice; a '\n'-joined run is
+      // synthetic text, so its offsets cannot describe the returned string.
       out.push({
         workspaceId: anchor.workspaceId,
         evidenceId: anchor.evidenceId,
@@ -249,8 +329,8 @@ export function coalesceNeighbors(
         headingPath: anchor.headingPath,
         ordinal: anchor.ordinal,
         text: runText,
-        startOffset: starts.length > 0 ? Math.min(...starts) : null,
-        endOffset: ends.length > 0 ? Math.max(...ends) : null,
+        startOffset: run.length === 1 ? anchor.startOffset : null,
+        endOffset: run.length === 1 ? anchor.endOffset : null,
         url: anchor.url,
         title: anchor.title,
         score: Math.max(...run.map((chunk) => chunk.score)),
@@ -261,23 +341,26 @@ export function coalesceNeighbors(
 
     for (const chunk of list) {
       if (run.length === 0) {
-        run.push(chunk);
-        runText = chunk.text;
+        const first = boundedChunk(chunk, maxChars);
+        run.push(first);
+        runText = first.text;
         continue;
       }
       const adjacent = chunk.ordinal === run[run.length - 1]!.ordinal + 1;
       if (!adjacent) {
         flush();
-        run = [chunk];
-        runText = chunk.text;
+        const first = boundedChunk(chunk, maxChars);
+        run = [first];
+        runText = first.text;
         continue;
       }
       const appended = appendedText(run[run.length - 1]!, chunk);
       // The separator counts toward the bound, so merged text never exceeds maxChars.
       if (runText.length + 1 + appended.length > maxChars) {
         flush();
-        run = [chunk];
-        runText = chunk.text;
+        const first = boundedChunk(chunk, maxChars);
+        run = [first];
+        runText = first.text;
         continue;
       }
       run.push(chunk);

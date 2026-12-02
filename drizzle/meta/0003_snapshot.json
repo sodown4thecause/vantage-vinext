@@ -411,6 +411,21 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "evidence_chunks_text_search_idx": {
+          "name": "evidence_chunks_text_search_idx",
+          "columns": [
+            {
+              "expression": "to_tsvector('english', \"text\")",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
         }
       },
       "foreignKeys": {

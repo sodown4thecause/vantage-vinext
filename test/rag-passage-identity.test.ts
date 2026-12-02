@@ -17,9 +17,7 @@ const chunk = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-// Decoy chunks so the target can sit at any rank among siblings, which is what
-// the original test missed: identity must hold across query and rank, not just
-// row-id churn.
+// Decoy chunks so the target can sit at any rank among siblings.
 const decoys = [
   { id: "chunkB", evidence_id: "doc2", source: "docs", external_id: "other", content_hash: "v9", ordinal: 0, heading_path: "", text: "Unrelated B.", score: 1 },
   { id: "chunkC", evidence_id: "doc3", source: "blog", external_id: "post", content_hash: "v3", ordinal: 1, heading_path: "Setup", text: "Unrelated C.", score: 1 },
@@ -27,34 +25,39 @@ const decoys = [
 
 const DECOY_IDS = new Set(["doc2", "doc3"]);
 
-async function idFor(query: string, rows: unknown[]) {
+/** Runs a retrieval and returns the target's identity plus its returned index. */
+async function locate(query: string, rows: unknown[]) {
   execute.mockResolvedValueOnce({ rows });
   const result = await retrieve({ workspaceId: "mine", query }, { embed: async () => [], rerank: async () => null });
   expect(result.refused).toBe(false);
-  // The target is the only chunk that is not a decoy, so identity can be
-  // asserted even as its own row fields churn.
-  return result.passages.find((p) => !DECOY_IDS.has(p.evidenceId))!.passageId;
+  const index = result.passages.findIndex((p) => !DECOY_IDS.has(p.evidenceId));
+  return { id: result.passages[index]!.passageId, index };
 }
 
 it("keeps the same passage ID across query, rank and sibling churn, not scope or content", async () => {
-  const first = await idFor("CLI", [chunk(), ...decoys]);
+  const first = (await locate("CLI", [chunk(), ...decoys])).id;
   expect(first).toMatch(/^p1:[a-f0-9]{64}$/);
 
   // Varying the query string must not move the identity.
-  expect(await idFor("command line interface", [chunk(), ...decoys])).toBe(first);
-  expect(await idFor("how do I install it", [chunk(), ...decoys])).toBe(first);
+  expect((await locate("command line interface", [chunk(), ...decoys])).id).toBe(first);
+  expect((await locate("how do I install it", [chunk(), ...decoys])).id).toBe(first);
 
-  // Varying the candidate rank (first, middle, last) must not move it either.
-  expect(await idFor("CLI", [chunk(), ...decoys])).toBe(first);
-  expect(await idFor("CLI", [decoys[0], chunk(), decoys[1]])).toBe(first);
-  expect(await idFor("CLI", [...decoys, chunk()])).toBe(first);
+  // Distinct scores must genuinely move the target's returned index across
+  // first/middle/last, while its identity stays fixed — identity is rank-free.
+  const ranks = [
+    await locate("CLI", [chunk({ score: 3 }), { ...decoys[0], score: 2 }, { ...decoys[1], score: 1 }]),
+    await locate("CLI", [chunk({ score: 2 }), { ...decoys[0], score: 3 }, { ...decoys[1], score: 1 }]),
+    await locate("CLI", [chunk({ score: 1 }), { ...decoys[0], score: 3 }, { ...decoys[1], score: 2 }]),
+  ];
+  expect(ranks.map((rank) => rank.index)).toEqual([0, 1, 2]);
+  expect(ranks.every((rank) => rank.id === first)).toBe(true);
 
   // Row UUID / evidence-id churn is not identity.
-  expect(await idFor("CLI", [chunk({ id: "chunkA-renamed", evidence_id: "doc1-renamed" }), ...decoys])).toBe(first);
+  expect((await locate("CLI", [chunk({ id: "chunkA-renamed", evidence_id: "doc1-renamed" }), ...decoys])).id).toBe(first);
 
   // Different content or source still changes the identity.
   for (const change of [{ source: "blog" }, { external_id: "other" }, { content_hash: "v2" }, { ordinal: 1 }, { text: "Changed chunk." }, { heading_path: "Using" }]) {
-    expect(await idFor("CLI", [chunk(change), ...decoys])).not.toBe(first);
+    expect((await locate("CLI", [chunk(change), ...decoys])).id).not.toBe(first);
   }
 
   // A different workspace is a different scope.

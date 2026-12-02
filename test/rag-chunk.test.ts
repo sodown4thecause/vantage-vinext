@@ -83,6 +83,20 @@ describe("chunkDocument", () => {
     expect(chunks.every((chunk) => chunk.text.length <= 1_700)).toBe(true);
   });
 
+  it("keeps exact source slices within the budget despite inter-sentence whitespace", () => {
+    // MAX_CHARS = MAX_TOKENS * CHARS_PER_TOKEN = 1600. Two short sentences
+    // separated by a large run of original whitespace must not merge into one
+    // chunk whose restored body slice (CRLF included) blows past the budget.
+    const gap = "\r\n".repeat(1_000);
+    const body = `First sentence.${gap}Second sentence.`;
+    const chunks = chunkDocument({ title: "T", body });
+    expect(chunks.length).toBeGreaterThan(1);
+    for (const chunk of chunks) {
+      expect(body.slice(chunk.startOffset, chunk.endOffset)).toBe(chunk.text);
+      expect(chunk.text.length).toBeLessThanOrEqual(1_600);
+    }
+  });
+
   it("carries a sentence tail into the next chunk for overlap", () => {
     const sentence = `${"a".repeat(700)}.`;
     const body = `${sentence} ${sentence} ${sentence}`;

@@ -49,6 +49,30 @@ describe("chunk-level lexical ranking", () => {
   });
 });
 
+describe("pre-migration schema fallback", () => {
+  it("falls back to a legacy query when offset/expiry columns are missing (42703)", async () => {
+    const missing = Object.assign(new Error('column "start_offset" does not exist'), { code: "42703" });
+    execute.mockRejectedValueOnce(missing);
+    execute.mockResolvedValueOnce({
+      rows: [row({ start_offset: undefined, end_offset: undefined, expires_at: undefined })],
+    });
+    const result = await retrieve({ workspaceId: "ws", query: "installer" }, noDense);
+
+    expect(result.refused).toBe(false);
+    expect(result.passages[0]).toMatchObject({
+      text: "Run the installer.",
+      startOffset: null,
+      endOffset: null,
+    });
+
+    // The fallback query must not reference the columns migration 0003 adds.
+    const legacySql = sqlText(execute.mock.calls[execute.mock.calls.length - 1]![0]);
+    expect(legacySql).not.toContain("start_offset");
+    expect(legacySql).not.toContain("end_offset");
+    expect(legacySql).not.toContain("expires_at");
+  });
+});
+
 describe("passage fields", () => {
   it("returns offsets, url, content hash and workspace scope alongside the id", async () => {
     execute.mockResolvedValueOnce({
@@ -88,13 +112,15 @@ describe("neighbor coalescing", () => {
 
     expect(result.refused).toBe(false);
     expect(result.passages).toHaveLength(1);
+    // A '\n'-joined run is synthetic text: its offsets cannot describe the
+    // returned string, so the merged passage reports null offsets.
     expect(result.passages[0]).toMatchObject({
       evidenceId: "ev1",
       contentHash: "v1",
       headingPath: "Install",
       ordinal: 0,
-      startOffset: 0,
-      endOffset: 38,
+      startOffset: null,
+      endOffset: null,
       url: "https://example.test/guide",
       workspaceId: "ws",
     });
@@ -183,6 +209,50 @@ describe("neighbor coalescing", () => {
     expect(text).toContain("Epsilon.");
   });
 
+  it("does not duplicate the carried tail sentence for legacy null-offset chunks", () => {
+    const base = {
+      workspaceId: "ws", evidenceId: "ev1", source: "docs", externalId: "g",
+      contentHash: "v1", headingPath: "Install", ordinal: 0, text: "",
+      startOffset: null, endOffset: null, url: null, title: null, score: 1,
+    };
+    const chunks = [
+      { ...base, ordinal: 0, text: "Alpha beta. Gamma delta." },
+      { ...base, ordinal: 1, text: "Gamma delta. Epsilon." },
+    ];
+    const merged = coalesceNeighbors(chunks);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]!.text.match(/Gamma delta\./g)).toHaveLength(1);
+    expect(merged[0]!.text).toContain("Alpha beta.");
+    expect(merged[0]!.text).toContain("Epsilon.");
+  });
+
+  it("truncates a single oversized chunk so no passage exceeds maxChars", () => {
+    const base = {
+      workspaceId: "ws", evidenceId: "ev1", source: "docs", externalId: "g",
+      contentHash: "v1", headingPath: "Install", ordinal: 0, text: "",
+      startOffset: 0, endOffset: 0, url: null, title: null, score: 1,
+    };
+    const merged = coalesceNeighbors([{ ...base, text: "a".repeat(100), endOffset: 100 }], 25);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]!.text.length).toBeLessThanOrEqual(25);
+    expect(merged[0]!.endOffset).toBe(25);
+  });
+
+  it("splits an oversized initial chunk before coalescing neighbors", () => {
+    const base = {
+      workspaceId: "ws", evidenceId: "ev1", source: "docs", externalId: "g",
+      contentHash: "v1", headingPath: "Install", ordinal: 0, text: "",
+      startOffset: 0, endOffset: 0, url: null, title: null, score: 1,
+    };
+    const chunks = [
+      { ...base, ordinal: 0, text: "a".repeat(30), startOffset: 0, endOffset: 30 },
+      { ...base, ordinal: 1, text: "b".repeat(5), startOffset: 30, endOffset: 35 },
+    ];
+    const merged = coalesceNeighbors(chunks, 25);
+    expect(merged.map((p) => p.ordinal)).toEqual([0, 1]);
+    expect(merged.every((p) => p.text.length <= 25)).toBe(true);
+  });
+
   it("counts the separator when bounding a merged passage", () => {
     const base = {
       workspaceId: "ws", evidenceId: "ev1", source: "docs", externalId: "g",
@@ -235,8 +305,10 @@ describe("expiry", () => {
     execute.mockResolvedValueOnce({ rows: [row()] });
     await retrieve({ workspaceId: "ws", query: "installer" }, noDense);
 
-    const sql = sqlText(execute.mock.calls[0]![0]);
-    expect(sql).toContain("expires_at");
+    // Inspect the latest query actually issued and require the expiry predicate,
+    // not merely that an `expires_at` column was selected.
+    const sql = sqlText(execute.mock.calls[execute.mock.calls.length - 1]![0]);
+    expect(sql).toContain("e.expires_at > now()");
   });
 });
 

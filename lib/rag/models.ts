@@ -33,7 +33,7 @@ export const RESULT_LIMIT = 8;
 /** RRF rank constant from the parent spec. */
 export const RRF_K = 60;
 /**
- * A coalesced passage stops growing beyond this many characters (~two chunk
- * budgets), so a matched section never becomes the whole document.
+ * A fixed per-passage character bound (~two chunk budgets): every emitted
+ * passage is capped at this length regardless of the source document's size.
  */
 export const MAX_PASSAGE_CHARS = 3200;
