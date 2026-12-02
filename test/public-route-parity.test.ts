@@ -1,6 +1,8 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+
+import type { BlogPost } from "@/lib/blog/types";
 
 /**
  * Issue #82: free-pilot public entry-point parity. Every public route named
@@ -9,12 +11,55 @@ import { renderToStaticMarkup } from "react-dom/server";
  * ContextForDev, never the internal repo name.
  */
 
+const older: BlogPost = {
+  slug: "older-post",
+  title: "Older post",
+  description: "The older story.",
+  date: "2026-11-01",
+  author: "ContextForDev",
+  tags: ["fixtures"],
+  draft: false,
+  html: "<p>Older body</p>",
+  readingMinutes: 2,
+};
+
+const newer: BlogPost = {
+  slug: "fixture-post",
+  title: "Q&A <test> & fixtures",
+  description: "The fixture story.",
+  date: "2026-11-08",
+  author: "ContextForDev",
+  tags: ["fixtures"],
+  draft: false,
+  html: "<h2>Fixture body</h2>",
+  readingMinutes: 3,
+};
+
+const draft: BlogPost = {
+  slug: "secret-draft",
+  title: "Unfinished draft",
+  description: "Not ready.",
+  date: "2026-11-09",
+  author: "ContextForDev",
+  tags: [],
+  draft: true,
+  html: "<p>Draft body</p>",
+  readingMinutes: 1,
+};
+
+vi.mock("content-collections", () => ({ allPosts: [older, newer, draft] }));
+
 const ORIGINAL_APP_URL = process.env.NEXT_PUBLIC_APP_URL;
 
 afterEach(() => {
   if (ORIGINAL_APP_URL === undefined) delete process.env.NEXT_PUBLIC_APP_URL;
   else process.env.NEXT_PUBLIC_APP_URL = ORIGINAL_APP_URL;
 });
+
+beforeEach(() => {
+  vi.resetModules();
+});
+
 
 describe("legacy public entry points", () => {
   it("redirects the legacy /auth/sign-up URL to the invite-safe sign-in page", async () => {
@@ -84,6 +129,70 @@ describe("public branding is ContextForDev, not the internal repo name", () => {
     const { readFileSync } = await import("node:fs");
     const post = readFileSync("content/blog/client-zero.mdx", "utf8");
     expect(post).not.toMatch(/vantage/i);
+  });
+});
+
+describe("/robots.txt", () => {
+  it("points crawlers at the sitemap and keeps private surfaces out", async () => {
+    process.env.NEXT_PUBLIC_APP_URL = "https://example.dev";
+    const { GET } = await import("@/app/robots.txt/route");
+
+    const res = GET();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/plain");
+    const body = await res.text();
+
+    expect(body).toContain("Sitemap: https://example.dev/sitemap.xml");
+    expect(body).toContain("Disallow: /api/");
+    expect(body).toContain("Disallow: /workspace");
+    expect(body).toContain("Disallow: /auth/");
+    expect(body).not.toMatch(/vantage/i);
+  });
+
+  it("names answer-engine crawlers so public content stays citable", async () => {
+    const { GET } = await import("@/app/robots.txt/route");
+    const body = await (await GET()).text();
+
+    for (const agent of [
+      "GPTBot",
+      "ClaudeBot",
+      "PerplexityBot",
+      "Google-Extended",
+      "Applebot-Extended",
+    ]) {
+      expect(body).toContain(`User-agent: ${agent}`);
+      expect(body).toMatch(new RegExp(`User-agent: ${agent}[\\s\\S]*?Allow: /`));
+    }
+  });
+});
+
+describe("/sitemap.xml", () => {
+  it("lists the public pages and published posts with absolute URLs", async () => {
+    process.env.NEXT_PUBLIC_APP_URL = "https://example.dev";
+    const { GET } = await import("@/app/sitemap.xml/route");
+
+    const res = GET();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("application/xml");
+    const xml = await res.text();
+
+    expect(xml).toContain("<urlset");
+    expect(xml).toContain("<loc>https://example.dev/</loc>");
+    expect(xml).toContain("<loc>https://example.dev/blog</loc>");
+    expect(xml).toContain("<loc>https://example.dev/pricing</loc>");
+    expect(xml).toContain("<loc>https://example.dev/blog/fixture-post</loc>");
+    expect(xml).toContain("<loc>https://example.dev/blog/older-post</loc>");
+    expect(xml).toContain("<lastmod>2026-11-08</lastmod>");
+  });
+
+  it("keeps drafts, noindex pages and private surfaces out", async () => {
+    const { GET } = await import("@/app/sitemap.xml/route");
+    const xml = await (await GET()).text();
+
+    expect(xml).not.toContain("secret-draft");
+    expect(xml).not.toContain("/sign-in");
+    expect(xml).not.toContain("/workspace");
+    expect(xml).not.toContain("/api/");
   });
 });
 
