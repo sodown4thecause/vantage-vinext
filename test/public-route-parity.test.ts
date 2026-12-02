@@ -64,6 +64,29 @@ describe("/pricing free-pilot page", () => {
   });
 });
 
+describe("public branding is ContextForDev, not the internal repo name", () => {
+  it("sign-in page headlines the hosted service name", async () => {
+    const { default: SignInPage } = await import("@/app/sign-in/page");
+    const element = await SignInPage({ searchParams: Promise.resolve({}) });
+    const html = renderToStaticMarkup(element);
+
+    expect(html).toContain("Sign in to ContextForDev");
+    expect(html).not.toMatch(/vantage/i);
+  });
+
+  it("blog index metadata carries no internal name", async () => {
+    const { metadata } = await import("@/app/blog/page");
+    expect(metadata.description ?? "").toContain("ContextForDev");
+    expect(metadata.description ?? "").not.toMatch(/vantage/i);
+  });
+
+  it("published MDX content carries no internal name", async () => {
+    const { readFileSync } = await import("node:fs");
+    const post = readFileSync("content/blog/client-zero.mdx", "utf8");
+    expect(post).not.toMatch(/vantage/i);
+  });
+});
+
 describe("public site identity", () => {
   it("uses the hosted service name, not the internal repo name", async () => {
     const { SITE_NAME } = await import("@/lib/site");

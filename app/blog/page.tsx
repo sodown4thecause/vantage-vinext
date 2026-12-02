@@ -6,7 +6,7 @@ import { formatDate, getAllPosts, getAllTags, tagLabel } from "@/lib/blog";
 
 const TITLE = "Blog: finding customers in public conversations";
 const DESCRIPTION =
-  "Notes from building Vantage in public: where developers ask for help, how to read buying intent, and what we learn from our own first campaign.";
+  "Notes from building ContextForDev in public: where developers ask for help, how to read buying intent, and what we learn from our own first campaign.";
 
 export const metadata: Metadata = {
   title: TITLE,

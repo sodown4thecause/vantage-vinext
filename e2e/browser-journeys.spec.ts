@@ -135,7 +135,7 @@ test.describe("public pages", () => {
     audit.allowConsole(/Failed to load resource.*503/);
 
     await page.goto("/sign-in", { waitUntil: "load" });
-    await expect(page.getByRole("heading", { name: "Sign in to Vantage" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Sign in to ContextForDev" })).toBeVisible();
 
     const email = page.getByRole("textbox", { name: "Email" });
     await expect(email).toBeVisible();
