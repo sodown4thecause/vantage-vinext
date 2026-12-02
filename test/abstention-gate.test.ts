@@ -674,4 +674,16 @@ describe("OctoSift status: surface | skip | error (never conflated)", () => {
     expect(result.gateStatus).toBe("surface");
     expect(result.originalGateDecision).toBe("skip");
   });
+
+  it("an empty-string judge throw still records status 'error' with a non-empty errorReason", async () => {
+    const result = await evaluateAbstentionGate(thread(), {
+      ...RAW,
+      judge: () => {
+        throw "";
+      },
+    });
+    expect(result.decision).toBe("surface");
+    expect(result.gateStatus).toBe("error");
+    expect(result.errorReason).toBeTruthy();
+  });
 });
