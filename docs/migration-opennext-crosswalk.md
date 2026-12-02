@@ -51,5 +51,5 @@ The crosswalk is a **dry-run projection**: it writes nothing, changes no vinext 
 
 - `pnpm vitest run test/opennext-migration-crosswalk.test.ts` → 33 passed (identity/IDs, duplicate-retry idempotency, conflict rejection, legacy entitlement matrix, operator grants, saved opportunities/evidence, cross-tenant and orphan rejection, reconciliation).
 - `pnpm typecheck` → pass.
-- Full `pnpm vitest run`: see issue/PR report; `TEST_DATABASE_URL` is unset in this worktree, so DB-lane tests skip (no database is touched by this work).
+- Full `pnpm vitest run` → 56 files passed / 8 skipped; 378 tests passed / 64 skipped / 0 failed (27.6s). Skips are the DB lane (`TEST_DATABASE_URL` unset in this worktree — no database is touched by this work) and live smoke (`SMOKE` unset).
 - Build time / bundle KiB / staging latency: not measured for this change (offline module, not imported by the Worker entry); marked unknown rather than invented.
