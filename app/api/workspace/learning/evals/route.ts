@@ -10,7 +10,7 @@ const bodySchema = z.object({
   workspaceId: z.uuid(),
   proposalId: z.uuid(),
   seed: z.number().int(),
-  liftTargetPp: z.number().min(0).max(100).optional(),
+  liftTargetPp: z.number().int().min(0).max(100).optional(),
 });
 
 export const dynamic = "force-dynamic";

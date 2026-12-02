@@ -103,6 +103,21 @@ Critical-regression definition (pinned): for arm X and category C, count frozen 
 - [ ] Run `pnpm vitest run test/reviewed-learning.test.ts test/exemplar-feedback.test.ts` → all pass.
 
 ### Task 5: Verify + commit + report
-- [ ] `pnpm typecheck`, `pnpm vitest run test/reviewed-learning.test.ts test/exemplar-feedback.test.ts`, `pnpm build` — record exact outputs; full-suite failures (if any) reported by name.
-- [ ] Commit locally on `feat/90-reviewed-learning-evals` (no push to main, no PR). Append ≤10 lines to `notes/handoff.md` (uncommitted).
+- [x] `pnpm typecheck`, `pnpm vitest run test/reviewed-learning.test.ts test/exemplar-feedback.test.ts`, `pnpm build` — record exact outputs; full-suite failures (if any) reported by name.
+- [x] Commit locally on `feat/90-reviewed-learning-evals` (no push to main, no PR). Append ≤10 lines to `notes/handoff.md` (uncommitted).
 - [ ] Report exact outputs via `hc send t1f`.
+
+## Fix-pass amendments (fresh-context whole-branch review, 2026-12-02)
+
+Review verdict was "No — with fixes". One TDD fix pass (each fix RED→GREEN, 7 new/strengthened tests, suite 59/59; full suite 414 passed / 64 skipped / 0 failed; typecheck + build re-verified):
+
+- **C1 (Critical):** candidate cards self-identified their arm ("Baseline reply…", "Guidance from reviewed example…", "Skill fix v1…"). Now all arms share one neutral preamble and append only raw guidance/diff — no arm-naming text; masking tests are case-insensitive and pin the shared preamble.
+- **C2 (Critical):** rollback could re-activate a rejected/never-decided/never-gated parent. Now only a parent with status `superseded` or `rolled_back` (previously passed approval+gates) is restored; otherwise rollback falls back to the fixed baseline.
+- **I1 (Important):** lift used float rates — `(3/10−2/10)*100 = 9.999…` wrongly refused an exact +10pp hit. Lift now computes from integer counts: `((prefsArm − prefsBaseline) * 100) / scoredThreads`.
+- **I2 (Important, plan defect):** eval froze workspace-wide holdout for a community-scoped skill. `startEval` now freezes only the proposal community's holdout threads and the retrieval arm draws only that community's train exemplars.
+- **Audit chain (M1–M3 re-graded Important):** `SkillVersion` gains `promotedBy`, `evalRunId` (the gating run), `rolledBackAt`, `rolledBackBy`; `actor` stays the approver, never overwritten by promotion. Schema + pinned `0004_learning.sql` amended (still unapplied).
+- **M4 re-graded Important:** `liftTargetPp` must be an integer (zod `.int()` + engine check), matching the pinned `lift_target_pp integer` column.
+
+Deferred minors (not fixed, executor's partner decides): M5 seed + partial arm aggregates visible to workspace API callers (procedural-blinding tradeoff); M6 `exemplarIds` not deduplicated; M7 `threadKey` null-byte collision (contrived). M8 (`promotionGate` flat-input signature vs plan's `(proposal, summary)`) kept as a justified deviation — purer and directly testable.
+
+Review rulings (behaviors the reviewer set aside, executor accepted): holdout freeze uses thread identity only (opt-out governs learning content, not eval identity); multiple eval runs with latest-run selection (now auditable via `evalRunId`); offline stub candidates (zero-provider boundary); top-3 community guidance instead of per-thread retrieval; in-memory volatility until the pinned migration; non-memory 500 refusal; immutable per-thread scores; eval start allowed before approval (gate enforced at promote); chained rollback through previously-gated grandparents; community label in telemetry; permalink kept in internal frozen threads only; no approval-UI components in this task's scope.

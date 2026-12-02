@@ -53,8 +53,14 @@ export type SkillVersion = {
   status: SkillVersionStatus;
   createdAt: string;
   decidedAt: string | null;
+  /** The human who approved/rejected; never overwritten by promotion. */
   actor: string | null;
   promotedAt: string | null;
+  promotedBy: string | null;
+  /** The eval run whose gate justified promotion (evidence chain). */
+  evalRunId: string | null;
+  rolledBackAt: string | null;
+  rolledBackBy: string | null;
 };
 
 /** Identity only: engagement/popularity and text are stripped at freeze. */

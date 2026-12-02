@@ -122,12 +122,15 @@ export function promotionGate(input: {
   return { ok: reasons.length === 0, reasons };
 }
 
-/** Fixed baseline text: the no-learning arm, identical on every thread. */
+/** Fixed neutral preamble: identical across arms so cards never self-identify. */
 function baselineText(community: string, threadId: string): string {
-  return `Baseline reply for ${community}/${threadId}: check the original post date, cite primary sources, and abstain when evidence is missing.`;
+  return `Reply for ${community}/${threadId}: check the original post date, cite primary sources, and abstain when evidence is missing.`;
 }
 
-/** Deterministic local composition — no network, no model, zero spend. */
+/**
+ * Deterministic local composition — no network, no model, zero spend. Arms
+ * differ only in the guidance they append; no arm-naming labels (blinded).
+ */
 function candidateFor(
   arm: EvalArm,
   thread: FrozenHoldoutThread,
@@ -138,10 +141,10 @@ function candidateFor(
   let text = baselineText(thread.community, thread.threadId);
   if (arm === "exemplar_retrieval") {
     for (const exemplar of trainExemplars.slice(0, 3)) {
-      text += `\nGuidance from reviewed example ${exemplar.id}: ${exemplar.why}`;
+      text += `\n${exemplar.why}`;
     }
   } else if (arm === "proposed_skill") {
-    text += `\nSkill ${proposal.kind} v${proposal.version} (${proposal.community}): ${proposal.diff}`;
+    text += `\n${proposal.diff}`;
   }
   return { arm, text, costUsd: 0, latencyMs: performance.now() - started };
 }
@@ -263,6 +266,10 @@ export const memoryLearningEngine: LearningEngine = {
       decidedAt: null,
       actor: null,
       promotedAt: null,
+      promotedBy: null,
+      evalRunId: null,
+      rolledBackAt: null,
+      rolledBackBy: null,
     };
     rows.versions.unshift(view);
     return view;
@@ -293,12 +300,19 @@ export const memoryLearningEngine: LearningEngine = {
     if (proposal.status === "rejected") throw new LearningError("conflict");
     if (!Number.isInteger(input.seed)) throw new LearningError("invalid", "seed");
     const liftTargetPp = input.liftTargetPp ?? DEFAULT_LIFT_TARGET_PP;
-    if (!Number.isFinite(liftTargetPp) || liftTargetPp < 0 || liftTargetPp > 100) {
+    if (!Number.isInteger(liftTargetPp) || liftTargetPp < 0 || liftTargetPp > 100) {
       throw new LearningError("invalid", "liftTargetPp");
     }
-    const threads = freezeHoldoutThreads(await getExemplarStore().list(workspaceId));
+    // A community-scoped skill is proven on its own community's holdout only,
+    // and the retrieval arm draws only that community's reviewed guidance.
+    const views = (await getExemplarStore().list(workspaceId)).filter(
+      (view) => view.source.community === proposal.community,
+    );
+    const threads = freezeHoldoutThreads(views);
     if (threads.length === 0) throw new LearningError("invalid", "no holdout threads");
-    const train = await memoryLearningEngine.retrieveLearningExemplars(workspaceId);
+    const train = (await memoryLearningEngine.retrieveLearningExemplars(workspaceId)).filter(
+      (view) => view.source.community === proposal.community,
+    );
     const candidates: EvalRun["candidates"] = {};
     const orders: EvalRun["orders"] = {};
     for (const thread of threads) {
@@ -431,10 +445,19 @@ export const memoryLearningEngine: LearningEngine = {
         latencyMs: totalThreads > 0 ? latencyTotal / totalThreads : 0,
       };
     }
+    // Lift from integer counts: (3/10 - 2/10)*100 is 9.999… in floating point
+    // and would wrongly refuse an operator who hit the target exactly.
     const liftPp = {
       exemplar_retrieval:
-        (arms.exemplar_retrieval.preferenceRate - arms.baseline.preferenceRate) * 100,
-      proposed_skill: (arms.proposed_skill.preferenceRate - arms.baseline.preferenceRate) * 100,
+        scoredThreads > 0
+          ? ((arms.exemplar_retrieval.preferences - arms.baseline.preferences) * 100) /
+            scoredThreads
+          : 0,
+      proposed_skill:
+        scoredThreads > 0
+          ? ((arms.proposed_skill.preferences - arms.baseline.preferences) * 100) /
+            scoredThreads
+          : 0,
     };
     const gate = promotionGate({
       status: proposal.status,
@@ -479,11 +502,12 @@ export const memoryLearningEngine: LearningEngine = {
     if (prior) prior.status = "superseded";
     proposal.status = "promoted";
     proposal.promotedAt = new Date().toISOString();
-    proposal.actor = actor;
+    proposal.promotedBy = actor;
+    proposal.evalRunId = latest!.id;
     return proposal;
   },
 
-  async rollback(workspaceId, community, _actor) {
+  async rollback(workspaceId, community, actor) {
     const rows = workspaceState(workspaceId);
     const active = rows.versions.find(
       (v) => v.community === community && v.status === "promoted",
@@ -492,10 +516,19 @@ export const memoryLearningEngine: LearningEngine = {
     const parent = active.parentVersionId
       ? (rows.versions.find((v) => v.id === active.parentVersionId) ?? null)
       : null;
-    // Instant restore: the parent becomes active again; lineage is kept, not deleted.
+    // Only a version that previously passed approval+gates (superseded or
+    // rolled_back) may become active again; a rejected/never-gated parent
+    // falls back to the fixed baseline instead.
+    const restorable =
+      parent && (parent.status === "superseded" || parent.status === "rolled_back")
+        ? parent
+        : null;
+    // Instant restore; lineage is kept, not deleted.
     active.status = "rolled_back";
-    if (parent) parent.status = "promoted";
-    return { active: parent, rolledBack: active };
+    active.rolledBackAt = new Date().toISOString();
+    active.rolledBackBy = actor;
+    if (restorable) restorable.status = "promoted";
+    return { active: restorable, rolledBack: active };
   },
 
   async activeVersion(workspaceId, community) {

@@ -17,7 +17,11 @@ CREATE TABLE "learning_skill_versions" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"decided_at" timestamp with time zone,
 	"actor" text,
-	"promoted_at" timestamp with time zone
+	"promoted_at" timestamp with time zone,
+	"promoted_by" text,
+	"eval_run_id" uuid,
+	"rolled_back_at" timestamp with time zone,
+	"rolled_back_by" text
 );
 --> statement-breakpoint
 CREATE TABLE "learning_eval_runs" (

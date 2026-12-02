@@ -484,6 +484,10 @@ export const learningSkillVersions = pgTable(
     decidedAt: timestamp("decided_at", { withTimezone: true }),
     actor: text("actor"),
     promotedAt: timestamp("promoted_at", { withTimezone: true }),
+    promotedBy: text("promoted_by"),
+    evalRunId: uuid("eval_run_id"),
+    rolledBackAt: timestamp("rolled_back_at", { withTimezone: true }),
+    rolledBackBy: text("rolled_back_by"),
   },
   (table) => [
     uniqueIndex("learning_skill_versions_scope_version_uidx").on(

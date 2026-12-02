@@ -75,12 +75,16 @@ function exemplarInput(
 }
 
 /** Deterministic thread ids on a chosen split side (split is pure per thread). */
-async function threadIdsOn(split: "train" | "holdout", count: number): Promise<string[]> {
+async function threadIdsOn(
+  split: "train" | "holdout",
+  count: number,
+  community = "hacker-news",
+): Promise<string[]> {
   const { splitForThread } = await import("@/lib/exemplars/store");
   const found: string[] = [];
   for (let i = 0; found.length < count && i < 500; i += 1) {
     const threadId = `item-90${i}`;
-    if (splitForThread("hacker-news", threadId) === split) found.push(threadId);
+    if (splitForThread(community, threadId) === split) found.push(threadId);
   }
   expect(found.length).toBe(count);
   return found;
@@ -377,6 +381,20 @@ describe("blind holdout 3-arm harness", () => {
       expect(byArm.proposed_skill!.text).toContain(DIFF_SENTINEL);
       expect(byArm.baseline!.text).not.toContain(TRAIN_WHY_SENTINEL);
       expect(byArm.baseline!.text).not.toContain(DIFF_SENTINEL);
+      // Blinded by construction: every arm shares the same neutral preamble;
+      // no card may name or hint at its arm.
+      expect(byArm.exemplar_retrieval!.text.startsWith(byArm.baseline!.text)).toBe(true);
+      expect(byArm.proposed_skill!.text.startsWith(byArm.baseline!.text)).toBe(true);
+      for (const candidate of candidates) {
+        const lower = candidate.text.toLowerCase();
+        expect(lower).not.toContain("baseline");
+        expect(lower).not.toContain("exemplar_retrieval");
+        expect(lower).not.toContain("proposed_skill");
+        expect(lower).not.toContain("guidance from reviewed example");
+        expect(lower).not.toContain("skill fix");
+        expect(lower).not.toContain("skill specialize");
+        expect(lower).not.toContain("skill capture");
+      }
     }
   });
 
@@ -419,10 +437,12 @@ describe("blind holdout 3-arm harness", () => {
     blind.cards.forEach((card, i) => {
       expect(card.text).toBe(candidates.find((c) => c.arm === order[i])!.text);
     });
-    const serialized = JSON.stringify(blind);
-    expect(serialized).not.toContain("proposed_skill");
-    expect(serialized).not.toContain("exemplar_retrieval");
+    const serialized = JSON.stringify(blind).toLowerCase();
     expect(serialized).not.toContain("baseline");
+    expect(serialized).not.toContain("exemplar_retrieval");
+    expect(serialized).not.toContain("proposed_skill");
+    expect(serialized).not.toContain("guidance from reviewed example");
+    expect(serialized).not.toContain("skill fix");
     expect(serialized).not.toContain("999999");
     await expect(
       engine.blindCards(DEV_WORKSPACE_ID, run.id, "hacker-news", "item-does-not-exist"),
@@ -487,6 +507,74 @@ describe("blind holdout 3-arm harness", () => {
     await expect(
       engine.startEval(DEV_WORKSPACE_ID, { proposalId: proposal.id, seed: 1 }),
     ).rejects.toMatchObject({ code: "conflict" });
+  });
+
+  it("evaluates a community-scoped skill only on its own community's holdout", async () => {
+    const { engine, train } = await setupTrain();
+    const [hnHoldout] = await threadIdsOn("holdout", 1);
+    await saveExemplar(DEV_WORKSPACE_ID, "hacker-news", hnHoldout!);
+    const [redditHoldout] = await threadIdsOn("holdout", 1, "reddit");
+    await saveExemplar(DEV_WORKSPACE_ID, "reddit", redditHoldout!, {
+      source: {
+        community: "reddit",
+        threadId: redditHoldout!,
+        permalink: `https://reddit.com/r/dev/comments/${redditHoldout}`,
+        postedAt: "2026-05-14T09:30:00.000Z",
+      },
+      why: "REDDIT-HOLDOUT-SENTINEL",
+    });
+    const [redditTrain] = await threadIdsOn("train", 1, "reddit");
+    await saveExemplar(DEV_WORKSPACE_ID, "reddit", redditTrain!, {
+      source: {
+        community: "reddit",
+        threadId: redditTrain!,
+        permalink: `https://reddit.com/r/dev/comments/${redditTrain}`,
+        postedAt: "2026-05-14T09:30:00.000Z",
+      },
+      why: "REDDIT-TRAIN-SENTINEL",
+    });
+    const proposal = await engine.propose(DEV_WORKSPACE_ID, {
+      community: "hacker-news",
+      kind: "fix",
+      diff: DIFF_SENTINEL,
+      exemplarIds: [train.id],
+    });
+    const run = await engine.startEval(DEV_WORKSPACE_ID, { proposalId: proposal.id, seed: 7 });
+    expect(run.threads.length).toBe(1);
+    expect(run.threads.every((t) => t.community === "hacker-news")).toBe(true);
+    const serialized = JSON.stringify(run.candidates);
+    expect(serialized).not.toContain("REDDIT-TRAIN-SENTINEL");
+    expect(serialized).not.toContain("REDDIT-HOLDOUT-SENTINEL");
+  });
+
+  it("rejects a fractional lift target at the engine and the route", async () => {
+    const { engine, train } = await setupTrain();
+    const [holdoutThread] = await threadIdsOn("holdout", 1);
+    await saveExemplar(DEV_WORKSPACE_ID, "hacker-news", holdoutThread!);
+    const proposal = await engine.propose(DEV_WORKSPACE_ID, {
+      community: "hacker-news",
+      kind: "fix",
+      diff: DIFF_SENTINEL,
+      exemplarIds: [train.id],
+    });
+    await expect(
+      engine.startEval(DEV_WORKSPACE_ID, {
+        proposalId: proposal.id,
+        seed: 1,
+        liftTargetPp: 12.5,
+      }),
+    ).rejects.toMatchObject({ code: "invalid" });
+    const { POST } = await import("@/app/api/workspace/learning/evals/route");
+    const res = await POST(
+      jsonPost("https://vantage.test/x", {
+        workspaceId: DEV_WORKSPACE_ID,
+        proposalId: proposal.id,
+        seed: 1,
+        liftTargetPp: 12.5,
+      }),
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "invalid_request" });
   });
 });
 
@@ -716,6 +804,43 @@ describe("hard promotion gate", () => {
       "lift_below_target",
     ]);
   });
+
+  it("allows promotion at exactly the lift target (integer-count math, 10 threads)", async () => {
+    const { engine, train } = await setupTrain();
+    const holdoutThreads = await threadIdsOn("holdout", 10);
+    for (const threadId of holdoutThreads) {
+      await saveExemplar(DEV_WORKSPACE_ID, "hacker-news", threadId);
+    }
+    const proposal = await engine.propose(DEV_WORKSPACE_ID, {
+      community: "hacker-news",
+      kind: "fix",
+      diff: DIFF_SENTINEL,
+      exemplarIds: [train.id],
+    });
+    await engine.decide(DEV_WORKSPACE_ID, proposal.id, "approve", "liam");
+    const run = await engine.startEval(DEV_WORKSPACE_ID, { proposalId: proposal.id, seed: 7 });
+    const { threadKey } = await loadEngine();
+    // 3 preferences for proposed, 2 for baseline, 5 none → exactly +10pp.
+    for (const [i, thread] of run.threads.entries()) {
+      const order = run.orders[threadKey(thread.community, thread.threadId)]!;
+      const labelOf = (arm: (typeof order)[number]) =>
+        (["A", "B", "C"] as const)[order.indexOf(arm)];
+      const preferred =
+        i < 3 ? labelOf("proposed_skill") : i < 5 ? labelOf("baseline") : ("none" as const);
+      await engine.score(DEV_WORKSPACE_ID, run.id, {
+        community: thread.community,
+        threadId: thread.threadId,
+        preferred,
+        actor: "human-reviewer",
+      });
+    }
+    const summary = await engine.summary(DEV_WORKSPACE_ID, run.id);
+    expect(summary.denominators).toEqual({ totalThreads: 10, scoredThreads: 10 });
+    expect(summary.liftPp.proposed_skill).toBe(10);
+    expect(summary.gate.ok).toBe(true);
+    const promoted = await engine.promote(DEV_WORKSPACE_ID, proposal.id, "liam");
+    expect(promoted.status).toBe("promoted");
+  });
 });
 
 describe("idempotent promotion and instant rollback", () => {
@@ -798,6 +923,69 @@ describe("idempotent promotion and instant rollback", () => {
     await expect(
       engine.rollback(OTHER_WORKSPACE_ID, "hacker-news", "liam"),
     ).rejects.toMatchObject({ code: "conflict" });
+  });
+
+  it("never re-activates a rejected or never-decided parent on rollback", async () => {
+    const { engine, train } = await setupTrain();
+    const [holdoutThread] = await threadIdsOn("holdout", 1);
+    await saveExemplar(DEV_WORKSPACE_ID, "hacker-news", holdoutThread!);
+    const { threadKey } = await loadEngine();
+    const proveAndPromote = async (baseVersionId: string | null) => {
+      const v = await engine.propose(DEV_WORKSPACE_ID, {
+        community: "hacker-news",
+        kind: "fix",
+        diff: `${DIFF_SENTINEL}-${baseVersionId ?? "root"}`,
+        exemplarIds: [train.id],
+        ...(baseVersionId ? { baseVersionId } : {}),
+      });
+      await engine.decide(DEV_WORKSPACE_ID, v.id, "approve", "liam");
+      const run = await engine.startEval(DEV_WORKSPACE_ID, { proposalId: v.id, seed: 7 });
+      for (const thread of run.threads) {
+        const order = run.orders[threadKey(thread.community, thread.threadId)]!;
+        await engine.score(DEV_WORKSPACE_ID, run.id, {
+          community: thread.community,
+          threadId: thread.threadId,
+          preferred: (["A", "B", "C"] as const)[order.indexOf("proposed_skill")],
+          actor: "human-reviewer",
+        });
+      }
+      await engine.promote(DEV_WORKSPACE_ID, v.id, "liam");
+      return v;
+    };
+    // A rejected parent must never become active through rollback.
+    const rejected = await engine.propose(DEV_WORKSPACE_ID, {
+      community: "hacker-news",
+      kind: "fix",
+      diff: DIFF_SENTINEL,
+      exemplarIds: [train.id],
+    });
+    await engine.decide(DEV_WORKSPACE_ID, rejected.id, "reject", "liam");
+    await proveAndPromote(rejected.id);
+    const back = await engine.rollback(DEV_WORKSPACE_ID, "hacker-news", "liam");
+    expect(back.active).toBeNull();
+    expect((await engine.getProposal(DEV_WORKSPACE_ID, rejected.id))?.status).toBe("rejected");
+    // A never-decided parent likewise falls back to the fixed baseline.
+    const undecided = await engine.propose(DEV_WORKSPACE_ID, {
+      community: "hacker-news",
+      kind: "fix",
+      diff: `${DIFF_SENTINEL}-undecided`,
+      exemplarIds: [train.id],
+    });
+    await proveAndPromote(undecided.id);
+    const back2 = await engine.rollback(DEV_WORKSPACE_ID, "hacker-news", "liam");
+    expect(back2.active).toBeNull();
+    expect((await engine.getProposal(DEV_WORKSPACE_ID, undecided.id))?.status).toBe("proposed");
+  });
+
+  it("keeps the approver, and records the promoter, gating run and rollback actor", async () => {
+    const { engine, run, proposal } = await happyPath();
+    const promoted = await engine.promote(DEV_WORKSPACE_ID, proposal.id, "liam");
+    expect(promoted.actor).toBe("human-reviewer"); // the approver is never overwritten
+    expect(promoted.promotedBy).toBe("liam");
+    expect(promoted.evalRunId).toBe(run.id);
+    const back = await engine.rollback(DEV_WORKSPACE_ID, "hacker-news", "ops");
+    expect(back.rolledBack.rolledBackBy).toBe("ops");
+    expect(back.rolledBack.rolledBackAt).toBeTruthy();
   });
 });
 
