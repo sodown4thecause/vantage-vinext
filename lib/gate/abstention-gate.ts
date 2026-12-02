@@ -101,6 +101,22 @@ export type GateResult = {
 };
 
 const DEFAULT_MAX_AGE_HOURS = 72;
+const DEFAULT_EXPLORATION_RATE = 0.1;
+
+/**
+ * FNV-1a over the canonical thread key (community + "\0" + threadId), the
+ * same key shape as the pinned exemplar split but an INDEPENDENT hash use:
+ * exploration membership must never reseed or depend on splitForThread.
+ */
+function explorationBucket(community: string, threadId: string): number {
+  let hash = 0x811c9dc5;
+  const key = `${community}\u0000${threadId}`;
+  for (let i = 0; i < key.length; i += 1) {
+    hash ^= key.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash % 100;
+}
 
 const SOLVED_FLAIRS = new Set(["solved", "answered", "resolved"]);
 const REMOVED_MARKERS = new Set(["[deleted]", "[removed]"]);
@@ -273,6 +289,27 @@ export async function evaluateAbstentionGate(
       mode,
       shadowDecision: raw.decision,
     };
+  }
+  // Permanent exploration slice: ~10% of would-skips stay visible (flagged)
+  // forever, so the gate never censors its own training data and the
+  // false-skip rate stays measurable.
+  if (raw.decision === "skip") {
+    const rate = Math.min(
+      1,
+      Math.max(0, config.explorationRate ?? DEFAULT_EXPLORATION_RATE),
+    );
+    const inSlice =
+      explorationBucket(thread.community, thread.threadId) <
+      Math.round(rate * 100);
+    if (inSlice) {
+      return {
+        ...raw,
+        decision: "surface",
+        mode,
+        explorationFlag: true,
+        originalGateDecision: "skip",
+      };
+    }
   }
   return { ...raw, mode };
 }

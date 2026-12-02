@@ -299,3 +299,93 @@ describe("residual judge seam (ambiguous threads only)", () => {
     expect(result.reason).toBe("insufficient-evidence");
   });
 });
+
+describe("shadow mode + permanent exploration slice", () => {
+  it("shadow: every would-skip surfaces with shadowDecision='skip', never exploration-flagged", async () => {
+    const result = await evaluateAbstentionGate(thread({ flair: "Solved" }), {
+      mode: "shadow",
+      explorationRate: 1,
+    });
+    expect(result.decision).toBe("surface");
+    expect(result.shadowDecision).toBe("skip");
+    expect(result.reason).toBe("already-answered");
+    expect(result.rule).toBe("solved_flair");
+    expect(result.explorationFlag).toBeUndefined();
+  });
+
+  it("shadow: would-surface threads report shadowDecision='surface'", async () => {
+    const result = await evaluateAbstentionGate(thread(), { mode: "shadow" });
+    expect(result.decision).toBe("surface");
+    expect(result.shadowDecision).toBe("surface");
+  });
+
+  it("enforce rate 0: would-skips hide with no exploration fields", async () => {
+    const result = await evaluateAbstentionGate(thread({ flair: "Solved" }), RAW);
+    expect(result.decision).toBe("skip");
+    expect(result.explorationFlag).toBeUndefined();
+    expect(result.originalGateDecision).toBeUndefined();
+  });
+
+  it("enforce rate 1: every would-skip surfaces flagged with originalGateDecision='skip'", async () => {
+    const result = await evaluateAbstentionGate(thread({ flair: "Solved" }), {
+      mode: "enforce",
+      explorationRate: 1,
+    });
+    expect(result.decision).toBe("surface");
+    expect(result.explorationFlag).toBe(true);
+    expect(result.originalGateDecision).toBe("skip");
+    expect(result.reason).toBe("already-answered");
+    expect(result.rule).toBe("solved_flair");
+  });
+
+  it("enforce: would-surface threads are never exploration-flagged", async () => {
+    const result = await evaluateAbstentionGate(thread(), {
+      mode: "enforce",
+      explorationRate: 1,
+      judge: () => ({ decision: "surface", rationale: "open question" }),
+    });
+    expect(result.decision).toBe("surface");
+    expect(result.explorationFlag).toBeUndefined();
+  });
+
+  it("exploration membership is hash-deterministic on the canonical thread key", async () => {
+    const config: GateConfig = { mode: "enforce" }; // default rate 0.10
+    const a = await evaluateAbstentionGate(thread({ flair: "Solved" }), config);
+    const b = await evaluateAbstentionGate(
+      thread({ flair: "Solved", body: "different body, same thread key" }),
+      config,
+    );
+    expect(a.decision).toBe(b.decision);
+    expect(a.explorationFlag).toBe(b.explorationFlag);
+  });
+
+  it("default explorationRate surfaces ~10% of would-skips (5-15% over 200 threads)", async () => {
+    let surfaced = 0;
+    for (let i = 0; i < 200; i += 1) {
+      const result = await evaluateAbstentionGate(
+        thread({ flair: "Solved", threadId: `t3_probe_${i}` }),
+        { mode: "enforce" },
+      );
+      if (result.decision === "surface") {
+        surfaced += 1;
+        expect(result.explorationFlag).toBe(true);
+        expect(result.originalGateDecision).toBe("skip");
+      }
+    }
+    expect(surfaced).toBeGreaterThanOrEqual(10);
+    expect(surfaced).toBeLessThanOrEqual(30);
+  });
+
+  it("clamps out-of-range exploration rates into [0,1]", async () => {
+    const all = await evaluateAbstentionGate(thread({ flair: "Solved" }), {
+      mode: "enforce",
+      explorationRate: 7,
+    });
+    expect(all.decision).toBe("surface");
+    const none = await evaluateAbstentionGate(thread({ flair: "Solved" }), {
+      mode: "enforce",
+      explorationRate: -3,
+    });
+    expect(none.decision).toBe("skip");
+  });
+});
