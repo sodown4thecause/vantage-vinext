@@ -14,6 +14,12 @@ export const ANALYTICS_EVENTS = {
   exemplarExcluded: "exemplar_excluded",
   exemplarRestored: "exemplar_restored",
   exemplarDeleted: "exemplar_deleted",
+  skillProposed: "learning_skill_proposed",
+  skillDecided: "learning_skill_decided",
+  evalStarted: "learning_eval_started",
+  evalScored: "learning_eval_scored",
+  skillPromoted: "learning_skill_promoted",
+  skillRolledBack: "learning_skill_rolled_back",
 } as const;
 
 export const WORKSPACE_TABS = ["GTM", "SEO", "GEO", "Content"] as const;
@@ -72,4 +78,22 @@ export function exemplarEventProperties(input: {
     split: input.split,
     judgment: input.judgment,
   };
+}
+
+/**
+ * Reviewed-learning telemetry (#90): ids, labels and counts only. Skill diff,
+ * exemplar text, rationale and permalinks must never reach analytics.
+ */
+export function learningEventProperties(input: {
+  workspaceId: string;
+  proposalId?: string;
+  runId?: string;
+  community?: string;
+  kind?: string;
+  decision?: string;
+  version?: number;
+  totalThreads?: number;
+  scoredThreads?: number;
+}) {
+  return Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined));
 }
