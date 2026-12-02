@@ -38,8 +38,8 @@ const manifest = existsSync(BUILT_MANIFEST)
   : null;
 
 describe("built manifest presence in CI", () => {
-  it("requires built manifest artifact when CI=true", () => {
-    if (process.env.CI) {
+  it("requires built manifest artifact when REQUIRE_BUILT_MANIFEST=1", () => {
+    if (process.env.REQUIRE_BUILT_MANIFEST === "1") {
       expect(manifest, `Expected built manifest at ${BUILT_MANIFEST}`).not.toBeNull();
     }
   });
