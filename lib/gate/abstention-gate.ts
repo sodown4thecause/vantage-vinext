@@ -135,15 +135,16 @@ const NEGATION =
   /\b(?:not|no|never|still|hasn't|haven't|hadn't|didn't|doesn't|don't|isn't|wasn't|aren't|won't|can't|couldn't)\b/i;
 /** A later relapse in the same reply voids an earlier confirmation. */
 const RELAPSE =
-  /\b(?:broken again|broke again|stopped working|not anymore|no longer works)\b/i;
+  /\b(?:broken again|broke again|stopped working|not anymore|no longer works)\b|\b(?:but|now|today)\b[^.!?\n]*\b(?:broken|crashes?)\b/i;
 
 function opConfirmedSolved(replies: string[]): boolean {
   return replies.some((reply) => {
     if (RELAPSE.test(reply)) return false;
-    return reply.split(/[.!?\n]+/).some((sentence) => {
-      if (NEGATION.test(sentence)) return false;
-      return OP_CONFIRM_PATTERNS.some((pattern) => pattern.test(sentence));
-    });
+    for (const [, sentence, punctuation] of reply.matchAll(/([^.!?\n]+)([.!?]*)/g)) {
+      if (punctuation.includes("?") || NEGATION.test(sentence)) continue;
+      if (OP_CONFIRM_PATTERNS.some((pattern) => pattern.test(sentence))) return true;
+    }
+    return false;
   });
 }
 
@@ -249,29 +250,22 @@ async function residualDecision(
   config: GateConfig,
 ): Promise<RawDecision> {
   if (!config.judge) return UNWIRED;
-  let verdict: JudgeVerdict;
   try {
-    verdict = await config.judge(residualJudgeInput(thread));
+    const verdict = await config.judge(residualJudgeInput(thread));
+    const decision = verdict?.decision;
+    if (decision !== "surface" && decision !== "skip") return UNWIRED;
+    const skipReason = isSkipReason(verdict.reason) ? verdict.reason : "insufficient-evidence";
+    return {
+      decision,
+      reason: decision === "skip" ? skipReason : null,
+      rule: "residual_judge",
+      researchLinksOnly: false,
+      rationale: String(verdict.rationale ?? ""),
+    };
   } catch {
     // Fail-closed on skipping: a broken judge never hides a thread.
     return UNWIRED;
   }
-  if (verdict.decision === "surface") {
-    return {
-      decision: "surface",
-      reason: null,
-      rule: "residual_judge",
-      researchLinksOnly: false,
-      rationale: verdict.rationale,
-    };
-  }
-  return {
-    decision: "skip",
-    reason: isSkipReason(verdict.reason) ? verdict.reason : "insufficient-evidence",
-    rule: "residual_judge",
-    researchLinksOnly: false,
-    rationale: verdict.rationale,
-  };
 }
 
 export async function evaluateAbstentionGate(
@@ -316,14 +310,14 @@ export async function evaluateAbstentionGate(
 
 export type FounderChoiceShadowResult = {
   gate: GateResult;
-  /** True whenever the gate would skip a thread the founder actively chose. */
+  /** True for a would-skip on a founder-chosen thread eligible for replies. */
   probableFalseSkip: boolean;
 };
 
 /**
  * Runs the gate silently on founder-pasted threads (#91 side panel). The
  * founder choosing a thread is ground truth that it deserved attention, so
- * any would-skip is a probable false skip — the live calibration signal for
+ * a would-skip on a reply-eligible thread is a probable false skip, the calibration signal for
  * the gate. Always shadow semantics: nothing is hidden, nothing is flagged
  * for exploration; the signal is the skip itself.
  */
@@ -332,5 +326,8 @@ export async function evaluateShadowOnFounderChoice(
   config: GateConfig = {},
 ): Promise<FounderChoiceShadowResult> {
   const gate = await evaluateAbstentionGate(thread, { ...config, mode: "shadow" });
-  return { gate, probableFalseSkip: gate.shadowDecision === "skip" };
+  return {
+    gate,
+    probableFalseSkip: gate.shadowDecision === "skip" && !gate.researchLinksOnly,
+  };
 }

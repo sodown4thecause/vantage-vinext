@@ -284,3 +284,35 @@ describe("selectCompactContrastExemplars — mechanical k<=2 retrieval", () => {
     expect(original.excerpt).not.toBe("tampered");
   });
 });
+
+describe("review fix pass: mechanical k clamp + untrusted feedback types", () => {
+  it("negative k clamps to zero — never returns all-but-one", () => {
+    const pool = Array.from({ length: 5 }, () => view());
+    expect(
+      selectCompactContrastExemplars(target, pool, { k: -1 } as never),
+    ).toEqual([]);
+  });
+
+  it.each([null, 42])(
+    "untrusted edit diff %j stays unlabeled without throwing",
+    (diff) => {
+      expect(
+        routeFounderFeedback({
+          kind: "edit",
+          diff,
+          reason: "why",
+        } as unknown as FounderFeedback),
+      ).toBeNull();
+    },
+  );
+
+  it("untrusted non-string reason stays unlabeled", () => {
+    expect(
+      routeFounderFeedback({
+        kind: "edit",
+        diff: "x",
+        reason: 42,
+      } as unknown as FounderFeedback),
+    ).toBeNull();
+  });
+});

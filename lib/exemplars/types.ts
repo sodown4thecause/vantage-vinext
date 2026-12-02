@@ -47,8 +47,9 @@ export function routeFounderFeedback(
     return isSkipReason(feedback.skipReason) ? "gate" : null;
   }
   if (feedback.kind === "edit") {
-    const hasDiff = feedback.diff.trim().length > 0;
-    const hasReason = (feedback.reason ?? "").trim().length > 0;
+    const hasDiff = typeof feedback.diff === "string" && feedback.diff.trim().length > 0;
+    const hasReason =
+      typeof feedback.reason === "string" && feedback.reason.trim().length > 0;
     return hasDiff && hasReason ? "brief" : null;
   }
   // Deletions never train, explained or not.

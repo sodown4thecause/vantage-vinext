@@ -48,7 +48,7 @@ export function selectCompactContrastExemplars(
   trainExemplars: ExemplarView[],
   options: { k?: 1 | 2 } = {},
 ): ExemplarView[] {
-  const k = Math.min(options.k ?? 2, 2);
+  const k = Math.max(0, Math.min(options.k ?? 2, 2));
   const targetTokens = tokenSet(target.title, target.text, ...(target.tags ?? []));
   const targetTags = new Set((target.tags ?? []).map((tag) => tag.toLowerCase()));
   const targetCommunity = target.community.toLowerCase();

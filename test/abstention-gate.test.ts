@@ -430,3 +430,50 @@ describe("evaluateShadowOnFounderChoice (#91 side-panel pasted threads)", () => 
     expect(probableFalseSkip).toBe(true);
   });
 });
+
+describe("review fix pass: malformed verdicts, interrogatives, calibration", () => {
+  it.each([null, undefined, {}, { decision: "banana" }, { decision: "SKIP" }])(
+    "malformed judge verdict %j surfaces fail-closed (no crash, no silent skip)",
+    async (verdict) => {
+      const result = await evaluateAbstentionGate(thread(), {
+        ...RAW,
+        judge: () => verdict as never,
+      });
+      expect(result.decision).toBe("surface");
+      expect(result.rule).toBe("residual_unwired");
+    },
+  );
+
+  it("coerces a non-string rationale to a string", async () => {
+    const result = await evaluateAbstentionGate(thread(), {
+      ...RAW,
+      judge: () =>
+        ({
+          decision: "skip",
+          reason: "already-answered",
+          rationale: { evil: 1 },
+        }) as never,
+    });
+    expect(result.decision).toBe("skip");
+    expect(typeof result.rationale).toBe("string");
+  });
+
+  it.each([
+    "it worked?",
+    "Works now?",
+    "That worked but now the app crashes",
+    "that worked yesterday, today the login is broken",
+  ])("OP %j does NOT trigger op_confirmed_solved", async (reply) => {
+    const result = await evaluateAbstentionGate(thread({ opReplies: [reply] }), RAW);
+    expect(result.rule).not.toBe("op_confirmed_solved");
+  });
+
+  it("founder-chosen HN thread is a policy skip, not a probable false skip", async () => {
+    const { gate, probableFalseSkip } = await evaluateShadowOnFounderChoice(
+      thread({ platform: "hn", community: "hacker-news", threadId: "item-1" }),
+    );
+    expect(gate.shadowDecision).toBe("skip");
+    expect(gate.researchLinksOnly).toBe(true);
+    expect(probableFalseSkip).toBe(false);
+  });
+});
