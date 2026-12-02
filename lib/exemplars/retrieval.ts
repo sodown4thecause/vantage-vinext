@@ -1,0 +1,78 @@
+/**
+ * Slice 2 compact contrast retrieval (docs/thewayforward.md, PR #118).
+ *
+ * The moat mechanic: the store grows, judgment compounds, the prompt budget
+ * stays FLAT. Select at most k (1..2) contrast exemplars by thread similarity
+ * at prompt time — never stuff the prompt (the long-rubric failure in
+ * disguise). Strictly eligible TRAIN-split exemplars; holdout never leaks.
+ * Popularity metrics play no part: similarity is community/topic/token
+ * overlap only.
+ */
+import { eligibleForLearning } from "./store";
+import type { ExemplarView } from "./types";
+
+export type ContrastTarget = {
+  community: string;
+  title?: string;
+  text?: string;
+  tags?: string[];
+};
+
+/** Lowercase alphanumeric tokens, len >= 2; deterministic and model-free. */
+function tokenSet(...texts: (string | undefined)[]): Set<string> {
+  const out = new Set<string>();
+  for (const text of texts) {
+    for (const word of (text ?? "").toLowerCase().split(/[^a-z0-9]+/)) {
+      if (word.length >= 2) out.add(word);
+    }
+  }
+  return out;
+}
+
+function jaccard(a: Set<string>, b: Set<string>): number {
+  if (a.size === 0 || b.size === 0) return 0;
+  let intersection = 0;
+  for (const token of a) if (b.has(token)) intersection += 1;
+  return intersection / (a.size + b.size - intersection);
+}
+
+/**
+ * Mechanical compactness: k is clamped to <= 2 no matter what a caller
+ * passes. Score = 2·communityMatch + Jaccard(target tokens, exemplar
+ * excerpt+why+tags) + Jaccard(target tags, exemplar tags); zero-score
+ * exemplars are dropped, ties break createdAt asc then id asc. Returns
+ * structuredClone copies, never live references.
+ */
+export function selectCompactContrastExemplars(
+  target: ContrastTarget,
+  trainExemplars: ExemplarView[],
+  options: { k?: 1 | 2 } = {},
+): ExemplarView[] {
+  const k = Math.min(options.k ?? 2, 2);
+  const targetTokens = tokenSet(target.title, target.text, ...(target.tags ?? []));
+  const targetTags = new Set((target.tags ?? []).map((tag) => tag.toLowerCase()));
+  const targetCommunity = target.community.toLowerCase();
+
+  return trainExemplars
+    .filter((view) => view.split === "train" && eligibleForLearning(view))
+    .map((view) => {
+      const communityMatch =
+        view.source.community.toLowerCase() === targetCommunity ? 2 : 0;
+      const exemplarTokens = tokenSet(view.excerpt, view.why, ...view.tags);
+      const exemplarTags = new Set(view.tags.map((tag) => tag.toLowerCase()));
+      const score =
+        communityMatch +
+        jaccard(targetTokens, exemplarTokens) +
+        jaccard(targetTags, exemplarTags);
+      return { view, score };
+    })
+    .filter(({ score }) => score > 0)
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        a.view.createdAt.localeCompare(b.view.createdAt) ||
+        a.view.id.localeCompare(b.view.id),
+    )
+    .slice(0, k)
+    .map(({ view }) => structuredClone(view));
+}

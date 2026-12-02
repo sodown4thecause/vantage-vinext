@@ -13,7 +13,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SKIP_REASONS } from "@/lib/gate/abstention-gate";
 import {
+  selectCompactContrastExemplars,
+  type ContrastTarget,
+} from "@/lib/exemplars/retrieval";
+import {
   routeFounderFeedback,
+  type ExemplarView,
   type FounderFeedback,
 } from "@/lib/exemplars/types";
 
@@ -119,5 +124,163 @@ describe("store passthrough of skipReason / targetStage", () => {
     const view = await memoryExemplarStore.save("ws-1", baseInput);
     expect(view.skipReason).toBeUndefined();
     expect(view.targetStage).toBeUndefined();
+  });
+});
+
+let seq = 0;
+function view(p: {
+  community?: string;
+  excerpt?: string;
+  why?: string;
+  tags?: string[];
+  split?: "train" | "holdout";
+  useForLearning?: boolean;
+  status?: "saved" | "excluded";
+  createdAt?: string;
+} = {}): ExemplarView {
+  seq += 1;
+  return {
+    id: `ex-${String(seq).padStart(4, "0")}`,
+    source: {
+      community: p.community ?? "r/SaaS",
+      threadId: `t3_${seq}`,
+      permalink: `https://reddit.com/r/SaaS/comments/t3_${seq}`,
+      postedAt: "2026-05-01T00:00:00.000Z",
+    },
+    excerpt: p.excerpt ?? "point them to the rollback section for token validity",
+    judgment: "preferred",
+    why: p.why ?? "concrete diagnosis of the token migration question",
+    tags: p.tags ?? [],
+    consent: { consentToStore: true, useForLearning: p.useForLearning ?? true },
+    policyVersion: "reply-policy@3",
+    weakerExcerpt: null,
+    approvedDraftDiff: null,
+    status: p.status ?? "saved",
+    split: p.split ?? "train",
+    createdAt: p.createdAt ?? "2026-05-01T00:00:00.000Z",
+  };
+}
+
+const target: ContrastTarget = {
+  community: "r/SaaS",
+  title: "tokens expiring during auth migration",
+  text: "existing tokens keep expiring after the migration rollback",
+  tags: ["auth"],
+};
+
+describe("selectCompactContrastExemplars — mechanical k<=2 retrieval", () => {
+  it("returns at most 2 exemplars by default even when 5 are eligible and similar", () => {
+    const pool = Array.from({ length: 5 }, () => view());
+    expect(selectCompactContrastExemplars(target, pool)).toHaveLength(2);
+  });
+
+  it("k=1 returns exactly the single best match", () => {
+    const best = view({ excerpt: "tokens expiring during the auth migration rollback" });
+    const worse = view({ excerpt: "unrelated pricing discussion" });
+    const result = selectCompactContrastExemplars(target, [worse, best], { k: 1 });
+    expect(result).toHaveLength(1);
+    expect(result[0]!.id).toBe(best.id);
+  });
+
+  it("k=2 returns two; k can never exceed 2 even if a caller forces it", () => {
+    const pool = Array.from({ length: 6 }, () => view());
+    expect(selectCompactContrastExemplars(target, pool, { k: 2 })).toHaveLength(2);
+    expect(
+      selectCompactContrastExemplars(target, pool, { k: 9 } as never),
+    ).toHaveLength(2);
+  });
+
+  it("NEVER returns holdout exemplars, even the most similar ones", () => {
+    const holdoutTwin = view({
+      split: "holdout",
+      excerpt: "tokens expiring during auth migration rollback existing tokens",
+    });
+    const train = view({ excerpt: "token migration advice" });
+    const result = selectCompactContrastExemplars(target, [holdoutTwin, train]);
+    expect(result.map((v) => v.id)).toEqual([train.id]);
+    expect(
+      selectCompactContrastExemplars(target, [holdoutTwin]),
+    ).toEqual([]);
+  });
+
+  it("never returns ineligible exemplars (opt-out, excluded, empty why)", () => {
+    const pool = [
+      view({ useForLearning: false }),
+      view({ status: "excluded" }),
+      view({ why: "   " }),
+    ];
+    expect(selectCompactContrastExemplars(target, pool)).toEqual([]);
+  });
+
+  it("same-community exemplar outranks cross-community at equal text overlap", () => {
+    const same = view({ community: "r/SaaS", excerpt: "token migration rollback" });
+    const cross = view({ community: "r/programming", excerpt: "token migration rollback" });
+    const result = selectCompactContrastExemplars(target, [cross, same], { k: 1 });
+    expect(result[0]!.id).toBe(same.id);
+  });
+
+  it("higher token overlap wins within the same community", () => {
+    const high = view({
+      excerpt: "existing tokens keep expiring after the migration rollback",
+    });
+    const low = view({ excerpt: "generic agreement about migrations" });
+    const result = selectCompactContrastExemplars(target, [low, high], { k: 1 });
+    expect(result[0]!.id).toBe(high.id);
+  });
+
+  it("tag overlap contributes to similarity", () => {
+    const tagged = view({ excerpt: "rollback advice", tags: ["auth"] });
+    const untagged = view({ excerpt: "rollback advice", tags: [] });
+    const result = selectCompactContrastExemplars(target, [untagged, tagged], { k: 1 });
+    expect(result[0]!.id).toBe(tagged.id);
+  });
+
+  it("zero similarity returns nothing — never stuff unrelated examples", () => {
+    const unrelated = view({
+      community: "r/cooking",
+      excerpt: "sourdough starter hydration ratios",
+      why: "bread texture troubleshooting",
+      tags: ["baking"],
+    });
+    expect(selectCompactContrastExemplars(target, [unrelated])).toEqual([]);
+  });
+
+  it("prompt budget stays flat as the store grows (1000 distractors)", () => {
+    const relevant = [
+      view({ excerpt: "tokens expiring during auth migration" }),
+      view({ excerpt: "rollback keeps existing tokens valid" }),
+    ];
+    const distractors = Array.from({ length: 1000 }, (_, i) =>
+      view({
+        community: `r/topic${i}`,
+        excerpt: `unrelated subject number ${i} about something else`,
+        why: "different context entirely",
+        tags: [`tag${i}`],
+      }),
+    );
+    const result = selectCompactContrastExemplars(target, [
+      ...distractors,
+      ...relevant,
+    ]);
+    expect(result).toHaveLength(2);
+    expect(result.map((v) => v.id).sort()).toEqual(relevant.map((v) => v.id).sort());
+  });
+
+  it("ties break deterministically: createdAt asc, then id asc", () => {
+    const later = view({ createdAt: "2026-05-02T00:00:00.000Z" });
+    const earlier = view({ createdAt: "2026-05-01T00:00:00.000Z" });
+    const result = selectCompactContrastExemplars(target, [later, earlier]);
+    expect(result.map((v) => v.id)).toEqual([earlier.id, later.id]);
+    const a = view();
+    const b = view();
+    const tied = selectCompactContrastExemplars(target, [b, a]);
+    expect(tied.map((v) => v.id)).toEqual([a.id, b.id]);
+  });
+
+  it("returns copies: mutating results cannot corrupt the store's views", () => {
+    const original = view();
+    const [copy] = selectCompactContrastExemplars(target, [original]);
+    copy!.excerpt = "tampered";
+    expect(original.excerpt).not.toBe("tampered");
   });
 });
