@@ -5,6 +5,8 @@
  * (upvotes/score) is never a quality label and has no field here.
  */
 
+import { isSkipReason, type SkipReason } from "../gate/abstention-gate";
+
 export const EXEMPLAR_JUDGMENTS = ["preferred", "no_reply"] as const;
 export type ExemplarJudgment = (typeof EXEMPLAR_JUDGMENTS)[number];
 
@@ -25,6 +27,33 @@ export type ExemplarStatus = (typeof EXEMPLAR_STATUSES)[number];
  * reuse splitForThread as-is, never reimplement or reseed it.
  */
 export type ExemplarSplit = "train" | "holdout";
+
+/**
+ * Slice 2 capture loop: founder feedback routes the example. The skip enum
+ * is the SAME vocabulary the gate emits (1:1), so one tap becomes a gate
+ * training example with zero labeling pipeline. Unexplained deletions and
+ * edits without a reason stay unlabeled (null) and are never saved.
+ */
+export type FounderFeedback =
+  | { kind: "skip"; skipReason: SkipReason }
+  | { kind: "edit"; diff: string; reason?: string | null }
+  | { kind: "delete"; reason?: string | null };
+
+export function routeFounderFeedback(
+  feedback: FounderFeedback,
+): "gate" | "brief" | null {
+  if (feedback.kind === "skip") {
+    // Runtime guard: untrusted callers cannot inject out-of-enum reasons.
+    return isSkipReason(feedback.skipReason) ? "gate" : null;
+  }
+  if (feedback.kind === "edit") {
+    const hasDiff = feedback.diff.trim().length > 0;
+    const hasReason = (feedback.reason ?? "").trim().length > 0;
+    return hasDiff && hasReason ? "brief" : null;
+  }
+  // Deletions never train, explained or not.
+  return null;
+}
 
 export type ExemplarSource = {
   community: string;
@@ -57,6 +86,10 @@ type SaveExemplarFields = {
   /** The weaker option the preferred one was compared against. */
   weakerExcerpt?: string | null;
   approvedDraftDiff?: ApprovedDraftDiff | null;
+  /** Slice 2: the closed-enum skip reason, shared 1:1 with the gate. */
+  skipReason?: SkipReason;
+  /** Which stage this exemplar trains: the abstention gate or the brief. */
+  targetStage?: "gate" | "brief";
 };
 
 /**
@@ -84,6 +117,9 @@ export type ExemplarView = {
   policyVersion: string;
   weakerExcerpt: string | null;
   approvedDraftDiff: ApprovedDraftDiff | null;
+  /** Slice 2 vocabulary: present on gate exemplars saved from a one-tap skip. */
+  skipReason?: SkipReason;
+  targetStage?: "gate" | "brief";
   status: ExemplarStatus;
   split: ExemplarSplit;
   createdAt: string;

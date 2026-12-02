@@ -1,4 +1,5 @@
 import { memoryBackend } from "@/lib/workspace/access";
+import { isSkipReason } from "../gate/abstention-gate";
 import {
   canonicalizePermalink,
   type ExemplarMetrics,
@@ -162,6 +163,12 @@ export const memoryExemplarStore: ExemplarStore = {
       approvedDraftDiff: input.approvedDraftDiff
         ? structuredClone(input.approvedDraftDiff)
         : null,
+      // Slice 2 vocabulary: named, validated fields only — invalid values
+      // from untrusted callers are dropped, never stored.
+      ...(isSkipReason(input.skipReason) ? { skipReason: input.skipReason } : {}),
+      ...(input.targetStage === "gate" || input.targetStage === "brief"
+        ? { targetStage: input.targetStage }
+        : {}),
       status: "saved",
       split: splitForThread(input.source.community, input.source.threadId),
       createdAt: new Date().toISOString(),
