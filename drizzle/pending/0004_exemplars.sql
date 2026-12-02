@@ -3,6 +3,10 @@
 -- no migrator (including test/global-setup.ts) will apply it. Liam applies it
 -- after explicit approval; then move it to drizzle/0004_exemplars.sql and add
 -- the journal entry in the same change.
+-- Slice-2 fields (skip_reason, target_stage): the closed skip vocabulary the
+-- exemplar store has persisted since PR #120. Nullable — present only on
+-- routed examples; plain text with no CHECK, because the enum is enforced in
+-- code (isSkipReason) and is expected to be revised after ~50 founder skips.
 CREATE TABLE "exemplars" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"workspace_id" uuid NOT NULL,
@@ -19,6 +23,8 @@ CREATE TABLE "exemplars" (
 	"policy_version" text NOT NULL,
 	"weaker_excerpt" text,
 	"approved_draft_diff" jsonb,
+	"skip_reason" text,
+	"target_stage" text,
 	"status" text DEFAULT 'saved' NOT NULL,
 	"split" text NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL

@@ -24,7 +24,9 @@ import type {
   ExemplarJudgment,
   ExemplarSplit,
   ExemplarStatus,
+  ExemplarTargetStage,
 } from "../exemplars/types";
+import type { SkipReason } from "../gate/abstention-gate";
 import type {
   BlindLabel,
   EvalArm,
@@ -444,6 +446,16 @@ export const exemplars = pgTable(
     policyVersion: text("policy_version").notNull(),
     weakerExcerpt: text("weaker_excerpt"),
     approvedDraftDiff: jsonb("approved_draft_diff").$type<ApprovedDraftDiff | null>(),
+    /**
+     * Slice 2: the closed-enum skip reason, shared 1:1 with the gate
+     * (SKIP_REASONS in lib/gate/abstention-gate.ts). Nullable — present only
+     * on examples routed from a one-tap founder skip. Plain text, no CHECK:
+     * the vocabulary is validated in code (isSkipReason) and is expected to
+     * be revised after ~50 real founder skips (docs/thewayforward.md).
+     */
+    skipReason: text("skip_reason").$type<SkipReason>(),
+    /** Slice 2: which stage this exemplar trains — the gate or the brief. */
+    targetStage: text("target_stage").$type<ExemplarTargetStage>(),
     status: text("status").$type<ExemplarStatus>().notNull().default("saved"),
     split: text("split").$type<ExemplarSplit>().notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
