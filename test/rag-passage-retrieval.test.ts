@@ -66,6 +66,14 @@ describe("passage fields", () => {
       url: "https://example.test/guide#install",
     });
   });
+
+  it("preserves null offsets for legacy rows instead of fabricating 0..length", async () => {
+    execute.mockResolvedValueOnce({ rows: [row({ start_offset: null, end_offset: null })] });
+    const result = await retrieve({ workspaceId: "ws", query: "installer" }, noDense);
+
+    expect(result.refused).toBe(false);
+    expect(result.passages[0]).toMatchObject({ startOffset: null, endOffset: null });
+  });
 });
 
 describe("neighbor coalescing", () => {
@@ -155,6 +163,57 @@ describe("neighbor coalescing", () => {
     const merged = coalesceNeighbors(chunks, 25);
     expect(merged.map((p) => p.ordinal)).toEqual([0, 2]);
     expect(merged).toHaveLength(2);
+  });
+
+  it("trims the overlapping prefix so a merged passage never duplicates a sentence", () => {
+    const base = {
+      workspaceId: "ws", evidenceId: "ev1", source: "docs", externalId: "g",
+      contentHash: "v1", headingPath: "Install", ordinal: 0, text: "",
+      startOffset: 0, endOffset: 0, url: null, title: null, score: 1,
+    };
+    const chunks = [
+      { ...base, ordinal: 0, text: "Alpha beta. Gamma delta.", startOffset: 0, endOffset: 24 },
+      { ...base, ordinal: 1, text: "Gamma delta. Epsilon.", startOffset: 12, endOffset: 33 },
+    ];
+    const merged = coalesceNeighbors(chunks);
+    expect(merged).toHaveLength(1);
+    const text = merged[0]!.text;
+    expect(text.match(/Gamma delta\./g)).toHaveLength(1);
+    expect(text).toContain("Alpha beta.");
+    expect(text).toContain("Epsilon.");
+  });
+
+  it("counts the separator when bounding a merged passage", () => {
+    const base = {
+      workspaceId: "ws", evidenceId: "ev1", source: "docs", externalId: "g",
+      contentHash: "v1", headingPath: "Install", ordinal: 0, text: "a".repeat(10),
+      startOffset: 0, endOffset: 10, url: null, title: null, score: 1,
+    };
+    const chunks = [0, 1].map((i) => ({ ...base, ordinal: i, startOffset: i * 10, endOffset: i * 10 + 10 }));
+    const merged = coalesceNeighbors(chunks, 20);
+    expect(merged).toHaveLength(2);
+    for (const passage of merged) {
+      expect(passage.text.length).toBeLessThanOrEqual(20);
+    }
+  });
+});
+
+describe("coalesced ordering", () => {
+  it("orders coalesced passages by score so the highest-scoring span is first", async () => {
+    execute.mockResolvedValueOnce({
+      rows: [
+        row({ id: "low", ordinal: 0, text: "Lower scored.", start_offset: 0, end_offset: 13 }),
+        row({ id: "high", ordinal: 5, text: "Higher scored.", start_offset: 20, end_offset: 34 }),
+      ],
+    });
+    const result = await retrieve(
+      { workspaceId: "ws", query: "x" },
+      { embed: async () => [], rerank: async () => [0.5, 0.9] },
+    );
+
+    expect(result.refused).toBe(false);
+    expect(result.passages[0]!.score).toBe(0.9);
+    expect(result.passages[0]!.text).toContain("Higher scored.");
   });
 });
 

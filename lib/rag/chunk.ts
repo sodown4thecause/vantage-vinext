@@ -34,31 +34,34 @@ export function estimateTokens(text: string): number {
 /** A substring of some text, with its inclusive/exclusive character offsets. */
 type Span = { text: string; start: number; end: number };
 
-type Section = { path: string[]; text: string; start: number };
+type Section = { path: string[]; text: string; start: number; end: number };
 
 /**
  * Splits on ATX headings, tracking the open heading stack and, for each section,
- * the absolute character offset where its text begins in the body.
+ * the absolute `[start, end)` character range it occupies in the body. The text
+ * is sliced straight from `body` so CRLF and other original whitespace survive
+ * intact, keeping section offsets exact for `body.slice(start, end)`.
  */
 function splitSections(body: string): Section[] {
   const sections: Section[] = [];
   const stack: Array<{ level: number; title: string }> = [];
-  let current: Section = { path: [], text: "", start: 0 };
+  let current: { path: string[]; start: number } = { path: [], start: 0 };
   let pos = 0;
 
-  const flush = () => {
-    if (current.text.trim()) sections.push(current);
+  const flush = (end: number) => {
+    if (end <= current.start) return;
+    const text = body.slice(current.start, end);
+    if (text.trim()) sections.push({ path: current.path, text, start: current.start, end });
   };
 
   while (pos <= body.length) {
     const newline = body.indexOf("\n", pos);
     const lineEnd = newline === -1 ? body.length : newline;
-    let line = body.slice(pos, lineEnd);
-    if (line.endsWith("\r")) line = line.slice(0, -1);
+    const line = body.slice(pos, lineEnd);
 
     const heading = /^(#{1,6})\s+(.*\S)\s*$/.exec(line);
     if (heading) {
-      flush();
+      flush(pos);
       const level = heading[1]!.length;
       while (stack.length > 0 && stack[stack.length - 1]!.level >= level) {
         stack.pop();
@@ -66,17 +69,14 @@ function splitSections(body: string): Section[] {
       stack.push({ level, title: heading[2]! });
       current = {
         path: stack.map((entry) => entry.title),
-        text: "",
         start: newline === -1 ? body.length : newline + 1,
       };
-    } else {
-      current.text += `${line}\n`;
     }
 
     if (newline === -1) break;
     pos = newline + 1;
   }
-  flush();
+  flush(body.length);
   return sections;
 }
 
@@ -140,13 +140,24 @@ function hardSplit(sentence: Span): Span[] {
   for (const word of words) {
     if (word.text.length > MAX_CHARS) {
       flush();
-      for (let index = 0; index < word.text.length; index += MAX_CHARS) {
-        const piece = word.text.slice(index, index + MAX_CHARS);
+      let index = 0;
+      while (index < word.text.length) {
+        let end = index + MAX_CHARS;
+        if (end < word.text.length) {
+          // Never split a UTF-16 surrogate pair: if the cut lands on a high
+          // surrogate, carry its low surrogate into this piece.
+          const last = word.text.charCodeAt(end - 1);
+          if (last >= 0xd800 && last <= 0xdbff) end += 1;
+        } else {
+          end = word.text.length;
+        }
+        const piece = word.text.slice(index, end);
         parts.push({
           text: piece,
           start: word.start + index,
-          end: word.start + index + piece.length,
+          end: word.start + end,
         });
+        index = end;
       }
       continue;
     }
@@ -204,13 +215,19 @@ export function chunkDocument(input: { title?: string; body: string }): Chunk[] 
   for (const section of splitSections(input.body)) {
     const headingPath = section.path.join(" › ");
     for (const span of packSplit(section.text)) {
+      const startOffset = section.start + span.start;
+      const endOffset = section.start + span.end;
+      // The chunk text is the exact body slice its offsets describe, so CRLF,
+      // multi-line markdown and surrogate pairs survive untouched and
+      // body.slice(startOffset, endOffset) === text always holds.
+      const text = input.body.slice(startOffset, endOffset);
       chunks.push({
         ordinal: chunks.length,
         headingPath,
-        text: span.text,
-        tokens: estimateTokens(span.text),
-        startOffset: section.start + span.start,
-        endOffset: section.start + span.end,
+        text,
+        tokens: estimateTokens(text),
+        startOffset,
+        endOffset,
       });
     }
   }

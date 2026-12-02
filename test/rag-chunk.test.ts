@@ -2,6 +2,21 @@ import { describe, expect, it } from "vitest";
 
 import { chunkDocument, estimateTokens } from "@/lib/rag/chunk";
 
+/** True when `text` contains a UTF-16 surrogate not paired with its other half. */
+function hasLoneSurrogate(text: string): boolean {
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = text.charCodeAt(i + 1);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) return true;
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      const prev = text.charCodeAt(i - 1);
+      if (!(prev >= 0xd800 && prev <= 0xdbff)) return true;
+    }
+  }
+  return false;
+}
+
 describe("chunkDocument", () => {
   it("splits on headings and keeps the heading path", () => {
     const chunks = chunkDocument({ title: "T", body: "# A\nalpha\n## B\nbeta" });
@@ -14,6 +29,35 @@ describe("chunkDocument", () => {
     const chunks = chunkDocument({ title: "T", body: "# A\nalpha\n## B\nbeta" });
     expect(chunks[0]).toMatchObject({ headingPath: "A", text: "alpha", startOffset: 4, endOffset: 9 });
     expect(chunks[1]).toMatchObject({ headingPath: "A › B", text: "beta", startOffset: 15, endOffset: 19 });
+  });
+
+  it("keeps each chunk's text as an exact body slice, preserving CRLF and multi-line markdown", () => {
+    const body = [
+      "# Intro",
+      "First sentence. Second sentence.",
+      "",
+      "## Details",
+      "- item one",
+      "- item two",
+      "",
+      "Wrap up here. Done.",
+    ].join("\r\n");
+    const chunks = chunkDocument({ title: "T", body });
+    expect(chunks.length).toBeGreaterThan(1);
+    for (const chunk of chunks) {
+      expect(body.slice(chunk.startOffset, chunk.endOffset)).toBe(chunk.text);
+    }
+  });
+
+  it("never splits a UTF-16 surrogate pair when hard-splitting a long run", () => {
+    const pair = "\u{1F600}"; // 😀 — two UTF-16 code units
+    const body = "a".repeat(1599) + pair + "b".repeat(100);
+    const chunks = chunkDocument({ title: "T", body });
+    expect(chunks.length).toBeGreaterThan(0);
+    for (const chunk of chunks) {
+      expect(body.slice(chunk.startOffset, chunk.endOffset)).toBe(chunk.text);
+      expect(hasLoneSurrogate(chunk.text)).toBe(false);
+    }
   });
 
   it("keeps text before the first heading at the top level", () => {

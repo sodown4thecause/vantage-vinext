@@ -25,9 +25,10 @@ export type Passage = {
   ordinal: number;
   headingPath: string;
   text: string;
-  /** Character offsets of this passage within the evidence body. */
-  startOffset: number;
-  endOffset: number;
+  /** Character offsets of this passage within the evidence body, or null for
+   * legacy rows predating the offset columns. */
+  startOffset: number | null;
+  endOffset: number | null;
   /** Canonical URL of the source evidence, when known. */
   url: string | null;
   score: number;
@@ -182,18 +183,37 @@ export type RankedChunk = {
   headingPath: string;
   ordinal: number;
   text: string;
-  startOffset: number;
-  endOffset: number;
+  startOffset: number | null;
+  endOffset: number | null;
   url: string | null;
   title: string | null;
   score: number;
 };
 
 /**
+ * The text a chunk contributes to a merged run: when it overlaps the previous
+ * chunk (next.startOffset < prev.endOffset, from the tail-carry in chunking),
+ * the overlapping prefix is trimmed so a sentence is never duplicated.
+ */
+function appendedText(prev: RankedChunk, next: RankedChunk): string {
+  if (prev.endOffset !== null && next.startOffset !== null) {
+    const overlap = prev.endOffset - next.startOffset;
+    if (overlap > 0) {
+      // Trim the overlapping prefix; if the next chunk is fully contained in
+      // the overlap it contributes nothing, so a sentence is never duplicated.
+      return next.text.slice(Math.min(overlap, next.text.length));
+    }
+  }
+  return next.text;
+}
+
+/**
  * Coalesces adjacent ranked chunks from the same source into bounded passages.
  * Chunks merge only when they share the workspace, evidence, content hash and
  * heading path AND their ordinals are consecutive, and only up to `maxChars`
- * total text, so a matched section never becomes the whole document.
+ * total text (counting the newline separator), so a matched section never
+ * becomes the whole document. Overlapping consecutive chunks are trimmed so a
+ * carried sentence appears exactly once.
  */
 export function coalesceNeighbors(
   chunks: RankedChunk[],
@@ -214,10 +234,12 @@ export function coalesceNeighbors(
   for (const list of groups.values()) {
     list.sort((a, b) => a.ordinal - b.ordinal);
     let run: RankedChunk[] = [];
-    let runChars = 0;
+    let runText = "";
     const flush = () => {
       if (run.length === 0) return;
       const anchor = run[0]!;
+      const starts = run.map((chunk) => chunk.startOffset).filter((value): value is number => value !== null);
+      const ends = run.map((chunk) => chunk.endOffset).filter((value): value is number => value !== null);
       out.push({
         workspaceId: anchor.workspaceId,
         evidenceId: anchor.evidenceId,
@@ -226,26 +248,60 @@ export function coalesceNeighbors(
         contentHash: anchor.contentHash,
         headingPath: anchor.headingPath,
         ordinal: anchor.ordinal,
-        text: run.map((chunk) => chunk.text).join("\n"),
-        startOffset: Math.min(...run.map((chunk) => chunk.startOffset)),
-        endOffset: Math.max(...run.map((chunk) => chunk.endOffset)),
+        text: runText,
+        startOffset: starts.length > 0 ? Math.min(...starts) : null,
+        endOffset: ends.length > 0 ? Math.max(...ends) : null,
         url: anchor.url,
         title: anchor.title,
         score: Math.max(...run.map((chunk) => chunk.score)),
       });
       run = [];
-      runChars = 0;
+      runText = "";
     };
 
     for (const chunk of list) {
-      const adjacent = run.length === 0 || chunk.ordinal === run[run.length - 1]!.ordinal + 1;
-      if (!adjacent || (runChars > 0 && runChars + chunk.text.length > maxChars)) flush();
+      if (run.length === 0) {
+        run.push(chunk);
+        runText = chunk.text;
+        continue;
+      }
+      const adjacent = chunk.ordinal === run[run.length - 1]!.ordinal + 1;
+      if (!adjacent) {
+        flush();
+        run = [chunk];
+        runText = chunk.text;
+        continue;
+      }
+      const appended = appendedText(run[run.length - 1]!, chunk);
+      // The separator counts toward the bound, so merged text never exceeds maxChars.
+      if (runText.length + 1 + appended.length > maxChars) {
+        flush();
+        run = [chunk];
+        runText = chunk.text;
+        continue;
+      }
       run.push(chunk);
-      runChars += chunk.text.length;
+      runText += `\n${appended}`;
     }
     flush();
   }
   return out;
+}
+
+/**
+ * Deterministic total order for coalesced passages: highest score first, then a
+ * stable identity tiebreak so ordering never depends on object identity or the
+ * order chunks happened to arrive in.
+ */
+function byScoreDesc(a: RankedChunk, b: RankedChunk): number {
+  return (
+    b.score - a.score ||
+    a.evidenceId.localeCompare(b.evidenceId) ||
+    a.ordinal - b.ordinal ||
+    a.headingPath.localeCompare(b.headingPath) ||
+    (a.startOffset ?? 0) - (b.startOffset ?? 0) ||
+    a.text.localeCompare(b.text)
+  );
 }
 
 /**
@@ -348,13 +404,13 @@ export async function retrieve(
     headingPath: row.heading_path,
     ordinal: row.ordinal,
     text: row.text,
-    startOffset: row.start_offset ?? 0,
-    endOffset: row.end_offset ?? row.text.length,
+    startOffset: row.start_offset ?? null,
+    endOffset: row.end_offset ?? null,
     url: row.url ?? null,
     title: row.title ?? null,
     score,
   }));
-  const coalesced = coalesceNeighbors(rankedChunks);
+  const coalesced = coalesceNeighbors(rankedChunks).sort(byScoreDesc);
 
   const limit = input.limit ?? RESULT_LIMIT;
   // Use the schema's evidence identity plus exact chunk boundaries/content,
