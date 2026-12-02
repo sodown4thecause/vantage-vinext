@@ -24,7 +24,7 @@ describe("WorkflowComposerView", () => {
     expect(html).toContain("asking for what I sell right now?");
     expect(html).toContain("Where do Google and ChatGPT send people instead of you?");
     expect(html).toContain("What should I publish this week?");
-    expect(html.match(/Coming soon/g)?.length).toBe(2);
+    expect(html.match(/Coming soon/g)?.length).toBe(1);
     expect(html).not.toContain('role="alert"');
   });
 

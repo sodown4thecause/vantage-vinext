@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import type { ContentRecommendation } from "@/lib/workflows/content-ledger";
 
 import {
   WORKFLOWS,
@@ -18,7 +19,11 @@ export type ComposerState = "idle" | "starting" | "error";
  */
 export function nextComposerAction(
   body: WorkflowStartResult,
-): { kind: "reload" } | { kind: "note"; note: string } {
+): { kind: "reload" } | { kind: "note"; note: string } |
+   { kind: "recommendation"; recommendation: ContentRecommendation } {
+  if (body.ok && body.outcome === "recommended") {
+    return { kind: "recommendation", recommendation: body.recommendation };
+  }
   if (body.ok && body.outcome === "pending_specialist") {
     return { kind: "note", note: body.note };
   }
@@ -30,11 +35,13 @@ export function WorkflowComposerView({
   workflows,
   state,
   note,
+  recommendation,
   onStart,
 }: {
   workflows: readonly WorkflowEntry[];
   state: ComposerState;
   note: string | null;
+  recommendation?: ContentRecommendation | null;
   onStart: (workflow: WorkflowKey) => void;
 }) {
   const busy = state === "starting";
@@ -74,6 +81,22 @@ export function WorkflowComposerView({
           {note}
         </p>
       ) : null}
+      {recommendation ? (
+        <div role="status" className="mt-3 text-sm text-slate-700">
+          <p>{recommendation.message}</p>
+          {recommendation.provenance.map(citation => (
+            <a
+              key={citation.ledgerEntryId}
+              href={citation.sourceUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-2 inline-block rounded bg-slate-100 px-2 py-1 underline"
+            >
+              {citation.label}
+            </a>
+          ))}
+        </div>
+      ) : null}
       {state === "error" ? (
         <p role="alert" className="mt-3 text-sm text-red-700">
           Could not start the workflow. Please try again.
@@ -87,9 +110,12 @@ export function WorkflowComposer({ workspaceId }: { workspaceId: string }) {
   const [state, setState] = useState<ComposerState>("idle");
   const [note, setNote] = useState<string | null>(null);
 
+  const [recommendation, setRecommendation] = useState<ContentRecommendation | null>(null);
+
   async function start(workflow: WorkflowKey) {
     setState("starting");
     setNote(null);
+    setRecommendation(null);
     try {
       const res = await fetch("/api/workspace/orchestrator", {
         method: "POST",
@@ -105,6 +131,11 @@ export function WorkflowComposer({ workspaceId }: { workspaceId: string }) {
         setState("idle");
         return;
       }
+      if (action.kind === "recommendation") {
+        setRecommendation(action.recommendation);
+        setState("idle");
+        return;
+      }
       // Dispatched: reload so the console's scan section shows the new run.
       window.location.reload();
     } catch {
@@ -117,6 +148,7 @@ export function WorkflowComposer({ workspaceId }: { workspaceId: string }) {
       workflows={WORKFLOWS}
       state={state}
       note={note}
+      recommendation={recommendation}
       onStart={start}
     />
   );

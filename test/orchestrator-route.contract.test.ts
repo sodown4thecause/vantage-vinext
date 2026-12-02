@@ -80,7 +80,7 @@ describe("POST /api/workspace/orchestrator", () => {
     expect(status.run?.status).toBe("queued");
   });
 
-  it.each(["visibility", "content"] as const)(
+  it.each(["visibility"] as const)(
     "200s %s with an honest pending note and starts no scan",
     async (workflow) => {
       const { POST } = await loadRoute();

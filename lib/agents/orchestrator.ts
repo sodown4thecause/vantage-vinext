@@ -1,9 +1,12 @@
 import type { Registry } from "@earendil-works/pi-durable";
 import { FeatureAgent } from "@/lib/agents/feature-agent";
 import type { ScanRequest, ScanResult, ScanSource } from "@/lib/agents/types";
+import { ledgerTopic } from "@/lib/ledger/types";
+import { recommendContent, replayContentRecommendation } from "@/lib/workflows/content-ledger";
 import {
   isWorkflowKey,
-  workflowEntry,
+  routeWorkflowStart,
+  type WorkflowDispatch,
   type WorkflowStartResult,
 } from "@/lib/workflows/catalog";
 
@@ -88,6 +91,7 @@ export class WorkspaceOrchestratorAgent extends FeatureAgent {
     workflow: string;
     /** Required for the live GTM path; the caller (route/queue/cron) assembles sources. */
     sources?: readonly ScanSource[];
+    topic?: string;
     operationId?: string;
   }): Promise<WorkflowStartResult & { operationId: string }> {
     const operationId =
@@ -96,16 +100,33 @@ export class WorkspaceOrchestratorAgent extends FeatureAgent {
     // Idempotent replay: a routed outcome recorded for this operationId is
     // returned as-is; re-starting is a new operationId by contract.
     const existing = this.runs.getRun(operationId);
+    if (existing && existing.workspaceId !== input.workspaceId) {
+      return { ok: false, error: "operation_conflict", operationId };
+    }
     const routed = existing?.milestones.find(m => m.key === "workflow:routed");
     if (routed) {
-      const recorded = (routed.detail as { outcome?: WorkflowStartResult }).outcome;
+      const detail = routed.detail as {
+        outcome?: WorkflowStartResult;
+        content?: { sourceId?: string; decisionId?: string };
+      };
+      if (detail.content) {
+        return {
+          ok: true,
+          workflow: "content",
+          outcome: "recommended",
+          recommendation: replayContentRecommendation(input.workspaceId, detail.content),
+          operationId,
+        };
+      }
+      const recorded = detail.outcome;
       if (recorded) return { ...recorded, operationId };
     }
 
     if (!isWorkflowKey(input.workflow)) {
       return { ok: false, error: "invalid_workflow", operationId };
     }
-    const entry = workflowEntry(input.workflow);
+    const topic = ledgerTopic.optional().safeParse(input.topic);
+    if (!topic.success) return { ok: false, error: "invalid_request", operationId };
 
     this.runs.beginRun({
       operationId,
@@ -118,15 +139,10 @@ export class WorkspaceOrchestratorAgent extends FeatureAgent {
 
     let outcome: WorkflowStartResult;
     try {
-      outcome =
-        entry.status === "live"
-          ? await this.dispatchGtmScan(operationId, input.workspaceId, input.sources)
-          : {
-              ok: true,
-              workflow: entry.key,
-              outcome: "pending_specialist",
-              note: entry.action,
-            };
+      outcome = await routeWorkflowStart({ ...input, topic: topic.data }, {
+        startFirstScan: workspaceId => this.dispatchGtmScan(operationId, workspaceId, input.sources),
+        recommendContent,
+      });
     } catch (error) {
       // The dispatch itself failed; the run row must not stay "running".
       this.runs.finishRun(
@@ -142,7 +158,12 @@ export class WorkspaceOrchestratorAgent extends FeatureAgent {
     this.runs.addMilestone(operationId, {
       key: "workflow:routed",
       at,
-      detail: { outcome },
+      detail: outcome.ok && outcome.outcome === "recommended"
+        ? { content: {
+            sourceId: outcome.recommendation.provenance[0]?.ledgerEntryId,
+            decisionId: outcome.recommendation.decisionId,
+          } }
+        : { outcome },
     });
     this.runs.finishRun(operationId, outcome.ok ? "done" : "failed", at);
     return { ...outcome, operationId };
@@ -153,8 +174,7 @@ export class WorkspaceOrchestratorAgent extends FeatureAgent {
     operationId: string,
     workspaceId: string,
     sources: readonly ScanSource[] | undefined,
-  ): Promise<WorkflowStartResult> {
-    const entry = workflowEntry("gtm");
+  ): ReturnType<WorkflowDispatch["startFirstScan"]> {
     if (!sources || sources.length === 0) {
       return { ok: false, error: "scan_sources_required" };
     }
@@ -182,7 +202,7 @@ export class WorkspaceOrchestratorAgent extends FeatureAgent {
     });
     return {
       ok: true,
-      workflow: entry.key,
+      workflow: "gtm",
       outcome: "dispatched",
       action: "first-scan",
       scan: { status: scan.partial ? "partial" : "done" },

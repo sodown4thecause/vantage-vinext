@@ -68,7 +68,7 @@ describe("WorkspaceOrchestratorAgent.startWorkflow", () => {
     expect(replay).toEqual(first);
   });
 
-  it.each(["visibility", "content"] as const)(
+  it.each(["visibility"] as const)(
     "records an honest pending-specialist outcome for %s",
     async (workflow) => {
       const stub = orchestrator("ws-orch-2");
@@ -123,5 +123,21 @@ describe("WorkspaceOrchestratorAgent.startWorkflow", () => {
       operationId: "op-evict-1",
     });
     expect(replay).toEqual(first);
+  });
+});
+
+describe("Door 3 over typed RPC", () => {
+  it("returns and replays a recommendation for the owning workspace", async () => {
+    const stub = orchestrator("ws-content");
+    const input = { workspaceId: "ws-content", workflow: "content", operationId: "op-content", topic: "Release notes" };
+    const result = await stub.startWorkflow(input);
+    expect(result).toMatchObject({
+      ok: true, workflow: "content", outcome: "recommended",
+      recommendation: { action: "baseline", provenance: [] },
+    });
+    await evictDurableObject(stub);
+    expect(await stub.startWorkflow(input)).toEqual(result);
+    expect(await stub.startWorkflow({ ...input, workspaceId: "other-workspace" }))
+      .toEqual({ ok: false, error: "operation_conflict", operationId: "op-content" });
   });
 });
