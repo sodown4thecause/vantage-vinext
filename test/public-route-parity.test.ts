@@ -196,6 +196,48 @@ describe("/sitemap.xml", () => {
   });
 });
 
+describe("/llms.txt", () => {
+  it("serves a valid llms.txt summary for answer engines", async () => {
+    const { GET } = await import("@/app/llms.txt/route");
+
+    const res = GET();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/plain");
+    const body = await res.text();
+
+    expect(body.startsWith("# ContextForDev")).toBe(true);
+    expect(body).toMatch(/^> /m);
+    expect(body).toMatch(/free pilot/i);
+    expect(body).toMatch(/invite-only/i);
+    expect(body).toMatch(/never posts/i);
+    expect(body).not.toMatch(/vantage/i);
+  });
+
+  it("links only routes the candidate actually serves", async () => {
+    const { GET } = await import("@/app/llms.txt/route");
+    const body = await (await GET()).text();
+
+    const served = new Set([
+      "/",
+      "/sign-in",
+      "/pricing",
+      "/blog",
+      "/blog/fixture-post",
+      "/blog/older-post",
+      "/blog/rss.xml",
+    ]);
+    const linked = [...body.matchAll(/\]\((\S+?)\)/g)].map((m) => m[1]);
+    expect(linked.length).toBeGreaterThan(0);
+    for (const link of linked) {
+      if (!link.startsWith("/")) {
+        expect(link.startsWith("https://"), `llms.txt link must be https: ${link}`).toBe(true);
+      }
+      const path = link.startsWith("/") ? link : new URL(link).pathname;
+      expect(served, `llms.txt links unserved path ${path}`).toContain(path);
+    }
+  });
+});
+
 describe("public site identity", () => {
   it("uses the hosted service name, not the internal repo name", async () => {
     const { SITE_NAME } = await import("@/lib/site");
