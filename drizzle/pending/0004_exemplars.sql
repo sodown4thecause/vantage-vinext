@@ -1,7 +1,7 @@
 -- Issue #89 exemplar feedback store.
 -- PINNED UNAPPLIED: deliberately NOT listed in drizzle/meta/_journal.json, so
 -- no migrator (including test/global-setup.ts) will apply it. Liam applies it
--- after explicit approval; then move it to drizzle/0003_exemplars.sql and add
+-- after explicit approval; then move it to drizzle/0004_exemplars.sql and add
 -- the journal entry in the same change.
 CREATE TABLE "exemplars" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,

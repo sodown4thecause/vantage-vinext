@@ -54,7 +54,9 @@ export function agentRunProperties(input: {
 
 /**
  * Exemplar lifecycle telemetry (#89): ids and labels only. Excerpt, why,
- * permalink and draft diff text must never reach analytics.
+ * permalink and draft diff text must never reach analytics — return the five
+ * allowlisted fields explicitly, never spread the input, so untrusted extras
+ * cannot leak even if a caller passes them.
  */
 export function exemplarEventProperties(input: {
   workspaceId: string;
@@ -63,5 +65,11 @@ export function exemplarEventProperties(input: {
   split: string;
   judgment: string;
 }) {
-  return { ...input };
+  return {
+    workspaceId: input.workspaceId,
+    exemplarId: input.exemplarId,
+    community: input.community,
+    split: input.split,
+    judgment: input.judgment,
+  };
 }

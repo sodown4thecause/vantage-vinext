@@ -47,11 +47,8 @@ export type ApprovedDraftDiff = {
   diff: string;
 };
 
-export type SaveExemplarInput = {
+type SaveExemplarFields = {
   source: ExemplarSource;
-  /** Short permitted excerpt; empty for a no-reply judgment. */
-  excerpt: string;
-  judgment: ExemplarJudgment;
   /** The human reason this example is useful (or why no reply was right). */
   why: string;
   tags: string[];
@@ -61,6 +58,20 @@ export type SaveExemplarInput = {
   weakerExcerpt?: string | null;
   approvedDraftDiff?: ApprovedDraftDiff | null;
 };
+
+/**
+ * A no-reply judgment stores no excerpt: the discriminated union makes
+ * `excerpt: ""` the only value TypeScript accepts for judgment "no_reply".
+ * The API boundary (app/api/workspace/exemplars/route.ts) enforces the same
+ * rule with a 400, so untrusted callers cannot bypass the type.
+ */
+export type SaveExemplarInput =
+  | (SaveExemplarFields & {
+      judgment: "preferred";
+      /** Short permitted excerpt. */
+      excerpt: string;
+    })
+  | (SaveExemplarFields & { judgment: "no_reply"; excerpt: "" });
 
 export type ExemplarView = {
   id: string;
@@ -111,6 +122,8 @@ const HOST_ALIASES = new Map([
  *
  * - http(s) only: any other scheme (javascript:, data:, ftp:, mailto:, ...)
  *   throws TypeError — a permalink is a fetchable public web address.
+ * - No embedded credentials: a username or password in the URL throws
+ *   TypeError — a public permalink never carries secrets.
  * - Host lowercased (URL parser); aliases collapse: mobile/m.twitter.com →
  *   x.com, old/i/np.reddit.com → reddit.com.
  * - Fragment dropped; tracking params (utm_*, fbclid, gclid, ref) dropped;
@@ -122,6 +135,9 @@ export function canonicalizePermalink(raw: string): string {
   const url = new URL(raw);
   if (url.protocol !== "http:" && url.protocol !== "https:") {
     throw new TypeError(`permalink must be an http(s) URL, got ${url.protocol}`);
+  }
+  if (url.username || url.password) {
+    throw new TypeError("permalink must not embed username/password credentials");
   }
   url.hostname = HOST_ALIASES.get(url.hostname) ?? url.hostname;
   url.hash = "";

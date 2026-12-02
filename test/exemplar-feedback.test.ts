@@ -1,6 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
+import type {
+  ExemplarJudgment,
+  ExemplarSplit,
+  ExemplarStatus,
+  SaveExemplarInput,
+} from "@/lib/exemplars/types";
 
 const DEV_WORKSPACE_ID = "00000000-0000-4000-8000-000000000001";
 const OTHER_WORKSPACE_ID = "00000000-0000-4000-8000-000000000002";
@@ -92,6 +98,16 @@ describe("canonical permalink + split helpers", () => {
     }
   });
 
+  it("rejects permalinks with embedded username/password credentials", async () => {
+    const { canonicalizePermalink } = await import("@/lib/exemplars/types");
+    for (const permalink of [
+      "https://user:pass@news.ycombinator.com/item?id=41234567",
+      "https://user@news.ycombinator.com/item?id=41234567",
+      "https://:pass@news.ycombinator.com/item?id=41234567",
+    ]) {
+      expect(() => canonicalizePermalink(permalink), permalink).toThrow(TypeError);
+    }
+  });
   it("strips the trailing slash before query params, so slash variants canonicalize identically", async () => {
     const { canonicalizePermalink } = await import("@/lib/exemplars/store");
     expect(canonicalizePermalink("https://example.com/thread/?id=5")).toBe(
@@ -300,6 +316,49 @@ describe("exemplar store: workspace isolation and lifecycle", () => {
     await expect(memoryExemplarStore.save("ws-a", validInput)).resolves.toBeTruthy();
   });
 
+  it("returns defensive copies: callers cannot mutate stored records", async () => {
+    const { memoryExemplarStore } = await import("@/lib/exemplars/store");
+    const input = {
+      ...validInput,
+      tags: [...validInput.tags],
+      approvedDraftDiff: { draftId: "draft-1", diff: DIFF_SENTINEL },
+    };
+    const saved = await memoryExemplarStore.save("ws-a", input);
+    // Mutate every returned surface deeply; none may reach the Map record.
+    saved.excerpt = "MUTATED";
+    saved.tags.push("mutated");
+    saved.consent.useForLearning = false;
+    saved.source.community = "mutated";
+    saved.approvedDraftDiff!.diff = "MUTATED";
+    // Mutating the save input after the call must not reach the record either.
+    input.approvedDraftDiff!.diff = "MUTATED-INPUT";
+    input.tags.push("mutated-input");
+    const fetched = await memoryExemplarStore.get("ws-a", saved.id);
+    expect(fetched?.excerpt).toBe(EXCERPT_SENTINEL);
+    expect(fetched?.tags).toEqual(["latency", "founder-edit"]);
+    expect(fetched?.consent.useForLearning).toBe(true);
+    expect(fetched?.source.community).toBe("hacker-news");
+    expect(fetched?.approvedDraftDiff?.diff).toBe(DIFF_SENTINEL);
+    const [listed] = await memoryExemplarStore.list("ws-a");
+    listed!.excerpt = "MUTATED";
+    listed!.consent.useForLearning = false;
+    const excluded = await memoryExemplarStore.exclude("ws-a", saved.id);
+    excluded!.excerpt = "MUTATED";
+    excluded!.status = "saved";
+    const restored = await memoryExemplarStore.restore("ws-a", saved.id);
+    restored!.excerpt = "MUTATED";
+    restored!.tags.length = 0;
+    const [learned] = await memoryExemplarStore.learning("ws-a");
+    learned!.excerpt = "MUTATED";
+    learned!.why = "MUTATED";
+    const after = await memoryExemplarStore.get("ws-a", saved.id);
+    expect(after?.excerpt).toBe(EXCERPT_SENTINEL);
+    expect(after?.why).toBe(WHY_SENTINEL);
+    expect(after?.status).toBe("saved");
+    expect(after?.tags).toEqual(["latency", "founder-edit"]);
+    expect(after?.consent.useForLearning).toBe(true);
+    expect(after?.approvedDraftDiff?.diff).toBe(DIFF_SENTINEL);
+  });
   it("lists newest first", async () => {
     const { memoryExemplarStore } = await import("@/lib/exemplars/store");
     const first = await memoryExemplarStore.save("ws-a", validInput);
@@ -371,6 +430,7 @@ describe("aggregate-only metrics", () => {
         postedAt: "2026-06-01T00:00:00.000Z",
       },
       judgment: "no_reply",
+      excerpt: "",
       consent: { consentToStore: true, useForLearning: false },
     });
     await memoryExemplarStore.exclude("ws-a", a.id);
@@ -392,6 +452,21 @@ describe("aggregate-only metrics", () => {
       expect(serialized).not.toContain(sentinel);
     }
     expect(serialized).not.toContain("news.ycombinator.com");
+  });
+  it("counts a '__proto__' community as an own key in byCommunity", async () => {
+    const { memoryExemplarStore } = await import("@/lib/exemplars/store");
+    await memoryExemplarStore.save("ws-a", {
+      ...validInput,
+      source: {
+        ...validSource,
+        community: "__proto__",
+        permalink: "https://example.com/proto-thread",
+      },
+    });
+    const metrics = await memoryExemplarStore.metrics("ws-a");
+    expect(metrics.total).toBe(1);
+    expect(Object.keys(metrics.byCommunity)).toEqual(["__proto__"]);
+    expect(metrics.byCommunity["__proto__"]).toBe(1);
   });
 });
 
@@ -481,6 +556,45 @@ describe("GET/POST /api/workspace/exemplars", () => {
     }
   });
 
+  it("201s an ISO-8601 postedAt with a numeric UTC offset", async () => {
+    const { POST } = await loadRoute();
+    const postedAt = "2026-05-14T09:30:00+02:00";
+    const res = await POST(post({ ...validBody, source: { ...validSource, postedAt } }));
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as { exemplar: { source: { postedAt: string } } };
+    expect(body.exemplar.source.postedAt).toBe(postedAt);
+  });
+  it("400s a no_reply judgment carrying a nonempty excerpt", async () => {
+    const { POST } = await loadRoute();
+    const res = await POST(
+      post({ ...validBody, judgment: "no_reply", excerpt: EXCERPT_SENTINEL }),
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "invalid_request" });
+    const ok = await POST(
+      post({
+        ...validBody,
+        judgment: "no_reply",
+        excerpt: "",
+        weakerExcerpt: null,
+        approvedDraftDiff: null,
+      }),
+    );
+    expect(ok.status).toBe(201);
+  });
+  it("400s permalinks with embedded credentials", async () => {
+    const { POST } = await loadRoute();
+    for (const permalink of [
+      "https://user:pass@news.ycombinator.com/item?id=41234567",
+      "https://user@news.ycombinator.com/item?id=41234567",
+    ]) {
+      const res = await POST(
+        post({ ...validBody, source: { ...validSource, permalink } }),
+      );
+      expect(res.status, permalink).toBe(400);
+      expect(await res.json()).toEqual({ error: "invalid_request" });
+    }
+  });
   it("201s a saved exemplar and lists it for the authorized workspace", async () => {
     const { GET, POST } = await loadRoute();
     const res = await POST(post(validBody));
@@ -705,6 +819,31 @@ describe("telemetry is aggregates only", () => {
       expect(serialized).not.toContain(sentinel);
     }
   });
+  it("exemplarEventProperties returns only the five allowlisted fields", async () => {
+    const { exemplarEventProperties } = await import("@/lib/analytics/events");
+    const properties = exemplarEventProperties({
+      workspaceId: DEV_WORKSPACE_ID,
+      exemplarId: "ex-1",
+      community: "hacker-news",
+      split: "train",
+      judgment: "preferred",
+      // Untrusted extras must be dropped, never spread into analytics.
+      ...({
+        excerpt: EXCERPT_SENTINEL,
+        why: WHY_SENTINEL,
+        permalink: "https://news.ycombinator.com/item?id=41234567",
+        diff: DIFF_SENTINEL,
+        upvotes: 9999,
+      } as object),
+    });
+    expect(Object.keys(properties).sort()).toEqual(
+      ["community", "exemplarId", "judgment", "split", "workspaceId"].sort(),
+    );
+    const serialized = JSON.stringify(properties);
+    for (const sentinel of [EXCERPT_SENTINEL, WHY_SENTINEL, DIFF_SENTINEL, "9999"]) {
+      expect(serialized).not.toContain(sentinel);
+    }
+  });
 });
 
 describe("schema and pinned-unapplied migration", () => {
@@ -720,14 +859,26 @@ describe("schema and pinned-unapplied migration", () => {
     const journal = JSON.parse(
       fs.readFileSync(path.join(process.cwd(), "drizzle/meta/_journal.json"), "utf8"),
     ) as { entries: { tag: string }[] };
-    expect(journal.entries.map((e) => e.tag)).not.toContain("0003_exemplars");
+    expect(journal.entries.map((e) => e.tag)).not.toContain("0004_exemplars");
     const pending = fs.readFileSync(
-      path.join(process.cwd(), "drizzle/pending/0003_exemplars.sql"),
+      path.join(process.cwd(), "drizzle/pending/0004_exemplars.sql"),
       "utf8",
     );
     expect(pending).toContain('CREATE TABLE "exemplars"');
     expect(pending).toContain("workspace_id");
     expect(pending).toContain("canonical_permalink");
     expect(pending.toLowerCase()).toContain("unique");
+  });
+  it("pins closed union types on judgment/status/split and the no_reply excerpt contract", async () => {
+    const { exemplars } = await import("@/lib/db/schema");
+    type Row = typeof exemplars.$inferSelect;
+    expectTypeOf<Row["judgment"]>().toEqualTypeOf<ExemplarJudgment>();
+    expectTypeOf<Row["status"]>().toEqualTypeOf<ExemplarStatus>();
+    expectTypeOf<Row["split"]>().toEqualTypeOf<ExemplarSplit>();
+    // no_reply admits only the empty excerpt; preferred keeps a free string.
+    expectTypeOf<Extract<SaveExemplarInput, { judgment: "no_reply" }>["excerpt"]>()
+      .toEqualTypeOf<"">();
+    expectTypeOf<Extract<SaveExemplarInput, { judgment: "preferred" }>["excerpt"]>()
+      .toEqualTypeOf<string>();
   });
 });

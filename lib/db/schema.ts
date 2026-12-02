@@ -16,7 +16,13 @@ import {
   uuid,
   vector,
 } from "drizzle-orm/pg-core";
-import type { ApprovedDraftDiff, ExemplarConsent } from "../exemplars/types";
+import type {
+  ApprovedDraftDiff,
+  ExemplarConsent,
+  ExemplarJudgment,
+  ExemplarSplit,
+  ExemplarStatus,
+} from "../exemplars/types";
 
 /**
  * One schema for one database. `workspace_id` is on every tenant-owned row and
@@ -398,7 +404,7 @@ export const usageEvents = pgTable(
 
 /* -------------------------------------------------------------------------- */
 /* Exemplar feedback (issue #89). Migration pinned UNAPPLIED at               */
-/* drizzle/pending/0003_exemplars.sql until Liam approves it.                 */
+/* drizzle/pending/0004_exemplars.sql until Liam approves it.                 */
 /* -------------------------------------------------------------------------- */
 export const exemplars = pgTable(
   "exemplars",
@@ -415,15 +421,15 @@ export const exemplars = pgTable(
     /** Original post date, never the capture time. */
     postedAt: timestamp("posted_at", { withTimezone: true }).notNull(),
     excerpt: text("excerpt").notNull().default(""),
-    judgment: text("judgment").notNull(),
+    judgment: text("judgment").$type<ExemplarJudgment>().notNull(),
     why: text("why").notNull(),
     tags: jsonb("tags").$type<string[]>().notNull().default([]),
     consent: jsonb("consent").$type<ExemplarConsent>().notNull(),
     policyVersion: text("policy_version").notNull(),
     weakerExcerpt: text("weaker_excerpt"),
     approvedDraftDiff: jsonb("approved_draft_diff").$type<ApprovedDraftDiff | null>(),
-    status: text("status").notNull().default("saved"),
-    split: text("split").notNull(),
+    status: text("status").$type<ExemplarStatus>().notNull().default("saved"),
+    split: text("split").$type<ExemplarSplit>().notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

@@ -21,7 +21,7 @@ export { canonicalizePermalink };
  * thread, so every comment of a thread lands on one train/holdout side
  * regardless of its postedAt — zero leakage by thread, time or community.
  *
- * shortcut: in-memory Map until Liam approves drizzle/pending/0003_exemplars.sql;
+ * shortcut: in-memory Map until Liam approves drizzle/pending/0004_exemplars.sql;
  * then implement ExemplarStore over Neon like lib/workspace/neon-backend.ts.
  */
 
@@ -91,7 +91,7 @@ function setStatus(
     workspaceId,
     list.map((view, i) => (i === index ? updated : view)),
   );
-  return updated;
+  return structuredClone(updated);
 }
 
 /** Aggregate counts only; no excerpt, why, permalink or diff text escapes. */
@@ -103,7 +103,9 @@ export function exemplarMetrics(views: ExemplarView[]): ExemplarMetrics {
     eligible: 0,
     byJudgment: { preferred: 0, no_reply: 0 },
     bySplit: { train: 0, holdout: 0 },
-    byCommunity: {},
+    // Null-prototype: a community named "__proto__" must count as an own key,
+    // never hit Object.prototype's setter.
+    byCommunity: Object.create(null) as Record<string, number>,
     byMonth: {},
   };
   for (const view of views) {
@@ -121,12 +123,15 @@ export function exemplarMetrics(views: ExemplarView[]): ExemplarMetrics {
 }
 
 export const memoryExemplarStore: ExemplarStore = {
+  // Every read/write returns structuredClone copies: callers must never hold
+  // a live reference into the Map, so outside mutation cannot corrupt records.
   async list(workspaceId) {
-    return rows(workspaceId).slice();
+    return structuredClone(rows(workspaceId));
   },
 
   async get(workspaceId, id) {
-    return rows(workspaceId).find((view) => view.id === id) ?? null;
+    const view = rows(workspaceId).find((v) => v.id === id);
+    return view ? structuredClone(view) : null;
   },
 
   async save(workspaceId, input) {
@@ -154,13 +159,15 @@ export const memoryExemplarStore: ExemplarStore = {
       },
       policyVersion: input.policyVersion,
       weakerExcerpt: input.weakerExcerpt ?? null,
-      approvedDraftDiff: input.approvedDraftDiff ?? null,
+      approvedDraftDiff: input.approvedDraftDiff
+        ? structuredClone(input.approvedDraftDiff)
+        : null,
       status: "saved",
       split: splitForThread(input.source.community, input.source.threadId),
       createdAt: new Date().toISOString(),
     };
     exemplars.set(workspaceId, [view, ...rows(workspaceId)]);
-    return view;
+    return structuredClone(view);
   },
 
   async exclude(workspaceId, id) {
@@ -180,7 +187,7 @@ export const memoryExemplarStore: ExemplarStore = {
   },
 
   async learning(workspaceId) {
-    return rows(workspaceId).filter(eligibleForLearning);
+    return structuredClone(rows(workspaceId).filter(eligibleForLearning));
   },
 
   async metrics(workspaceId) {
@@ -189,7 +196,7 @@ export const memoryExemplarStore: ExemplarStore = {
 };
 
 /**
- * Neon wiring waits for the pinned migration (drizzle/pending/0003_exemplars.sql,
+ * Neon wiring waits for the pinned migration (drizzle/pending/0004_exemplars.sql,
  * unapplied, listed for Liam). Until then a non-memory backend refuses rather
  * than inventing data; routes turn the throw into 500 request_failed.
  */
