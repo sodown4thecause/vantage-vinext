@@ -6,7 +6,7 @@ import {
 
 const req: WorkspaceSaveRequest = {
   workspaceId: "ws_123",
-  accessToken: "expiring-token",
+  accessToken: "test-session-token-fixture",
   consent: true,
   payload: { kind: "brief", suggestedQuestion: "q" },
 };
