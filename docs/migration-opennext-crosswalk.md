@@ -1,6 +1,6 @@
 # OpenNext → vinext migration crosswalk (issue #84)
 
-**Status: offline rehearsal only — no production migration is authorized.** Founder-gated per [cutover runbook](cutover.md). Implementation: `lib/migration/opennext-crosswalk.ts`; tests: `test/opennext-migration-crosswalk.test.ts` (sanitized `.invalid` fixtures, fixed clock). The module imports no database, auth or provider client; it projects a sanitized export into a target snapshot and reports counts, changes, blockers and reconciliation differences. Error messages never contain input values, emails or evidence text.
+**Status: offline rehearsal only — no production migration is authorized.** Founder-gated per [cutover runbook](cutover.md). Implementation: `lib/migration/opennext-crosswalk.ts`; tests: `test/opennext-migration-crosswalk.test.ts` (sanitized `.invalid` fixtures, fixed clock). The module imports no database, auth or provider client; it projects a sanitized export into a target snapshot and reports counts, changes, blockers and reconciliation differences. Error messages never contain input values, emails or evidence text; parse failures name the failing record path only (e.g. `documents.0.postedAt`).
 
 Sources compared: `~/work/repos/vantage-opennext/lib/db/schema.ts` (Drizzle, singular `workspace`) vs this checkout's `lib/db/schema.ts` (Drizzle, plural `workspaces`), plus opennext `lib/billing/entitlement.ts` and `lib/auth/server.ts`.
 
@@ -49,7 +49,7 @@ The crosswalk is a **dry-run projection**: it writes nothing, changes no vinext 
 
 ## Verification
 
-- `pnpm vitest run test/opennext-migration-crosswalk.test.ts` → 33 passed (identity/IDs, duplicate-retry idempotency, conflict rejection, legacy entitlement matrix, operator grants, saved opportunities/evidence, cross-tenant and orphan rejection, reconciliation).
+- `pnpm vitest run test/opennext-migration-crosswalk.test.ts` → 34 passed (identity/IDs, duplicate-retry idempotency, conflict rejection, legacy entitlement matrix, operator grants, saved opportunities/evidence, cross-tenant and orphan rejection, reconciliation, path-only parse diagnostics).
 - `pnpm typecheck` → pass.
-- Full `pnpm vitest run` → 56 files passed / 8 skipped; 378 tests passed / 64 skipped / 0 failed (27.6s). Skips are the DB lane (`TEST_DATABASE_URL` unset in this worktree — no database is touched by this work) and live smoke (`SMOKE` unset).
+- Full `pnpm vitest run` → 56 files passed / 8 skipped; 379 tests passed / 64 skipped / 0 failed. Skips are the DB lane (`TEST_DATABASE_URL` unset in this worktree — no database is touched by this work) and live smoke (`SMOKE` unset).
 - Build time / bundle KiB / staging latency: not measured for this change (offline module, not imported by the Worker entry); marked unknown rather than invented.

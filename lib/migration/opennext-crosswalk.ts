@@ -81,7 +81,10 @@ function fail(reason: string): never {
 
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   const result = schema.safeParse(input);
-  return result.success ? result.data : fail("invalid sanitized snapshot");
+  if (result.success) return result.data;
+  // Issue paths only (capped, deduped) — never values, emails or evidence text.
+  const paths = [...new Set(result.error.issues.map((issue) => issue.path.join(".")))].slice(0, 5);
+  fail(`invalid sanitized snapshot at ${paths.join(", ") || "(root)"}`);
 }
 
 function canonical(value: unknown): string {

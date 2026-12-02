@@ -291,4 +291,14 @@ describe("offline OpenNext migration crosswalk", () => {
       { entity: "opportunities", id: O1, kind: "changed" },
     ]));
   });
+
+  it("reports the failing record path without leaking values", () => {
+    const source = savedFixture();
+    source.documents[0].postedAt = "not-a-timestamp";
+    expect(() => dryRunOpenNextMigration(source, { asOf: AS_OF }))
+      .toThrow(/documents\.0\.postedAt/);
+    try { dryRunOpenNextMigration(source, { asOf: AS_OF }); } catch (error) {
+      expect(String(error)).not.toMatch(/not-a-timestamp|Sanitized body text|example\.invalid/);
+    }
+  });
 });
