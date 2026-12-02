@@ -33,12 +33,16 @@ import {
  * learning. Candidates are composed locally (zero model/provider calls, zero
  * cost); promotion needs explicit human approval plus the blind-holdout gate.
  *
- * shortcut: in-memory Map until Liam approves drizzle/pending/0004_learning.sql;
+ * shortcut: in-memory Map until Liam approves drizzle/pending/0005_learning.sql;
  * then implement LearningEngine over Neon like lib/workspace/neon-backend.ts.
  */
 
+/**
+ * JSONB-safe key for candidates/orders: PostgreSQL rejects NUL in JSONB, so
+ * the pair is encoded as a JSON array literal — injective for any strings.
+ */
 export function threadKey(community: string, threadId: string): string {
-  return `${community}\u0000${threadId}`;
+  return JSON.stringify([community, threadId]);
 }
 
 /** FNV-1a, same family as splitForThread: stable across runs and machines. */
@@ -332,6 +336,9 @@ export const memoryLearningEngine: LearningEngine = {
       threads,
       candidates,
       orders,
+      // Exactly the train exemplars whose why text candidateFor caches in the
+      // retrieval arm (same slice); blindCards re-checks them against the gate.
+      exemplarIds: train.slice(0, 3).map((view) => view.id),
       scores: [],
       status: "open",
       createdAt: new Date().toISOString(),
@@ -349,6 +356,16 @@ export const memoryLearningEngine: LearningEngine = {
     const key = threadKey(community, threadId);
     const thread = run.threads.find((t) => threadKey(t.community, t.threadId) === key);
     if (!thread) throw new LearningError("not_found");
+    // Cached guidance must still pass the live learning gate: a deleted,
+    // excluded or opted-out train exemplar invalidates the cards that cached
+    // its why text, so retracted guidance is never served indefinitely.
+    if (run.exemplarIds.length > 0) {
+      const live = await memoryLearningEngine.retrieveLearningExemplars(workspaceId);
+      const liveIds = new Set(live.map((view) => view.id));
+      if (!run.exemplarIds.every((id) => liveIds.has(id))) {
+        throw new LearningError("conflict", "referenced exemplar no longer eligible");
+      }
+    }
     const order = run.orders[key]!;
     const cards: BlindCard[] = order.map((arm, i) => ({
       label: BLIND_LABELS[i]!,
@@ -474,6 +491,7 @@ export const memoryLearningEngine: LearningEngine = {
       runId: run.id,
       proposalId: run.proposalId,
       status: run.status,
+      community: proposal.community,
       seed: run.seed,
       liftTargetPp: run.liftTargetPp,
       denominators: { totalThreads, scoredThreads },
@@ -544,7 +562,7 @@ export const memoryLearningEngine: LearningEngine = {
 };
 
 /**
- * Neon wiring waits for the pinned migration (drizzle/pending/0004_learning.sql,
+ * Neon wiring waits for the pinned migration (drizzle/pending/0005_learning.sql,
  * unapplied, listed for Liam). Until then a non-memory backend refuses rather
  * than inventing data; routes turn the throw into 500 request_failed.
  */

@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   customType,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -15,6 +16,7 @@ import {
   uniqueIndex,
   uuid,
   vector,
+  type PgTableExtraConfigValue,
 } from "drizzle-orm/pg-core";
 import type {
   ApprovedDraftDiff,
@@ -460,7 +462,7 @@ export const exemplars = pgTable(
 
 /* -------------------------------------------------------------------------- */
 /* Reviewed learning (issue #90). Migration pinned UNAPPLIED at               */
-/* drizzle/pending/0004_learning.sql until Liam approves it.                  */
+/* drizzle/pending/0005_learning.sql until Liam approves it.                  */
 /* -------------------------------------------------------------------------- */
 export const learningSkillVersions = pgTable(
   "learning_skill_versions",
@@ -489,13 +491,30 @@ export const learningSkillVersions = pgTable(
     rolledBackAt: timestamp("rolled_back_at", { withTimezone: true }),
     rolledBackBy: text("rolled_back_by"),
   },
-  (table) => [
+  // Explicit return type: the versions↔runs composite FKs are mutually
+  // referential, and unannotated extras would infer a circular `any`.
+  (table): PgTableExtraConfigValue[] => [
     uniqueIndex("learning_skill_versions_scope_version_uidx").on(
       table.workspaceId,
       table.community,
       table.version,
     ),
     index("learning_skill_versions_workspace_idx").on(table.workspaceId, table.createdAt),
+    // Composite-FK target: (workspace_id, id) unique keeps references in-workspace.
+    uniqueIndex("learning_skill_versions_workspace_id_uidx").on(table.workspaceId, table.id),
+    // Lineage and gating evidence must point at real rows in the same
+    // workspace; NO ACTION refuses direct deletes that would orphan them
+    // (statement-end check, so the workspace cascade still works).
+    foreignKey({
+      name: "learning_skill_versions_parent_fk",
+      columns: [table.workspaceId, table.parentVersionId],
+      foreignColumns: [table.workspaceId, table.id],
+    }),
+    foreignKey({
+      name: "learning_skill_versions_eval_run_fk",
+      columns: [table.workspaceId, table.evalRunId],
+      foreignColumns: [learningEvalRuns.workspaceId, learningEvalRuns.id],
+    }),
   ],
 );
 
@@ -511,19 +530,30 @@ export const learningEvalRuns = pgTable(
     liftTargetPp: integer("lift_target_pp").notNull().default(10),
     /** Frozen at start: identity only, engagement stripped. */
     threads: jsonb("threads").$type<FrozenHoldoutThread[]>().notNull().default([]),
+    /** Keys are threadKey JSON array literals — JSONB-safe, never NUL. */
     candidates: jsonb("candidates")
       .$type<Record<string, EvalCandidate[]>>()
       .notNull()
       .default({}),
     /** Arm→label mapping stays server-side; never sent to scorers. */
     orders: jsonb("orders").$type<Record<string, EvalArm[]>>().notNull().default({}),
+    /** Train exemplar IDs cached in candidates; blindCards re-checks the gate. */
+    exemplarIds: jsonb("exemplar_ids").$type<string[]>().notNull().default([]),
     status: text("status").notNull().default("open"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
   },
-  (table) => [
+  (table): PgTableExtraConfigValue[] => [
     index("learning_eval_runs_workspace_idx").on(table.workspaceId, table.createdAt),
+    // Composite-FK target for scores; the proposal link keeps gate evidence
+    // attached to the proposal it justifies, in the same workspace.
+    uniqueIndex("learning_eval_runs_workspace_id_uidx").on(table.workspaceId, table.id),
+    foreignKey({
+      name: "learning_eval_runs_proposal_fk",
+      columns: [table.workspaceId, table.proposalId],
+      foreignColumns: [learningSkillVersions.workspaceId, learningSkillVersions.id],
+    }).onDelete("cascade"),
   ],
 );
 
@@ -552,6 +582,11 @@ export const learningEvalScores = pgTable(
       table.threadId,
     ),
     index("learning_eval_scores_workspace_idx").on(table.workspaceId),
+    foreignKey({
+      name: "learning_eval_scores_run_fk",
+      columns: [table.workspaceId, table.runId],
+      foreignColumns: [learningEvalRuns.workspaceId, learningEvalRuns.id],
+    }).onDelete("cascade"),
   ],
 );
 

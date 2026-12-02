@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Zero live model/provider calls; zero prod DB writes; zero Cloudflare/Neon changes. New migration `drizzle/pending/0004_learning.sql` stays OUT of `drizzle/meta/_journal.json`.
+- Zero live model/provider calls; zero prod DB writes; zero Cloudflare/Neon changes. New migration `drizzle/pending/0005_learning.sql` stays OUT of `drizzle/meta/_journal.json`.
 - No silent rewriting, no model-weight training: a skill diff is an explicit, human-approved, versioned text diff with exemplar-ID evidence and parent lineage.
 - No Ax or third-party port. Reuse `authorizeWorkspace`, exemplar store, approvals-style decide(actor) pattern, `requestAnalytics` telemetry.
 - Learning retrieval reads ONLY `useForLearning`-eligible, saved, train-split exemplars of the caller's workspace. Holdout is never a learning input.
@@ -36,7 +36,7 @@
 - Create `test/reviewed-learning.test.ts` — all behavior + route + telemetry + migration-pin tests (written FIRST).
 - Modify `lib/analytics/events.ts` — 6 `learning_*` event names + `learningEventProperties` (ids/counts only).
 - Modify `lib/db/schema.ts` — `learningSkillVersions`, `learningEvalRuns`, `learningEvalScores` tables (pinned-migration comment block like #89).
-- Create `drizzle/pending/0004_learning.sql` — PINNED UNAPPLIED, journal untouched.
+- Create `drizzle/pending/0005_learning.sql` — PINNED UNAPPLIED, journal untouched.
 - Create routes under `app/api/workspace/learning/`:
   - `proposals/route.ts` (GET list, POST propose)
   - `proposals/[id]/route.ts` (PATCH action approve|reject|promote)
@@ -51,9 +51,10 @@
 ```ts
 // lib/learning/types.ts
 SKILL_DIFF_KINDS = ["fix","specialize","capture"]; EVAL_ARMS = ["baseline","exemplar_retrieval","proposed_skill"]; BLIND_LABELS = ["A","B","C"]
-SkillVersion { id, workspaceId, community, version, parentVersionId: string|null, kind, diff, exemplarIds: string[], rationale, status, createdAt, decidedAt: string|null, actor: string|null, promotedAt: string|null }
-EvalRun { id, workspaceId, proposalId, seed, liftTargetPp, threads: FrozenHoldoutThread[], candidates: Record<threadKey, EvalCandidate[]>, orders: Record<threadKey, EvalArm[]>, scores: ThreadScore[], status: "open"|"complete", createdAt }
-EvalSummary { runId, proposalId, status, seed, liftTargetPp, denominators: {totalThreads, scoredThreads}, arms: Record<EvalArm, ArmSummary>, liftPp: {exemplar_retrieval, proposed_skill}, gate: {ok, reasons} }
+SkillVersion { id, workspaceId, community, version, parentVersionId: string|null, kind, diff, exemplarIds: string[], rationale, status, createdAt, decidedAt: string|null, actor: string|null, promotedAt: string|null, promotedBy: string|null, evalRunId: string|null, rolledBackAt: string|null, rolledBackBy: string|null }
+EvalRun { id, workspaceId, proposalId, seed, liftTargetPp, threads: FrozenHoldoutThread[], candidates: Record<threadKey, EvalCandidate[]>, orders: Record<threadKey, EvalArm[]>, exemplarIds: string[], scores: ThreadScore[], status: "open"|"complete", createdAt }
+EvalSummary { runId, proposalId, status, community, seed, liftTargetPp, denominators: {totalThreads, scoredThreads}, arms: Record<EvalArm, ArmSummary>, liftPp: {exemplar_retrieval, proposed_skill}, gate: {ok, reasons} }
+EvalProgress = Pick<EvalSummary, "runId"|"proposalId"|"status"|"community"|"denominators">  // the ONLY shape the eval GET route returns while scoredThreads < totalThreads
 LearningError(code: "not_found"|"conflict"|"invalid"|"gate_failed", message?, reasons?)
 
 // lib/learning/engine.ts
@@ -98,7 +99,7 @@ Critical-regression definition (pinned): for arm X and category C, count frozen 
 - [ ] Run suite → all engine describes pass; route/telemetry/migration describes still fail.
 
 ### Task 4: Telemetry + schema + pinned migration + routes (GREEN everywhere)
-**Files:** Modify `lib/analytics/events.ts`, `lib/db/schema.ts`; create `drizzle/pending/0004_learning.sql` + the 7 route files.
+**Files:** Modify `lib/analytics/events.ts`, `lib/db/schema.ts`; create `drizzle/pending/0005_learning.sql` + the 7 route files.
 - [ ] Events + builder (ids/counts only); drizzle tables; pinned SQL (journal untouched); routes with zod + authorizeWorkspace + error mapping + analytics capture.
 - [ ] Run `pnpm vitest run test/reviewed-learning.test.ts test/exemplar-feedback.test.ts` → all pass.
 
@@ -115,9 +116,19 @@ Review verdict was "No — with fixes". One TDD fix pass (each fix RED→GREEN, 
 - **C2 (Critical):** rollback could re-activate a rejected/never-decided/never-gated parent. Now only a parent with status `superseded` or `rolled_back` (previously passed approval+gates) is restored; otherwise rollback falls back to the fixed baseline.
 - **I1 (Important):** lift used float rates — `(3/10−2/10)*100 = 9.999…` wrongly refused an exact +10pp hit. Lift now computes from integer counts: `((prefsArm − prefsBaseline) * 100) / scoredThreads`.
 - **I2 (Important, plan defect):** eval froze workspace-wide holdout for a community-scoped skill. `startEval` now freezes only the proposal community's holdout threads and the retrieval arm draws only that community's train exemplars.
-- **Audit chain (M1–M3 re-graded Important):** `SkillVersion` gains `promotedBy`, `evalRunId` (the gating run), `rolledBackAt`, `rolledBackBy`; `actor` stays the approver, never overwritten by promotion. Schema + pinned `0004_learning.sql` amended (still unapplied).
+- **Audit chain (M1–M3 re-graded Important):** `SkillVersion` gains `promotedBy`, `evalRunId` (the gating run), `rolledBackAt`, `rolledBackBy`; `actor` stays the approver, never overwritten by promotion. Schema + pinned `0005_learning.sql` amended (still unapplied).
 - **M4 re-graded Important:** `liftTargetPp` must be an integer (zod `.int()` + engine check), matching the pinned `lift_target_pp integer` column.
 
-Deferred minors (not fixed, executor's partner decides): M5 seed + partial arm aggregates visible to workspace API callers (procedural-blinding tradeoff); M6 `exemplarIds` not deduplicated; M7 `threadKey` null-byte collision (contrived). M8 (`promotionGate` flat-input signature vs plan's `(proposal, summary)`) kept as a justified deviation — purer and directly testable.
+Deferred minors (not fixed, executor's partner decides): M6 `exemplarIds` not deduplicated. M8 (`promotionGate` flat-input signature vs plan's `(proposal, summary)`) kept as a justified deviation — purer and directly testable. M5 and M7 were deferred here but are FIXED in the cubic pass below (M7 was not contrived: PostgreSQL JSONB rejects NUL outright).
+
+## Cubic review fix pass (PR #115, 2026-12-02)
+All 7 cubic findings fixed TDD-first on the branch rebased onto `efba2e9` (#114 core):
+- **P1 open-run leak:** the eval GET route returns `EvalProgress` (runId, proposalId, status, community, denominators) while any frozen thread is unscored; arms/lift/seed/gate unlock only at complete scoring. `EvalSummary` gains `community`.
+- **NUL threadKey:** `threadKey` is now `JSON.stringify([community, threadId])` — JSONB-safe and injective; `splitForThread`'s pinned NUL hash is untouched (never persisted).
+- **Migration renumbered:** `drizzle/pending/0005_learning.sql` (0004 belongs to #89 exemplars), still PINNED UNAPPLIED, journal untouched.
+- **Workspace-scoped FKs:** composite `(workspace_id, …)` links — runs→proposal and scores→run CASCADE; versions.parent and versions.eval_run NO ACTION (statement-end check keeps workspace cascade safe, refuses orphaning direct deletes). Unique `(workspace_id, id)` indexes back the composite targets.
+- **Deleted-exemplar redaction:** `EvalRun.exemplarIds` tracks the train exemplars cached in the retrieval arm; `blindCards` re-checks the live learning gate and throws conflict (route 409) when a referenced exemplar is deleted/excluded/opted-out; restore replays.
+- **Arm-name assertion:** the start-eval response check now covers all three arm names, and the open-summary test asserts none appears anywhere.
+- **This contract section:** `SkillVersion` audit-chain fields, `EvalRun.exemplarIds`, `EvalSummary.community` + `EvalProgress` added above.
 
 Review rulings (behaviors the reviewer set aside, executor accepted): holdout freeze uses thread identity only (opt-out governs learning content, not eval identity); multiple eval runs with latest-run selection (now auditable via `evalRunId`); offline stub candidates (zero-provider boundary); top-3 community guidance instead of per-thread retrieval; in-memory volatility until the pinned migration; non-memory 500 refusal; immutable per-thread scores; eval start allowed before approval (gate enforced at promote); chained rollback through previously-gated grandparents; community label in telemetry; permalink kept in internal frozen threads only; no approval-UI components in this task's scope.

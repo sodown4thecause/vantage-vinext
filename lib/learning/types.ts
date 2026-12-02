@@ -106,10 +106,16 @@ export type EvalRun = {
   seed: number;
   liftTargetPp: number;
   threads: FrozenHoldoutThread[];
-  /** Keyed by threadKey(community, threadId); one candidate per arm. */
+  /**
+   * Keyed by threadKey(community, threadId) — a JSON array literal, never NUL:
+   * PostgreSQL JSONB rejects the NUL character, so keys must stay JSON-safe.
+   * One candidate per arm.
+   */
   candidates: Record<string, EvalCandidate[]>;
   /** Keyed by threadKey; position i is blind label i. Never sent to scorers. */
   orders: Record<string, EvalArm[]>;
+  /** Train exemplar IDs whose why text is cached in candidates; gate re-check. */
+  exemplarIds: string[];
   scores: ThreadScore[];
   status: "open" | "complete";
   createdAt: string;
@@ -141,6 +147,8 @@ export type EvalSummary = {
   runId: string;
   proposalId: string;
   status: EvalRun["status"];
+  /** The proposal's community scope; safe to show while the run is open. */
+  community: string;
   seed: number;
   liftTargetPp: number;
   denominators: { totalThreads: number; scoredThreads: number };
@@ -148,6 +156,16 @@ export type EvalSummary = {
   liftPp: Record<"exemplar_retrieval" | "proposed_skill", number>;
   gate: PromotionGateResult;
 };
+
+/**
+ * Open-run API view: progress counts only. Arm-attributed preferences, lift,
+ * seed and the gate stay server-side until every frozen thread is scored, so
+ * scorers cannot inspect blind results before finishing the review.
+ */
+export type EvalProgress = Pick<
+  EvalSummary,
+  "runId" | "proposalId" | "status" | "community" | "denominators"
+>;
 
 export type LearningErrorCode = "not_found" | "conflict" | "invalid" | "gate_failed";
 

@@ -36,6 +36,9 @@ export async function GET(req: Request, ctx: ItemContext): Promise<Response> {
       if (error.code === "not_found") {
         return Response.json({ error: "not_found" }, { status: 404 });
       }
+      if (error.code === "conflict") {
+        return Response.json({ error: "conflict" }, { status: 409 });
+      }
       return Response.json({ error: "invalid_request" }, { status: 400 });
     }
     return Response.json({ error: "request_failed" }, { status: 500 });

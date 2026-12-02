@@ -48,9 +48,12 @@ const ALL_TEXT_SENTINELS = [
   RATIONALE_SENTINEL,
 ];
 
-type ExemplarInput = Parameters<
-  (typeof import("@/lib/exemplars/store"))["memoryExemplarStore"]["save"]
->[1];
+// #114 made SaveExemplarInput a discriminated union; every learning fixture
+// saves a preferred exemplar, so pin the helper to that branch.
+type ExemplarInput = Extract<
+  Parameters<(typeof import("@/lib/exemplars/store"))["memoryExemplarStore"]["save"]>[1],
+  { judgment: "preferred" }
+>;
 
 function exemplarInput(
   community: string,
@@ -217,6 +220,47 @@ describe("seeded blind candidate order", () => {
       return a !== b;
     });
     expect(seedsDiffer.some(Boolean)).toBe(true);
+  });
+});
+
+describe("JSONB-safe thread keys", () => {
+  const NUL = String.fromCharCode(0);
+  // The exact escape sequence PostgreSQL's JSONB parser refuses, derived from
+  // the JSON serializer itself rather than hand-written.
+  const NUL_ESCAPE = JSON.stringify(NUL).slice(1, -1);
+
+  it("threadKey never embeds NUL and round-trips as JSON", async () => {
+    const { threadKey } = await loadEngine();
+    const key = threadKey("hacker-news", "item-1");
+    expect(key).not.toContain(NUL);
+    expect(JSON.parse(key)).toEqual(["hacker-news", "item-1"]);
+  });
+
+  it("distinct community/thread pairs never collide, even with separators", async () => {
+    const { threadKey } = await loadEngine();
+    expect(threadKey(`a${NUL}b`, "c")).not.toBe(threadKey("a", `b${NUL}c`));
+    expect(threadKey("a:b", "c")).not.toBe(threadKey("a", "b:c"));
+    expect(threadKey('a"b', "c")).not.toBe(threadKey("a", 'b"c'));
+    expect(threadKey("a\\b", "c")).not.toBe(threadKey("a", "b\\c"));
+  });
+
+  it("eval run candidate/order keys are JSONB-safe end to end", async () => {
+    const { engine, train } = await setupTrain();
+    const [holdoutThread] = await threadIdsOn("holdout", 1);
+    await saveExemplar(DEV_WORKSPACE_ID, "hacker-news", holdoutThread!);
+    const proposal = await engine.propose(DEV_WORKSPACE_ID, {
+      community: "hacker-news",
+      kind: "fix",
+      diff: DIFF_SENTINEL,
+      exemplarIds: [train.id],
+    });
+    const run = await engine.startEval(DEV_WORKSPACE_ID, { proposalId: proposal.id, seed: 7 });
+    for (const key of [...Object.keys(run.candidates), ...Object.keys(run.orders)]) {
+      expect(key).not.toContain(NUL);
+    }
+    // What a JSONB insert would actually receive: no escaped NUL anywhere.
+    const serialized = JSON.stringify({ candidates: run.candidates, orders: run.orders });
+    expect(serialized).not.toContain(NUL_ESCAPE);
   });
 });
 
@@ -531,6 +575,70 @@ describe("blind holdout 3-arm harness", () => {
         exemplarIds: [train.id],
       }),
     ).rejects.toMatchObject({ code: "invalid" });
+  });
+
+  it("invalidates cached blind cards when a referenced train exemplar is deleted", async () => {
+    const { engine, train } = await setupTrain();
+    const [holdoutThread] = await threadIdsOn("holdout", 1);
+    await saveExemplar(DEV_WORKSPACE_ID, "hacker-news", holdoutThread!, {
+      why: HOLDOUT_WHY_SENTINEL,
+    });
+    const proposal = await engine.propose(DEV_WORKSPACE_ID, {
+      community: "hacker-news",
+      kind: "fix",
+      diff: DIFF_SENTINEL,
+      exemplarIds: [train.id],
+    });
+    const run = await engine.startEval(DEV_WORKSPACE_ID, { proposalId: proposal.id, seed: 7 });
+    // The run tracks exactly the train exemplars whose why text it cached.
+    expect(run.exemplarIds).toEqual([train.id]);
+    const before = await engine.blindCards(
+      DEV_WORKSPACE_ID, run.id, "hacker-news", holdoutThread!,
+    );
+    expect(JSON.stringify(before)).toContain(TRAIN_WHY_SENTINEL);
+
+    const { memoryExemplarStore } = await import("@/lib/exemplars/store");
+    await memoryExemplarStore.delete(DEV_WORKSPACE_ID, train.id);
+    // Deleted guidance must not keep being served from the run's cache.
+    await expect(
+      engine.blindCards(DEV_WORKSPACE_ID, run.id, "hacker-news", holdoutThread!),
+    ).rejects.toMatchObject({ code: "conflict" });
+    const { GET: blind } = await import(
+      "@/app/api/workspace/learning/evals/[id]/blind/route"
+    );
+    const res = await blind(
+      new Request(
+        `https://vantage.test/x?workspaceId=${DEV_WORKSPACE_ID}&community=hacker-news&threadId=${holdoutThread}`,
+      ),
+      { params: Promise.resolve({ id: run.id }) },
+    );
+    expect(res.status).toBe(409);
+    expect(JSON.stringify(await res.json())).not.toContain(TRAIN_WHY_SENTINEL);
+  });
+
+  it("re-applies the learning gate to cached cards: exclude invalidates, restore replays", async () => {
+    const { engine, train } = await setupTrain();
+    const [holdoutThread] = await threadIdsOn("holdout", 1);
+    await saveExemplar(DEV_WORKSPACE_ID, "hacker-news", holdoutThread!, {
+      why: HOLDOUT_WHY_SENTINEL,
+    });
+    const proposal = await engine.propose(DEV_WORKSPACE_ID, {
+      community: "hacker-news",
+      kind: "fix",
+      diff: DIFF_SENTINEL,
+      exemplarIds: [train.id],
+    });
+    const run = await engine.startEval(DEV_WORKSPACE_ID, { proposalId: proposal.id, seed: 7 });
+    const { memoryExemplarStore } = await import("@/lib/exemplars/store");
+    await memoryExemplarStore.exclude(DEV_WORKSPACE_ID, train.id);
+    await expect(
+      engine.blindCards(DEV_WORKSPACE_ID, run.id, "hacker-news", holdoutThread!),
+    ).rejects.toMatchObject({ code: "conflict" });
+    await memoryExemplarStore.restore(DEV_WORKSPACE_ID, train.id);
+    const replayed = await engine.blindCards(
+      DEV_WORKSPACE_ID, run.id, "hacker-news", holdoutThread!,
+    );
+    expect(JSON.stringify(replayed)).toContain(TRAIN_WHY_SENTINEL);
   });
 
   it("refuses to start without holdout threads or for a rejected proposal", async () => {
@@ -1291,8 +1399,13 @@ describe("REST routes: workspace-scoped learning API", () => {
     expect(evalBody.eval.denominators).toEqual({ totalThreads: 2, scoredThreads: 0 });
     const runId = evalBody.eval.id;
     const runCtx = { params: Promise.resolve({ id: runId }) };
-    // The eval response must not leak the arm→label mapping.
-    expect(JSON.stringify(evalBody)).not.toContain("proposed_skill");
+    // The eval response must not leak the arm→label mapping: ANY arm name
+    // (baseline or exemplar_retrieval included) reveals the proposed card by
+    // elimination, so none of the three may appear anywhere in the response.
+    const evalSerialized = JSON.stringify(evalBody);
+    for (const arm of ["baseline", "exemplar_retrieval", "proposed_skill"]) {
+      expect(evalSerialized).not.toContain(arm);
+    }
 
     const run = await engine.getEval(DEV_WORKSPACE_ID, runId);
     const { threadKey } = await loadEngine();
@@ -1348,6 +1461,92 @@ describe("REST routes: workspace-scoped learning API", () => {
     expect(rolled.status).toBe(200);
     expect(((await rolled.json()) as { active: unknown }).active).toBeNull();
   });
+
+  it("open eval summary is progress only — blind results stay server-side", async () => {
+    const { GET: summary } = await import("@/app/api/workspace/learning/evals/[id]/route");
+    const { engine, train } = await setupTrain();
+    const holdoutThreads = await threadIdsOn("holdout", 2);
+    for (const threadId of holdoutThreads) {
+      await saveExemplar(DEV_WORKSPACE_ID, "hacker-news", threadId);
+    }
+    const proposal = await engine.propose(DEV_WORKSPACE_ID, {
+      community: "hacker-news",
+      kind: "fix",
+      diff: DIFF_SENTINEL,
+      exemplarIds: [train.id],
+    });
+    const run = await engine.startEval(DEV_WORKSPACE_ID, { proposalId: proposal.id, seed: 7 });
+    const ctx = { params: Promise.resolve({ id: run.id }) };
+    const url = `https://vantage.test/x?workspaceId=${DEV_WORKSPACE_ID}`;
+    const progressShape = {
+      runId: run.id,
+      proposalId: proposal.id,
+      status: "open",
+      community: "hacker-news",
+      denominators: { totalThreads: 2, scoredThreads: 0 },
+    };
+    // Fully open: exactly the progress counts, nothing else.
+    const open = await summary(new Request(url), ctx);
+    expect(open.status).toBe(200);
+    const openBody = (await open.json()) as { summary: Record<string, unknown> };
+    expect(openBody.summary).toEqual(progressShape);
+    // Partially scored: still blind — no arm-attributed peeking mid-review.
+    const { threadKey } = await loadEngine();
+    const labelOfProposed = (thread: { community: string; threadId: string }) =>
+      (["A", "B", "C"] as const)[
+        run.orders[threadKey(thread.community, thread.threadId)]!.indexOf("proposed_skill")
+      ];
+    const t0 = run.threads[0]!;
+    await engine.score(DEV_WORKSPACE_ID, run.id, {
+      community: t0.community,
+      threadId: t0.threadId,
+      preferred: labelOfProposed(t0),
+      actor: "human-reviewer",
+    });
+    const partial = await summary(new Request(url), ctx);
+    expect(partial.status).toBe(200);
+    const partialBody = (await partial.json()) as { summary: Record<string, unknown> };
+    expect(partialBody.summary).toEqual({
+      ...progressShape,
+      denominators: { totalThreads: 2, scoredThreads: 1 },
+    });
+    for (const body of [openBody, partialBody]) {
+      const serialized = JSON.stringify(body);
+      for (const arm of ["baseline", "exemplar_retrieval", "proposed_skill"]) {
+        expect(serialized).not.toContain(arm);
+      }
+      expect(serialized).not.toContain("liftPp");
+      expect(serialized).not.toContain("seed");
+      expect(serialized).not.toContain("arms");
+      expect(serialized).not.toContain("gate");
+    }
+    // Every frozen thread scored: the full aggregate summary unlocks.
+    const t1 = run.threads[1]!;
+    await engine.score(DEV_WORKSPACE_ID, run.id, {
+      community: t1.community,
+      threadId: t1.threadId,
+      preferred: labelOfProposed(t1),
+      actor: "human-reviewer",
+    });
+    const complete = await summary(new Request(url), ctx);
+    expect(complete.status).toBe(200);
+    const completeBody = (await complete.json()) as {
+      summary: {
+        status: string;
+        community: string;
+        denominators: { totalThreads: number; scoredThreads: number };
+        arms: Record<string, { preferences: number }>;
+        liftPp: Record<string, number>;
+        gate: { ok: boolean };
+      };
+    };
+    expect(completeBody.summary.status).toBe("complete");
+    expect(completeBody.summary.community).toBe("hacker-news");
+    expect(completeBody.summary.denominators).toEqual({ totalThreads: 2, scoredThreads: 2 });
+    expect(completeBody.summary.arms.proposed_skill!.preferences).toBe(2);
+    expect(completeBody.summary.liftPp.proposed_skill).toBe(100);
+    expect(completeBody.summary.gate.ok).toBe(false); // not approved yet
+  });
 });
 
 describe("schema and pinned-unapplied migration", () => {
@@ -1366,9 +1565,15 @@ describe("schema and pinned-unapplied migration", () => {
     const journal = JSON.parse(
       fs.readFileSync(path.join(process.cwd(), "drizzle/meta/_journal.json"), "utf8"),
     ) as { entries: { tag: string }[] };
-    expect(journal.entries.map((e) => e.tag)).not.toContain("0004_learning");
+    const tags = journal.entries.map((e) => e.tag);
+    expect(tags).not.toContain("0005_learning");
+    expect(tags).not.toContain("0004_learning");
+    // Renumbered: 0004 belongs to #89's exemplars migration; learning is 0005.
+    expect(
+      fs.existsSync(path.join(process.cwd(), "drizzle/pending/0004_learning.sql")),
+    ).toBe(false);
     const pending = fs.readFileSync(
-      path.join(process.cwd(), "drizzle/pending/0004_learning.sql"),
+      path.join(process.cwd(), "drizzle/pending/0005_learning.sql"),
       "utf8",
     );
     expect(pending).toContain('CREATE TABLE "learning_skill_versions"');
@@ -1376,5 +1581,90 @@ describe("schema and pinned-unapplied migration", () => {
     expect(pending).toContain('CREATE TABLE "learning_eval_scores"');
     expect(pending).toContain("workspace_id");
     expect(pending.toLowerCase()).toContain("unique");
+    expect(pending).toContain("0005_learning.sql");
+  });
+
+  it("pins workspace-scoped foreign keys for runs, scores and skill lineage", async () => {
+    const pending = fs.readFileSync(
+      path.join(process.cwd(), "drizzle/pending/0005_learning.sql"),
+      "utf8",
+    );
+    // Composite FKs: the referenced row AND its workspace must match, so
+    // orphaned or cross-workspace evals/scores/lineage cannot persist.
+    for (const clause of [
+      'FOREIGN KEY ("workspace_id","proposal_id") REFERENCES "public"."learning_skill_versions"("workspace_id","id")',
+      'FOREIGN KEY ("workspace_id","run_id") REFERENCES "public"."learning_eval_runs"("workspace_id","id")',
+      'FOREIGN KEY ("workspace_id","parent_version_id") REFERENCES "public"."learning_skill_versions"("workspace_id","id")',
+      'FOREIGN KEY ("workspace_id","eval_run_id") REFERENCES "public"."learning_eval_runs"("workspace_id","id")',
+    ]) {
+      expect(pending).toContain(clause);
+    }
+    const { getTableConfig } = await import("drizzle-orm/pg-core");
+    const { getTableName } = await import("drizzle-orm");
+    const schema = await import("@/lib/db/schema");
+    const fks = (table: import("drizzle-orm/pg-core").PgTable) =>
+      getTableConfig(table).foreignKeys.map((fk) => {
+        const ref = fk.reference();
+        return {
+          columns: ref.columns.map((c) => c.name),
+          foreignTable: getTableName(ref.foreignTable),
+          foreignColumns: ref.foreignColumns.map((c) => c.name),
+          onDelete: fk.onDelete ?? "no action",
+        };
+      });
+    expect(fks(schema.learningEvalRuns)).toEqual(
+      expect.arrayContaining([
+        {
+          columns: ["workspace_id", "proposal_id"],
+          foreignTable: "learning_skill_versions",
+          foreignColumns: ["workspace_id", "id"],
+          onDelete: "cascade",
+        },
+      ]),
+    );
+    expect(fks(schema.learningEvalScores)).toEqual(
+      expect.arrayContaining([
+        {
+          columns: ["workspace_id", "run_id"],
+          foreignTable: "learning_eval_runs",
+          foreignColumns: ["workspace_id", "id"],
+          onDelete: "cascade",
+        },
+      ]),
+    );
+    expect(fks(schema.learningSkillVersions)).toEqual(
+      expect.arrayContaining([
+        {
+          columns: ["workspace_id", "parent_version_id"],
+          foreignTable: "learning_skill_versions",
+          foreignColumns: ["workspace_id", "id"],
+          onDelete: "no action",
+        },
+        {
+          columns: ["workspace_id", "eval_run_id"],
+          foreignTable: "learning_eval_runs",
+          foreignColumns: ["workspace_id", "id"],
+          onDelete: "no action",
+        },
+      ]),
+    );
+  });
+
+  it("plan-doc contracts match the implemented types (audit chain, tracking, community)", async () => {
+    const plan = fs.readFileSync(
+      path.join(
+        process.cwd(),
+        "docs/superpowers/plans/2026-12-01-reviewed-learning-evals.md",
+      ),
+      "utf8",
+    );
+    const line = (prefix: string) => plan.split("\n").find((l) => l.startsWith(prefix));
+    const skillVersion = line("SkillVersion {");
+    expect(skillVersion).toBeTruthy();
+    for (const field of ["promotedBy", "evalRunId", "rolledBackAt", "rolledBackBy"]) {
+      expect(skillVersion).toContain(field);
+    }
+    expect(line("EvalRun {")).toContain("exemplarIds");
+    expect(line("EvalSummary {")).toContain("community");
   });
 });

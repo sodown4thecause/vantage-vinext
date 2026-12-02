@@ -1,7 +1,11 @@
 import { z } from "zod";
 
 import { getLearningEngine } from "@/lib/learning/engine";
-import { LearningError } from "@/lib/learning/types";
+import {
+  LearningError,
+  type EvalProgress,
+  type EvalSummary,
+} from "@/lib/learning/types";
 import { authorizeWorkspace } from "@/lib/workspace/access";
 
 type ItemContext = { params: Promise<{ id: string }> };
@@ -23,7 +27,19 @@ export async function GET(req: Request, ctx: ItemContext): Promise<Response> {
       return Response.json({ error: "forbidden" }, { status: authorization.status });
     }
     const summary = await getLearningEngine().summary(workspaceId.data, parsedId.data);
-    return Response.json({ summary });
+    // Blind review: while any frozen holdout thread is unscored, arm-attributed
+    // preferences, lift, seed and the gate stay server-side — progress only.
+    const body: EvalSummary | EvalProgress =
+      summary.denominators.scoredThreads < summary.denominators.totalThreads
+        ? {
+            runId: summary.runId,
+            proposalId: summary.proposalId,
+            status: summary.status,
+            community: summary.community,
+            denominators: summary.denominators,
+          }
+        : summary;
+    return Response.json({ summary: body });
   } catch (error) {
     if (error instanceof LearningError) {
       if (error.code === "not_found") {
