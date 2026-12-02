@@ -26,6 +26,7 @@ import type {
   ExemplarStatus,
   ExemplarTargetStage,
 } from "../exemplars/types";
+import type { LedgerEntry } from "../ledger/types";
 import type { SkipReason } from "../gate/abstention-gate";
 import type {
   BlindLabel,
@@ -612,3 +613,33 @@ export type Exemplar = typeof exemplars.$inferSelect;
 export type LearningSkillVersion = typeof learningSkillVersions.$inferSelect;
 export type LearningEvalRun = typeof learningEvalRuns.$inferSelect;
 export type LearningEvalScore = typeof learningEvalScores.$inferSelect;
+
+/** Issue #77. SQL stays in drizzle/pending until migration approval. */
+export const workspaceLedger = pgTable(
+  "workspace_ledger",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<LedgerEntry["kind"]>().notNull(),
+    topic: text("topic").notNull(),
+    summary: text("summary").notNull(),
+    sourceUrl: text("source_url").notNull(),
+    evidenceRefId: text("evidence_ref_id"),
+    supersedesId: uuid("supersedes_id"),
+    validUntil: timestamp("valid_until", { withTimezone: true }),
+    writtenBy: text("written_by").$type<LedgerEntry["writtenBy"]>().notNull(),
+    outcomeSignal: text("outcome_signal").$type<NonNullable<LedgerEntry["outcomeSignal"]>>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("workspace_ledger_workspace_entry_uidx").on(table.workspaceId, table.id),
+    foreignKey({
+      name: "workspace_ledger_supersedes_fk",
+      columns: [table.workspaceId, table.supersedesId],
+      foreignColumns: [table.workspaceId, table.id],
+    }),
+    index("workspace_ledger_workspace_created_idx").on(table.workspaceId, table.createdAt),
+  ],
+);

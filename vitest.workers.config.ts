@@ -18,6 +18,7 @@ export default defineConfig({
       miniflare: {
         compatibilityDate: "2026-11-07",
         compatibilityFlags: ["nodejs_compat"],
+        bindings: { VANTAGE_BACKEND: "memory" },
         durableObjects: {
           FIVE_SIGNAL_SCORER: {
             className: "FiveSignalScorerAgent",

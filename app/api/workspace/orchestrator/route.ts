@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { ledgerTopic } from "@/lib/ledger/types";
+import { recommendContent } from "@/lib/workflows/content-ledger";
 import { getScanService } from "@/lib/scan";
 import { routeWorkflowStart, WORKFLOW_KEYS } from "@/lib/workflows/catalog";
 import { authorizeWorkspace } from "@/lib/workspace/access";
@@ -7,6 +9,7 @@ import { authorizeWorkspace } from "@/lib/workspace/access";
 const bodySchema = z.object({
   workspaceId: z.uuid(),
   workflow: z.enum(WORKFLOW_KEYS),
+  topic: ledgerTopic.optional(),
 });
 
 export const dynamic = "force-dynamic";
@@ -28,15 +31,18 @@ export async function POST(req: Request): Promise<Response> {
   if (!parsed.success) {
     return Response.json({ error: "invalid_request" }, { status: 400 });
   }
-  const { workspaceId, workflow } = parsed.data;
+  const { workspaceId, workflow, topic } = parsed.data;
   try {
     const authorization = await authorizeWorkspace(workspaceId, req);
     if (!authorization.ok) {
       return Response.json({ error: "forbidden" }, { status: authorization.status });
     }
-    const scanService = getScanService();
-    const result = await routeWorkflowStart({ workspaceId, workflow }, {
-      startFirstScan: (id) => scanService.startFirstScan(id, true),
+    const result = await routeWorkflowStart({ workspaceId: authorization.workspaceId, workflow, topic }, {
+      async startFirstScan(id) {
+        const scan = await getScanService().startFirstScan(id, true);
+        return { ok: true, workflow: "gtm", outcome: "dispatched", action: "first-scan", scan };
+      },
+      recommendContent,
     });
     if (!result.ok) {
       // Unreachable through the zod gate; kept so the shared router stays

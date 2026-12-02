@@ -10,7 +10,7 @@ import {
  * The three workflow entry points (one workspace, three job questions — Liam,
  * 2 Dec 2026). Pins: exactly three keys; job-phrased questions with no lane
  * jargon (users never need to know what SEO/GEO/GTM mean); honest statuses
- * (only GTM is live today); and the one routing decision the HTTP route and
+ * (GTM and content are live); and the one routing decision the HTTP route and
  * the orchestrator DO share.
  */
 describe("the workflow catalog", () => {
@@ -29,7 +29,7 @@ describe("the workflow catalog", () => {
       }),
       expect.objectContaining({
         key: "content",
-        status: "pending_specialist",
+        status: "live",
         question: "What should I publish this week?",
       }),
     ]);
@@ -62,14 +62,16 @@ describe("isWorkflowKey", () => {
   });
 });
 
+const queuedScan = {
+  ok: true, workflow: "gtm", outcome: "dispatched", action: "first-scan", scan: { status: "queued" },
+} as const;
+
 describe("routeWorkflowStart — the one routing decision", () => {
   it("dispatches the live GTM workflow through the scan seam", async () => {
-    const startFirstScan = vi.fn(async (): Promise<{ status: string }> => ({
-      status: "queued",
-    }));
+    const startFirstScan = vi.fn(async () => queuedScan);
     const result = await routeWorkflowStart(
       { workspaceId: "ws-1", workflow: "gtm" },
-      { startFirstScan },
+      { startFirstScan, recommendContent: vi.fn() },
     );
     expect(result).toEqual({
       ok: true,
@@ -82,13 +84,13 @@ describe("routeWorkflowStart — the one routing decision", () => {
     expect(startFirstScan).toHaveBeenCalledWith("ws-1");
   });
 
-  it.each(["visibility", "content"] as const)(
+  it.each(["visibility"] as const)(
     "answers %s honestly without dispatching anything",
     async (workflow) => {
-      const startFirstScan = vi.fn(async () => ({ status: "queued" }));
+      const startFirstScan = vi.fn(async () => queuedScan);
       const result = await routeWorkflowStart(
         { workspaceId: "ws-1", workflow },
-        { startFirstScan },
+        { startFirstScan, recommendContent: vi.fn() },
       );
       if (!result.ok || result.outcome !== "pending_specialist") {
         throw new Error(`expected a pending_specialist outcome, got ${JSON.stringify(result)}`);
@@ -100,10 +102,10 @@ describe("routeWorkflowStart — the one routing decision", () => {
   );
 
   it("rejects unknown workflow keys without dispatching", async () => {
-    const startFirstScan = vi.fn(async () => ({ status: "queued" }));
+    const startFirstScan = vi.fn(async () => queuedScan);
     const result = await routeWorkflowStart(
       { workspaceId: "ws-1", workflow: "vibes" },
-      { startFirstScan },
+      { startFirstScan, recommendContent: vi.fn() },
     );
     expect(result).toEqual({ ok: false, error: "invalid_workflow" });
     expect(startFirstScan).not.toHaveBeenCalled();

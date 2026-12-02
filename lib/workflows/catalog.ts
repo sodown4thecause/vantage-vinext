@@ -1,3 +1,5 @@
+import type { ContentRecommendation } from "./content-ledger";
+
 /**
  * The three workflow entry points (Liam, 2 Dec 2026): one workspace, three
  * job questions above the composer. Users never need to know what SEO, GEO
@@ -57,9 +59,9 @@ export const WORKFLOWS: readonly WorkflowEntry[] = [
   {
     key: "content",
     question: "What should I publish this week?",
-    status: "pending_specialist",
+    status: "live",
     action:
-      "Coming soon — this will propose what to publish this week, grounded in the evidence your other questions found.",
+      "Suggests what to publish this week using the active evidence and corrections in your workspace ledger.",
   },
 ];
 
@@ -75,7 +77,7 @@ export type WorkflowScanSummary = { status: string };
 export type WorkflowStartResult =
   | {
       ok: true;
-      workflow: WorkflowKey;
+      workflow: "gtm";
       outcome: "dispatched";
       action: "first-scan";
       scan: WorkflowScanSummary;
@@ -87,9 +89,17 @@ export type WorkflowStartResult =
       note: string;
     }
   | {
+      ok: true;
+      workflow: "content";
+      outcome: "recommended";
+      recommendation: ContentRecommendation;
+    }
+  | {
       ok: false;
       error:
         | "invalid_workflow"
+        | "invalid_request"
+        | "operation_conflict"
         | "scan_sources_required"
         | "collector_unavailable";
     };
@@ -99,7 +109,8 @@ export type WorkflowStartResult =
  * collector DO RPC in the orchestrator. Same shape on purpose.
  */
 export type WorkflowDispatch = {
-  startFirstScan(workspaceId: string): Promise<WorkflowScanSummary>;
+  startFirstScan(workspaceId: string): Promise<Extract<WorkflowStartResult, { outcome: "dispatched" } | { ok: false }>>;
+  recommendContent(workspaceId: string, topic?: string): ContentRecommendation;
 };
 
 /**
@@ -109,7 +120,7 @@ export type WorkflowDispatch = {
  * runs at zero provider spend and without the AI binding.
  */
 export async function routeWorkflowStart(
-  input: { workspaceId: string; workflow: unknown },
+  input: { workspaceId: string; workflow: unknown; topic?: string },
   dispatch: WorkflowDispatch,
 ): Promise<WorkflowStartResult> {
   if (!isWorkflowKey(input.workflow)) {
@@ -124,6 +135,13 @@ export async function routeWorkflowStart(
       note: entry.action,
     };
   }
-  const scan = await dispatch.startFirstScan(input.workspaceId);
-  return { ok: true, workflow: entry.key, outcome: "dispatched", action: "first-scan", scan };
+  if (entry.key === "content") {
+    return {
+      ok: true,
+      workflow: "content",
+      outcome: "recommended",
+      recommendation: dispatch.recommendContent(input.workspaceId, input.topic),
+    };
+  }
+  return dispatch.startFirstScan(input.workspaceId);
 }
