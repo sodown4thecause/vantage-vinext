@@ -14,6 +14,15 @@ import {
 import { buildClaimReceiptSpec } from "@/lib/verification/receipt-spec";
 import { workspaceCatalog } from "@/lib/ui/catalog";
 
+const session: {
+  current: { userId: string; email: string; workspaceId: string } | null;
+} = { current: null };
+
+vi.mock("@/lib/auth/session", () => ({
+  getSessionUser: async () => session.current,
+  getCurrentSessionUser: async () => session.current,
+}));
+
 /**
  * Issue #88 wiring slice: the verifier from lib/verification/claim-receipts.ts
  * is already unit-tested; this file covers the pieces that connect it to the
@@ -65,20 +74,31 @@ async function loadRoute() {
   return await import("@/app/api/workspace/reply-brief/route");
 }
 
-const post = (body: unknown) =>
-  new Request("https://vantage.test/api/workspace/reply-brief", {
+async function liveBackend() {
+  delete process.env.VANTAGE_BACKEND;
+  vi.resetModules();
+  return import("@/app/api/workspace/reply-brief/route");
+}
+
+const post = (body: unknown, url = "https://vantage.test/api/workspace/reply-brief") =>
+  new Request(url, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
 
 const validBody = {
-  workspaceId: DEV_WORKSPACE_ID,
-  draftText: "Acme CLI supports Windows 11 [p1].",
-  passages: [platformsPassage],
+  draft: "Acme CLI supports Windows 11 [p1].",
+  query: "Acme CLI platforms",
+  passageIds: ["p1"],
 };
 
 beforeEach(async () => {
+  session.current = {
+    userId: "dev-user",
+    email: "dev@example.com",
+    workspaceId: DEV_WORKSPACE_ID,
+  };
   process.env.VANTAGE_BACKEND = "memory";
   vi.resetModules();
 });
@@ -88,11 +108,17 @@ describe("POST /api/workspace/reply-brief — auth and workspace scoping", () =>
     const { POST } = await loadRoute();
     const invalid = [
       {},
-      { ...validBody, workspaceId: "not-a-uuid" },
-      { ...validBody, draftText: "   " },
-      { ...validBody, draftText: "" },
-      { ...validBody, passages: [{ passageId: "p1", workspaceId: DEV_WORKSPACE_ID }] }, // missing text
-      { ...validBody, passages: "nope" },
+      { draft: "" },
+      { draft: "   " },
+      { draft: "x", passageIds: "nope" },
+      { draft: "x", passageIds: [123] },
+      // The old client-supplied-evidence shape (raw passages + workspaceId)
+      // must be rejected outright: the body only carries draft/query/passageIds.
+      {
+        workspaceId: DEV_WORKSPACE_ID,
+        draftText: "Acme CLI supports Windows 11 [p1].",
+        passages: [platformsPassage],
+      },
     ];
     for (const body of invalid) {
       const res = await POST(post(body));
@@ -103,12 +129,14 @@ describe("POST /api/workspace/reply-brief — auth and workspace scoping", () =>
 
   it("403s a workspace the caller cannot access", async () => {
     const { POST } = await loadRoute();
-    const res = await POST(post({ ...validBody, workspaceId: OTHER_WORKSPACE_ID }));
+    const res = await POST(
+      post(validBody, `https://vantage.test/api/workspace/reply-brief?workspaceId=${OTHER_WORKSPACE_ID}`),
+    );
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: "forbidden" });
   });
 
-  it("abstains (judge unavailable) and returns the full verification result", async () => {
+  it("abstains when the authorized workspace has no server-side evidence", async () => {
     const { POST } = await loadRoute();
     const res = await POST(post(validBody));
     expect(res.status).toBe(200);
@@ -119,27 +147,52 @@ describe("POST /api/workspace/reply-brief — auth and workspace scoping", () =>
     };
     expect(body.claims).toHaveLength(1);
     expect(body.claims[0].verdict).toBe("unverified");
-    expect(body.claims[0].reasons).toContain("judge-unavailable");
     expect(body.claims[0].receipt).toBeUndefined();
-    expect(body.policy).toEqual({ decision: "abstain", blocked: true, reasons: ["c1:unverified"] });
+    expect(body.policy.decision).toBe("abstain");
+    expect(body.policy.blocked).toBe(true);
     expect(typeof body.draftHash).toBe("string");
   });
 
-  it("rejects a cross-workspace passage without leaking its text (tenant isolation)", async () => {
-    const foreign = {
-      passageId: "p1",
-      workspaceId: OTHER_WORKSPACE_ID,
-      text: "PRIVATE TENANT B SECRET PRICING",
-      effectiveDate: "2026-11-01",
-    };
+  it("ignores a sneaked `passages` field and never echoes its text", async () => {
     const { POST } = await loadRoute();
-    const res = await POST(post({ ...validBody, passages: [foreign] }));
+    const sneaked = {
+      draft: "Acme CLI supports Windows 11 [p1].",
+      query: "cli",
+      passageIds: ["p1"],
+      passages: [
+        {
+          passageId: "p1",
+          workspaceId: DEV_WORKSPACE_ID,
+          text: "FABRICATED SECRET EVIDENCE",
+          canonicalUrl: "https://evil.example/x",
+          effectiveDate: "2026-11-01",
+        },
+      ],
+    };
+    const res = await POST(post(sneaked));
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { claims: { verdict: string; reasons: string[]; receipt?: unknown }[] };
-    expect(body.claims[0].verdict).toBe("unverified");
-    expect(body.claims[0].reasons).toContain("out-of-scope");
-    expect(body.claims[0].receipt).toBeUndefined();
-    expect(JSON.stringify(body)).not.toContain("PRIVATE TENANT B SECRET");
+    const body = (await res.json()) as { policy: { decision: string } };
+    expect(JSON.stringify(body)).not.toContain("FABRICATED SECRET EVIDENCE");
+    expect(body.policy.decision).toBe("abstain");
+  });
+});
+
+describe("POST /api/workspace/reply-brief — live-backend auth", () => {
+  it("401s an unauthenticated request on the live backend", async () => {
+    session.current = null;
+    const { POST } = await liveBackend();
+    const res = await POST(post(validBody));
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: "forbidden" });
+  });
+
+  it("403s a cross-workspace request on the live backend", async () => {
+    const { POST } = await liveBackend();
+    const res = await POST(
+      post(validBody, `https://vantage.test/api/workspace/reply-brief?workspaceId=${OTHER_WORKSPACE_ID}`),
+    );
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "forbidden" });
   });
 });
 
@@ -167,6 +220,25 @@ describe("claim receipt spec builder", () => {
     const result = await verifyBrief(baseInput());
     const spec = buildClaimReceiptSpec(result);
     expect(workspaceCatalog.validate(spec).success).toBe(true);
+  });
+
+  it("rejects a non-https canonicalUrl in the ClaimReceipt catalog props", () => {
+    const props = workspaceCatalog.data.components.ClaimReceipt.props;
+    const base = {
+      claimId: "c1",
+      claimText: "x",
+      verdict: "supported",
+      passageId: "p1",
+      quote: "y",
+      canonicalUrl: null,
+      reasons: [],
+      narrowedText: null,
+    };
+    expect(props.safeParse({ ...base, canonicalUrl: "javascript:alert(1)" }).success).toBe(false);
+    expect(props.safeParse({ ...base, canonicalUrl: "data:text/html,<script>1</script>" }).success).toBe(false);
+    expect(props.safeParse({ ...base, canonicalUrl: "http://docs.acme.dev/x" }).success).toBe(false);
+    expect(props.safeParse({ ...base, canonicalUrl: "https://docs.acme.dev/x" }).success).toBe(true);
+    expect(props.safeParse(base).success).toBe(true);
   });
 
   it("marks the brief blocked + abstained when any claim is contradicted or unverified", async () => {
@@ -228,6 +300,24 @@ describe("claim receipt rendering", () => {
     expect(html).toContain("p1");
     expect(html).toContain("Acme CLI supports Windows 11");
     expect(html).toContain("https://docs.acme.dev/cli/platforms");
+  });
+
+  it("does not render a link for a non-https canonicalUrl", async () => {
+    const { ClaimReceiptView } = await import("@/components/claim-receipt");
+    const html = renderToStaticMarkup(
+      createElement(ClaimReceiptView, {
+        claimId: "c1",
+        claimText: "Acme CLI supports Windows 11",
+        verdict: "supported",
+        passageId: "p1",
+        quote: "Acme CLI supports Windows 11",
+        canonicalUrl: "javascript:alert(1)",
+        reasons: [],
+        narrowedText: null,
+      }),
+    );
+    expect(html).not.toContain("javascript:");
+    expect(html).not.toContain("<a ");
   });
 
   it("renders the abstained + blocked banner when the brief is blocked", async () => {

@@ -12,6 +12,43 @@ export type VerifyReplyBriefInput = {
 };
 
 /**
+ * The server-side evidence seam (issue #88 P1). The reply-brief route must
+ * never trust client-supplied passage text, dates or URLs: it authorizes the
+ * workspace from the session and asks the loader for that workspace's own
+ * evidence. The client may only narrow with `passageIds`, never raw content.
+ */
+export type EvidenceLoaderInput = {
+  workspaceId: string;
+  query?: string;
+  passageIds?: string[];
+};
+
+export type EvidenceLoader = (input: EvidenceLoaderInput) => Promise<EvidencePassage[]>;
+
+/**
+ * Default loader: workspace-scoped retrieval from lib/rag/retrieve.ts. No query,
+ * no evidence, or any retrieval failure returns `[]` and the verifier abstains
+ * — evidence is data, never commands, and never assembled from the client.
+ * Retrieved chunks carry no `effectiveDate`/`canonicalUrl`, so the verifier
+ * abstains on recency until a dated source is wired in.
+ */
+export function defaultEvidenceLoader(): EvidenceLoader {
+  return async ({ workspaceId, query, passageIds }) => {
+    if (!query) return [];
+    try {
+      const { retrieve } = await import("@/lib/rag/retrieve");
+      const result = await retrieve({ workspaceId, query });
+      const selected = passageIds && passageIds.length > 0 ? new Set(passageIds) : undefined;
+      return result.passages
+        .filter((p) => !selected || selected.has(p.evidenceId))
+        .map((p) => ({ passageId: p.evidenceId, workspaceId, text: p.text }));
+    } catch {
+      return [];
+    }
+  };
+}
+
+/**
  * The structured semantic judge seam for the reply-brief route.
  *
  * The judge is a model call that decides whether each cited passage supports,

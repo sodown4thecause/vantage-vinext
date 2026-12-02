@@ -109,7 +109,7 @@ export type VerificationResult = {
 
 const CITATION_RE = /\[([^\]\s]+)\]/g;
 const ADVICE_RE =
-  /^(try|start|consider|measure|use|check|you should|we recommend|i recommend|i think|in my opinion|probably|maybe)\b/i;
+  /^(try|start|consider|measure|use|check|you should|we recommend|i recommend|i think|in my opinion)\b/i;
 const COMPARISON_RE = /\b(faster|slower|better|worse|cheaper|than|vs\.?|compared to|outperforms)\b/i;
 const PREDICATE_START_RE =
   /^(supports?|works?|runs?|installs?|ships?|has|have|is|are|costs?|includes?|provides?)\b/i;
@@ -118,7 +118,12 @@ const SUBJECT_RE =
 const VERSION_RE = /\bv(\d+\.\d+(?:\.\d+)?)\b/i;
 /** Measured quantities: a number plus a unit. `v1.4` and decimals inside
  * versions are excluded by the lookbehind; conjunctions are not units. */
-const NUMBER_RE = /(?<![\dv.])(\d+(?:\.\d+)?)(?:\s*(%|[A-Za-z]+(?:\/[A-Za-z]+)?))?/g;
+const CURRENCY_SYMBOL = "[$€£¥]";
+const NUMBER_RE = new RegExp(
+  `(?<![\\dv.])(${CURRENCY_SYMBOL}?)(\\d+(?:\\.\\d+)?)` +
+    `(?:\\s*(%|${CURRENCY_SYMBOL}|[A-Za-z]+(?:\\/[A-Za-z]+)?|\\/[A-Za-z]+))?`,
+  "g",
+);
 const UNIT_STOPWORDS = new Set([
   "and", "or", "the", "a", "an", "of", "in", "on", "at", "to", "for", "with",
   "is", "are", "than", "per", "when", "while", "by", "from",
@@ -131,10 +136,18 @@ function escapeRegex(value: string): string {
 function extractNumbers(text: string): ClaimNumber[] {
   const numbers: ClaimNumber[] = [];
   for (const match of text.matchAll(NUMBER_RE)) {
-    const rawUnit = match[2]?.toLowerCase();
-    const unit = rawUnit && !UNIT_STOPWORDS.has(rawUnit) ? rawUnit : undefined;
-    // Bare numbers (product names, dates) are not measured quantities.
-    if (unit) numbers.push({ value: Number.parseFloat(match[1]), unit });
+    const currency = match[1]; // optional prefix symbol, "" when absent
+    const rawUnit = match[3]?.toLowerCase();
+    let unit: string | undefined;
+    if (rawUnit) {
+      // "0/month" is per-unit: the slash is notation, the word is the unit.
+      const normalized = rawUnit.startsWith("/") ? rawUnit.slice(1) : rawUnit;
+      unit = UNIT_STOPWORDS.has(normalized) ? undefined : normalized;
+    } else if (currency) {
+      // "$5" has no word unit: the currency symbol is the unit.
+      unit = currency;
+    }
+    if (unit) numbers.push({ value: Number.parseFloat(match[2]), unit });
   }
   return numbers;
 }
@@ -211,7 +224,10 @@ function runGates(
   const maxAgeDays = input.maxAgeDays ?? MAX_EVIDENCE_AGE_DAYS;
   for (const passage of cited) {
     if (!passage.effectiveDate) return "undated-evidence";
-    const ageDays = (now.getTime() - Date.parse(passage.effectiveDate)) / 86_400_000;
+    const parsed = Date.parse(passage.effectiveDate);
+    if (Number.isNaN(parsed)) return "invalid-evidence-date";
+    if (parsed > now.getTime()) return "future-evidence-date";
+    const ageDays = (now.getTime() - parsed) / 86_400_000;
     if (ageDays > maxAgeDays) return "stale-evidence";
   }
   if (claim.version && !cited.some((p) => passageMentionsVersion(p.text, claim.version!))) {
@@ -248,6 +264,9 @@ async function verifyClaim(
     return unverified(claim, "judge-citation-out-of-scope");
   }
   const passage = byId.get(judged.passageId)!;
+  if (!judged.quote || judged.quote.trim().length === 0) {
+    return unverified(claim, "empty-quote");
+  }
   if (!passage.text.includes(judged.quote)) return unverified(claim, "fabricated-quote");
 
   const base = { claimId: claim.id, claimText: claim.text, kind: claim.kind };
@@ -272,6 +291,10 @@ async function verifyClaim(
       return { ...base, verdict: "contradicted", receipt, reasons: [] };
     case "insufficient":
       return unverified(claim, "insufficient-evidence");
+    default:
+      // Untrusted model output: an unrecognized relation must fail closed to
+      // unverified/abstain, never fall through to undefined and crash the brief.
+      return unverified(claim, "invalid-judge-relation");
   }
 }
 

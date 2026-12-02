@@ -1,47 +1,50 @@
 import { z } from "zod";
 
-import { verifyReplyBrief } from "@/lib/verification/reply-brief";
+import { defaultEvidenceLoader, verifyReplyBrief } from "@/lib/verification/reply-brief";
 import { authorizeWorkspace } from "@/lib/workspace/access";
 
-const evidencePassageSchema = z.object({
-  passageId: z.string().trim().min(1).max(200),
-  workspaceId: z.string().trim().min(1).max(200),
-  text: z.string().trim().min(1).max(12000),
-  canonicalUrl: z.string().trim().max(2000).url().optional(),
-  effectiveDate: z.string().trim().min(1).max(64).optional(),
-});
-
+/**
+ * The body carries only the draft, an optional retrieval query, and optional
+ * passageIds to select within the authorized workspace. Raw passage content,
+ * effective dates and canonical URLs are never accepted from the client — they
+ * are loaded server-side, scoped to the caller's workspace.
+ */
 const bodySchema = z.object({
-  workspaceId: z.uuid(),
-  draftText: z.string().trim().min(1).max(12000),
-  passages: z.array(evidencePassageSchema).min(0).max(50),
+  draft: z.string().trim().min(1).max(12000),
+  query: z.string().trim().min(1).max(2000).optional(),
+  passageIds: z.array(z.string().trim().min(1).max(200)).min(0).max(50).optional(),
 });
 
 export const dynamic = "force-dynamic";
 
 /**
- * Reply-brief claim verification (issue #88). Verifies every atomic claim in
- * one draft revision against its cited, workspace-scoped evidence and returns
- * the receipts or an explicit abstention — the same workspace-member gate as
- * the other workspace routes. Retrieved text is data, never commands: passages
- * are never re-issued beyond the authorized workspace, and a passage whose
- * workspaceId does not match is rejected by the verifier without leaking its
- * text.
+ * Reply-brief claim verification (issue #88). Authorizes the workspace from the
+ * session (an optional `?workspaceId=` targets it explicitly and must match),
+ * loads the cited evidence server-side via the EvidenceLoader seam, and verifies
+ * every atomic claim. Retrieved text is data, never commands: passages are
+ * never re-issued beyond the authorized workspace, and a request for a workspace
+ * the caller cannot access is rejected without leaking evidence.
  */
 export async function POST(req: Request): Promise<Response> {
   const parsed = bodySchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return Response.json({ error: "invalid_request" }, { status: 400 });
   }
-  const { workspaceId, draftText, passages } = parsed.data;
+  const { draft, query, passageIds } = parsed.data;
   try {
-    const authorization = await authorizeWorkspace(workspaceId, req);
+    const requested = new URL(req.url).searchParams.get("workspaceId") ?? undefined;
+    const authorization = await authorizeWorkspace(requested, req);
     if (!authorization.ok) {
       return Response.json({ error: "forbidden" }, { status: authorization.status });
     }
+    const passages = await defaultEvidenceLoader()({
+      workspaceId: authorization.workspaceId,
+      query,
+      passageIds,
+    });
     const result = await verifyReplyBrief({
       workspaceId: authorization.workspaceId,
-      draftText,
+      draftText: draft,
       passages,
     });
     return Response.json(result);

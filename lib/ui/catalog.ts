@@ -68,7 +68,9 @@ export const workspaceCatalog = defineCatalog(schema, {
         verdict: z.enum(["supported", "needs_narrowing", "contradicted", "unverified"]),
         passageId: z.string().nullable(),
         quote: z.string().nullable(),
-        canonicalUrl: z.string().nullable(),
+        // Defense-in-depth: only https source links are renderable, so a
+        // javascript:/data: URL can never reach the console.
+        canonicalUrl: z.string().regex(/^https:\/\//, "canonical source URLs must be https").nullable(),
         reasons: z.array(z.string()),
         narrowedText: z.string().nullable(),
       }),

@@ -117,6 +117,32 @@ describe("extractClaims", () => {
     expect(claims).toEqual([]);
   });
 
+  it("extracts hedged factual claims instead of dropping them (probably/maybe)", () => {
+    expect(extractClaims("Probably Acme CLI installs in 45 seconds [p2].")).toHaveLength(1);
+    expect(extractClaims("Maybe Acme CLI installs in 45 seconds [p2].")).toHaveLength(1);
+  });
+
+  it("still keeps advice and opinion out (zero-claim policy)", () => {
+    expect(extractClaims("Start by measuring p95. I think Acme is great.")).toEqual([]);
+  });
+
+  it("captures a per-unit slash quantity like 0/month", () => {
+    const claims = extractClaims("Acme CLI costs 0/month [p1].");
+    expect(claims[0].kind).toBe("numerical");
+    expect(claims[0].numbers).toEqual([{ value: 0, unit: "month" }]);
+  });
+
+  it("captures a currency amount like $5", () => {
+    const claims = extractClaims("Acme CLI costs $5 [p1].");
+    expect(claims[0].kind).toBe("numerical");
+    expect(claims[0].numbers).toEqual([{ value: 5, unit: "$" }]);
+  });
+
+  it("captures a currency per-unit amount like $0/month", () => {
+    const claims = extractClaims("Acme CLI costs $0/month [p1].");
+    expect(claims[0].numbers).toEqual([{ value: 0, unit: "month" }]);
+  });
+
   it("keeps a claim without citations enumerable (abstention happens later)", () => {
     const claims = extractClaims("Acme CLI supports Windows.");
     expect(claims).toHaveLength(1);
@@ -195,6 +221,20 @@ describe("verifyBrief — deterministic gates", () => {
 
   it("defaults the freshness window to MAX_EVIDENCE_AGE_DAYS", () => {
     expect(MAX_EVIDENCE_AGE_DAYS).toBe(180);
+  });
+
+  it("rejects a malformed effectiveDate as unverified (fail closed)", async () => {
+    const malformed = { ...platformsPassage, effectiveDate: "not-a-date" };
+    const result = await verifyBrief(baseInput({ passages: [malformed] }));
+    expect(result.claims[0].verdict).toBe("unverified");
+    expect(result.claims[0].reasons).toContain("invalid-evidence-date");
+  });
+
+  it("rejects a future effectiveDate as unverified (fail closed)", async () => {
+    const future = { ...platformsPassage, effectiveDate: "2030-01-01" };
+    const result = await verifyBrief(baseInput({ passages: [future] }));
+    expect(result.claims[0].verdict).toBe("unverified");
+    expect(result.claims[0].reasons).toContain("future-evidence-date");
   });
 
   it("rejects a version the cited evidence does not mention", async () => {
@@ -329,6 +369,33 @@ describe("verifyBrief — semantic judge adapter", () => {
     expect(result.claims[0].verdict).toBe("unverified");
     expect(result.claims[0].reasons).toContain("insufficient-evidence");
   });
+
+  it("fails closed on an unrecognized judge relation instead of crashing", async () => {
+    const judge = mockJudge({
+      relation: "validates" as unknown as JudgeResult["relation"],
+      passageId: "p1",
+      quote: "Acme CLI supports Windows 11",
+    });
+    const result = await verifyBrief(baseInput({ judge }));
+    expect(result.claims[0].verdict).toBe("unverified");
+    expect(result.claims[0].reasons).toContain("invalid-judge-relation");
+    expect(result.policy.decision).toBe("abstain");
+  });
+
+  it("rejects an empty quote instead of treating it as a substring match", async () => {
+    const judge = mockJudge({ relation: "supports", passageId: "p1", quote: "" });
+    const result = await verifyBrief(baseInput({ judge }));
+    expect(result.claims[0].verdict).toBe("unverified");
+    expect(result.claims[0].reasons).toContain("empty-quote");
+    expect(result.claims[0].receipt).toBeUndefined();
+  });
+
+  it("rejects a whitespace-only quote", async () => {
+    const judge = mockJudge({ relation: "supports", passageId: "p1", quote: "   " });
+    const result = await verifyBrief(baseInput({ judge }));
+    expect(result.claims[0].verdict).toBe("unverified");
+    expect(result.claims[0].reasons).toContain("empty-quote");
+  });
 });
 
 describe("verifyBrief — abstain/block policy gate", () => {
@@ -379,6 +446,42 @@ describe("verifyBrief — abstain/block policy gate", () => {
     const result = await verifyBrief(baseInput({ draftText: "Start by measuring p95." }));
     expect(result.claims).toEqual([]);
     expect(result.policy.decision).toBe("show_receipts");
+  });
+});
+
+describe("verifyBrief — hedged factual claims are verified, not dropped", () => {
+  it("verifies a hedged factual claim against its evidence (not zero claims)", async () => {
+    const passage = {
+      ...installPassage,
+      text: "Typical install completes in 45 seconds on a warm cache.",
+    };
+    const judge = mockJudge({
+      relation: "supports",
+      passageId: "p2",
+      quote: "install completes in 45 seconds",
+    });
+    const result = await verifyBrief(
+      baseInput({
+        draftText: "Probably Acme CLI installs in 45 seconds [p2].",
+        passages: [passage],
+        judge,
+      }),
+    );
+    expect(result.claims).toHaveLength(1);
+    expect(result.claims[0].verdict).toBe("supported");
+    expect(result.policy.decision).toBe("show_receipts");
+  });
+
+  it("gates a hedged factual claim whose number mismatches the evidence", async () => {
+    const result = await verifyBrief(
+      baseInput({
+        draftText: "Probably Acme CLI installs in 45 seconds [p2].",
+        passages: [installPassage],
+      }),
+    );
+    expect(result.claims).toHaveLength(1);
+    expect(result.claims[0].verdict).toBe("unverified");
+    expect(result.claims[0].reasons).toContain("number-mismatch");
   });
 });
 

@@ -32,6 +32,13 @@ export type ClaimReceiptViewProps = {
   narrowedText: string | null;
 };
 
+/** Only https source links are rendered; prefer https-only (http:// opt-in later). */
+const SAFE_SOURCE_URL_RE = /^https:\/\//;
+
+function isSafeSourceUrl(url: string): boolean {
+  return SAFE_SOURCE_URL_RE.test(url);
+}
+
 export function ClaimReceiptView({
   claimId,
   claimText,
@@ -56,7 +63,7 @@ export function ClaimReceiptView({
         <blockquote className="mt-2 border-l-2 border-slate-200 pl-3 text-sm text-slate-700">
           Receipt: {quote}
           <cite className="ml-1 not-italic text-slate-500">[{passageId}]</cite>
-          {canonicalUrl ? (
+          {canonicalUrl && isSafeSourceUrl(canonicalUrl) ? (
             <a className="ml-2 text-xs text-slate-500 underline" href={canonicalUrl}>
               source
             </a>
