@@ -1,3 +1,5 @@
+> **Archived reference: not an active plan.** Completed in [PR #116](https://github.com/sodown4thecause/vantage-vinext/pull/116); see the [migration crosswalk](../../migration-opennext-crosswalk.md) for the verified contract, the [current product frame](../../product-frame.md) and the [delivery board](https://github.com/users/sodown4thcause/projects/4).
+
 # Plan: Issue #84 — offline OpenNext → vinext migration crosswalk
 
 Spec: GitHub issue #84 + `docs/cutover.md` free-pilot blocker "Customers and auth (#84)".
@@ -7,7 +9,7 @@ Branch: `feat/84-opennext-migration-crosswalk` (worktree `~/work/worktrees/issue
 
 - ZERO production DB reads/writes, ZERO Cloudflare/Neon resource changes, ZERO live provider spend.
 - Purely offline projection: `lib/migration/opennext-crosswalk.ts` must never import a DB, auth or provider client. Fixtures are sanitized (`.invalid` emails, synthetic UUIDs); secrets/evidence payloads never enter error messages.
-- Do not push to main; do not open a PR. Commit locally only.
+- Do not push to main; land changes through a draft PR per `AGENTS.md` (one issue → one branch → one worktree → one draft PR).
 - No route changes → `test/fixtures/parity/contracts.json` untouched.
 
 ## Task 1 — Repair broken lib, existing tests RED→GREEN

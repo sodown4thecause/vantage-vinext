@@ -83,6 +83,15 @@ describe("offline OpenNext migration crosswalk", () => {
     expect(source).toEqual(before);
   });
 
+  it("normalizes mixed-case emails to lowercase for Better Auth OTP lookup", () => {
+    const source = fixture();
+    source.users[0].email = "Mixed.Case@Example.invalid";
+    const before = structuredClone(source);
+    const result = dryRunOpenNextMigration(source, { asOf: AS_OF });
+    expect(result.snapshot.users[0]).toEqual({ ...before.users[0], email: "mixed.case@example.invalid" });
+    expect(source).toEqual(before);
+  });
+
   it("makes identical duplicates and repeated dry-run application no-ops", () => {
     const source = fixture();
     source.users.push({ ...source.users[0] });
@@ -178,6 +187,9 @@ describe("offline OpenNext migration crosswalk", () => {
     }, { asOf: AS_OF });
     expect(result.snapshot.entitlements.map((row) => row.effectivePlan)).toEqual(["free", "pro"]);
     expect(result.snapshot.entitlements[1].operatorGranted).toBe(true);
+    // Free-pilot safety: the operator grant lives only in the entitlements retention record.
+    expect(result.snapshot.workspaces[1].plan).toBe("free");
+    expect(result.blockers).toContain("billing-schema-and-runtime");
   });
 
   it("rejects orphan subscriptions and a Polar customer associated with two users", () => {
@@ -227,6 +239,14 @@ describe("offline OpenNext migration crosswalk", () => {
     const subset = { ...source, documents: [], opportunities: [], opportunityEvidence: [] };
     expect(dryRunOpenNextMigration(subset, { asOf: AS_OF, existing: first.snapshot }).snapshot)
       .toEqual(first.snapshot);
+  });
+
+  it("keeps existing evidence rows without a URL importable", () => {
+    const existing = dryRunOpenNextMigration(savedFixture(), { asOf: AS_OF }).snapshot;
+    existing.evidence[0].url = null;
+    const subset = { ...fixture(), documents: [], opportunities: [], opportunityEvidence: [] };
+    const result = dryRunOpenNextMigration(subset, { asOf: AS_OF, existing });
+    expect(result.snapshot.evidence).toEqual(existing.evidence);
   });
 
   it.each(["link-workspace", "document-workspace"])(

@@ -64,7 +64,7 @@ const targetSchema = z.strictObject({
   opportunityEvidence: z.array(evidenceLinkSchema),
   // Real vinext table shape (lib/db/schema.ts `evidence`), minus derived columns.
   evidence: z.array(z.strictObject({
-    id: uuid, workspaceId: uuid, source: id, externalId: id, url: z.string(),
+    id: uuid, workspaceId: uuid, source: id, externalId: id, url: z.string().nullable(),
     author: z.string().nullable(), title: z.string(), body: z.string(),
     publishedAt: instant.nullable(), contentHash: id, createdAt: instant,
   })),
@@ -234,9 +234,11 @@ export function dryRunOpenNextMigration(
   assertUnique(source.documents.map((row) => canonical([row.workspaceId, row.contentHash])),
     "document identity conflict");
   const proposed: MigrationSnapshot = {
-    users: source.users,
+    // Better Auth lowercases the OTP address before lookup; mixed-case imports would strand users.
+    users: source.users.map((user) => ({ ...user, email: user.email.trim().toLowerCase() })),
     workspaces: source.workspaces.map(({ ownerUserId: _owner, ...workspace }) => ({
-      ...workspace, slug: `opennext-${workspace.id}`,
+      // Free-pilot contract: operator 'pro' grants stay in entitlements, never the runtime plan flag.
+      ...workspace, plan: "free" as const, slug: `opennext-${workspace.id}`,
     })),
     subscriptions: source.subscriptions,
     entitlements: source.workspaces.map((workspace) => entitlementFor(workspace, source.subscriptions, options.asOf)),
@@ -273,7 +275,7 @@ export function dryRunOpenNextMigration(
     mode: "dry-run" as const,
     reauthRequired: true as const,
     blockers: [
-      ...(snapshot.subscriptions.length || snapshot.workspaces.some((row) => row.plan === "pro")
+      ...(snapshot.subscriptions.length || snapshot.entitlements.some((row) => row.operatorGranted)
         ? ["billing-schema-and-runtime"] : []),
       ...(snapshot.opportunities.length ? ["opportunity-schema"] : []),
     ],
