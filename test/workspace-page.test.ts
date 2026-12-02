@@ -14,6 +14,18 @@ beforeEach(async () => {
 });
 
 describe("workspace console page", () => {
+  it("shows the three workflow questions as the composer's entry points", async () => {
+    const { default: WorkspacePage } = await import("@/app/workspace/page");
+    const element = await WorkspacePage({
+      searchParams: Promise.resolve({ workspaceId: DEV_WORKSPACE_ID }),
+    });
+    const html = renderToStaticMarkup(element);
+    expect(html).toContain("asking for what I sell right now?");
+    expect(html).toContain("Where do Google and ChatGPT send people instead of you?");
+    expect(html).toContain("What should I publish this week?");
+    expect(html).toContain("Coming soon");
+  });
+
   it("renders the first-scan state for an authorized workspace", async () => {
     const { default: WorkspacePage } = await import("@/app/workspace/page");
     const element = await WorkspacePage({
