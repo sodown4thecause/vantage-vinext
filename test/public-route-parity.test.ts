@@ -1,6 +1,17 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+
+import { startPreviewServer, type PreviewServer } from "./helpers/worker-preview";
 
 import type { BlogPost } from "@/lib/blog/types";
 
@@ -273,6 +284,72 @@ describe("/blog/rss.xml", () => {
     expect(body).not.toMatch(/vantage/i);
   });
 });
+
+const SMOKE = process.env.SMOKE === "1";
+let server: PreviewServer;
+
+/**
+ * Everything above calls handlers directly; nothing proves the new routes
+ * survive the real Worker runtime (vinext's route collection over dotted
+ * segments like robots.txt and handler-only pages). This boots the built
+ * Worker in workerd via `vite preview` — the same lane as
+ * test/parity-live.smoke.test.ts (`SMOKE=1`, after `pnpm build`).
+ */
+describe.skipIf(!SMOKE)(
+  "live Worker probes for the ported cutover routes",
+  { timeout: 120_000 },
+  () => {
+    beforeAll(async () => {
+      server = await startPreviewServer();
+    }, 90_000);
+
+    afterAll(async () => {
+      await server?.stop();
+    });
+
+    it("answers the legacy redirects with 302, never a silent 404", async () => {
+      for (const [path, location] of [
+        ["/auth/sign-up", "/sign-in"],
+        ["/tour", "/#example"],
+        ["/launch", "/"],
+      ] as const) {
+        const res = await server.fetch(path, { redirect: "manual" });
+        expect(res.status, `${path} status`).toBe(302);
+        expect(res.headers.get("location"), `${path} location`).toBe(location);
+      }
+    });
+
+    it("serves the public pages and text surfaces", async () => {
+      for (const [path, contentType] of [
+        ["/", "text/html"],
+        ["/sign-in", "text/html"],
+        ["/pricing", "text/html"],
+        ["/blog", "text/html"],
+        ["/robots.txt", "text/plain"],
+        ["/sitemap.xml", "application/xml"],
+        ["/llms.txt", "text/plain"],
+        ["/blog/rss.xml", "application/rss+xml"],
+      ] as const) {
+        const res = await server.fetch(path);
+        expect(res.status, `${path} status`).toBe(200);
+        expect(
+          res.headers.get("content-type") ?? "",
+          `${path} content-type`,
+        ).toContain(contentType);
+      }
+    });
+
+    it("serves sitemap and feed entries for the real published post", async () => {
+      const sitemap = await server.fetch("/sitemap.xml");
+      expect(await sitemap.text()).toContain("<loc>https://contextfor.dev/blog/client-zero</loc>");
+
+      const feed = await server.fetch("/blog/rss.xml");
+      const body = await feed.text();
+      expect(body).toContain("<item>");
+      expect(body).not.toMatch(/vantage/i);
+    });
+  },
+);
 
 describe("public site identity", () => {
   it("uses the hosted service name, not the internal repo name", async () => {
