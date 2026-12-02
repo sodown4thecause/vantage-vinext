@@ -9,7 +9,7 @@
  * overlap only.
  */
 import { eligibleForLearning } from "./store";
-import type { ExemplarView } from "./types";
+import type { ExemplarTargetStage, ExemplarView } from "./types";
 
 export type ContrastTarget = {
   community: string;
@@ -51,7 +51,7 @@ function jaccard(a: Set<string>, b: Set<string>): number {
 export function selectCompactContrastExemplars(
   target: ContrastTarget,
   trainExemplars: ExemplarView[],
-  options: { k?: 1 | 2; stage?: "gate" | "brief" } = {},
+  options: { k?: 1 | 2; stage?: ExemplarTargetStage } = {},
 ): ExemplarView[] {
   const k = Math.max(0, Math.min(options.k ?? 2, 2));
   const stage = options.stage ?? "brief";

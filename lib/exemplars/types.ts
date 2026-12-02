@@ -29,6 +29,13 @@ export type ExemplarStatus = (typeof EXEMPLAR_STATUSES)[number];
 export type ExemplarSplit = "train" | "holdout";
 
 /**
+ * Slice 2: the stage an exemplar trains — the abstention-gate decision or the
+ * reply-brief contrast. Derived from the founder's feedback kind via
+ * routeFounderFeedback; the store drops any caller-invented value.
+ */
+export type ExemplarTargetStage = "gate" | "brief";
+
+/**
  * Slice 2 capture loop: founder feedback routes the example. The skip enum
  * is the SAME vocabulary the gate emits (1:1), so one tap becomes a gate
  * training example with zero labeling pipeline. Unexplained deletions and
@@ -41,7 +48,7 @@ export type FounderFeedback =
 
 export function routeFounderFeedback(
   feedback: FounderFeedback,
-): "gate" | "brief" | null {
+): ExemplarTargetStage | null {
   // Untrusted payloads: null/undefined/non-object input stays unlabeled.
   if (feedback == null || typeof feedback !== "object") return null;
   if (feedback.kind === "skip") {
@@ -92,7 +99,7 @@ type SaveExemplarFields = {
   /** Slice 2: the closed-enum skip reason, shared 1:1 with the gate. */
   skipReason?: SkipReason;
   /** Which stage this exemplar trains: the abstention gate or the brief. */
-  targetStage?: "gate" | "brief";
+  targetStage?: ExemplarTargetStage;
 };
 
 /**
@@ -122,7 +129,7 @@ export type ExemplarView = {
   approvedDraftDiff: ApprovedDraftDiff | null;
   /** Slice 2 vocabulary: present on gate exemplars saved from a one-tap skip. */
   skipReason?: SkipReason;
-  targetStage?: "gate" | "brief";
+  targetStage?: ExemplarTargetStage;
   status: ExemplarStatus;
   split: ExemplarSplit;
   createdAt: string;
