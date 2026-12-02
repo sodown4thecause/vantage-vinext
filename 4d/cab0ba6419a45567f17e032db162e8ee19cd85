@@ -1,0 +1,14 @@
+docs/thewayforward.md
+  h_8caffbe5526538 1-180
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4dcab0ba6419a45567f17e032db162e8ee19cd85",
+  "prompts": {},
+  "humans": {
+    "h_8caffbe5526538": {
+      "author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}
