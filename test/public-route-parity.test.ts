@@ -60,11 +60,17 @@ const draft: BlogPost = {
 
 vi.mock("content-collections", () => ({ allPosts: [older, newer, draft] }));
 
-const ORIGINAL_APP_URL = process.env.NEXT_PUBLIC_APP_URL;
+const ORIGINAL_ENV: Record<string, string | undefined> = {
+  NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
+  NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
+  SITE_URL: process.env.SITE_URL,
+};
 
 afterEach(() => {
-  if (ORIGINAL_APP_URL === undefined) delete process.env.NEXT_PUBLIC_APP_URL;
-  else process.env.NEXT_PUBLIC_APP_URL = ORIGINAL_APP_URL;
+  for (const [key, value] of Object.entries(ORIGINAL_ENV)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
 });
 
 beforeEach(() => {
@@ -205,6 +211,18 @@ describe("/sitemap.xml", () => {
     expect(xml).not.toContain("/workspace");
     expect(xml).not.toContain("/api/");
   });
+
+  it("XML-escapes <loc> and <lastmod> when the origin URL carries an ampersand", async () => {
+    process.env.NEXT_PUBLIC_APP_URL = "https://example.dev/?utm_a=1&b=2";
+    const { GET } = await import("@/app/sitemap.xml/route");
+    const xml = await (await GET()).text();
+
+    expect(xml).toContain("<loc>https://example.dev/?utm_a=1&amp;b=2/</loc>");
+    expect(xml).toContain("<loc>https://example.dev/?utm_a=1&amp;b=2/blog</loc>");
+    expect(xml).not.toContain("&b=");
+    // Escaping must not mangle plain dates.
+    expect(xml).toContain("<lastmod>2026-11-08</lastmod>");
+  });
 });
 
 describe("/llms.txt", () => {
@@ -283,6 +301,56 @@ describe("/blog/rss.xml", () => {
     );
     expect(body).not.toMatch(/vantage/i);
   });
+
+  it("XML-escapes item links, guids, the channel link and the atom:link href", async () => {
+    process.env.NEXT_PUBLIC_APP_URL = "https://example.dev/?utm_a=1&b=2";
+    const { GET } = await import("@/app/blog/rss.xml/route");
+    const body = await (await GET()).text();
+
+    expect(body).toContain("<link>https://example.dev/?utm_a=1&amp;b=2/blog</link>");
+    expect(body).toContain(
+      '<guid isPermaLink="true">https://example.dev/?utm_a=1&amp;b=2/blog/fixture-post</guid>',
+    );
+    expect(body).toContain('<atom:link href="https://example.dev/?utm_a=1&amp;b=2/blog/rss.xml"');
+    // No raw ampersand anywhere once URLs flow through xml().
+    expect(body).not.toContain("&b=");
+  });
+});
+
+describe("absolute canonical metadata", () => {
+  it("pins the root layout metadataBase to the configured origin", async () => {
+    process.env.NEXT_PUBLIC_APP_URL = "https://example.dev";
+    const { metadata } = await import("@/app/layout");
+    expect(metadata.metadataBase).toBeInstanceOf(URL);
+    expect((metadata.metadataBase as URL).href).toBe("https://example.dev/");
+  });
+
+  it("resolves /pricing and /blog canonicals to the same absolute URLs as sitemap, RSS and robots", async () => {
+    process.env.NEXT_PUBLIC_APP_URL = "https://example.dev";
+    const { metadata: layout } = await import("@/app/layout");
+    const { absoluteUrl } = await import("@/lib/site");
+    const base = layout.metadataBase as URL;
+
+    const pricing = await import("@/app/pricing/page");
+    expect(new URL(String(pricing.metadata.alternates?.canonical), base).href).toBe(
+      absoluteUrl("/pricing"),
+    );
+
+    const blog = await import("@/app/blog/page");
+    expect(new URL(String(blog.metadata.alternates?.canonical), base).href).toBe(
+      absoluteUrl("/blog"),
+    );
+    expect(new URL(blog.metadata.openGraph?.url ?? "", base).href).toBe(
+      absoluteUrl("/blog"),
+    );
+  });
+
+  it("stays importable, on the hosted origin, when the configured URL is unparseable", async () => {
+    process.env.SITE_URL = "https://ex ample";
+    const { metadata } = await import("@/app/layout");
+    expect(metadata.metadataBase).toBeInstanceOf(URL);
+    expect((metadata.metadataBase as URL).href).toBe("https://contextfor.dev/");
+  });
 });
 
 const SMOKE = process.env.SMOKE === "1";
@@ -357,10 +425,26 @@ describe("public site identity", () => {
     expect(SITE_NAME).toBe("ContextForDev");
   });
 
-  it("derives the site URL from NEXT_PUBLIC_APP_URL and strips trailing slashes", async () => {
+  it("resolves the site URL from SITE_URL, then NEXT_PUBLIC_SITE_URL, then NEXT_PUBLIC_APP_URL", async () => {
     const { siteUrl } = await import("@/lib/site");
-    process.env.NEXT_PUBLIC_APP_URL = "https://staging.example/";
-    expect(siteUrl()).toBe("https://staging.example");
+    process.env.NEXT_PUBLIC_APP_URL = "https://app-url.example";
+    process.env.NEXT_PUBLIC_SITE_URL = "https://public-site.example";
+    process.env.SITE_URL = "https://site.example/";
+    expect(siteUrl()).toBe("https://site.example");
+    delete process.env.SITE_URL;
+    expect(siteUrl()).toBe("https://public-site.example");
+    delete process.env.NEXT_PUBLIC_SITE_URL;
+    expect(siteUrl()).toBe("https://app-url.example");
+    delete process.env.NEXT_PUBLIC_APP_URL;
+    expect(siteUrl()).toBe("https://contextfor.dev");
+  });
+
+  it("skips unparseable URLs so the root layout can never 500 on a bad env var", async () => {
+    const { siteUrl } = await import("@/lib/site");
+    process.env.NEXT_PUBLIC_APP_URL = "https://valid.example";
+    process.env.SITE_URL = "https://ex ample";
+    expect(siteUrl()).toBe("https://valid.example");
+    process.env.SITE_URL = "not a url";
     delete process.env.NEXT_PUBLIC_APP_URL;
     expect(siteUrl()).toBe("https://contextfor.dev");
   });

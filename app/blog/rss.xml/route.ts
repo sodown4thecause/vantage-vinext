@@ -27,8 +27,8 @@ export function GET(): Response {
       return [
         "    <item>",
         `      <title>${xml(post.title)}</title>`,
-        `      <link>${url}</link>`,
-        `      <guid isPermaLink="true">${url}</guid>`,
+        `      <link>${xml(url)}</link>`,
+        `      <guid isPermaLink="true">${xml(url)}</guid>`,
         `      <pubDate>${rfc822(post.date)}</pubDate>`,
         `      <dc:creator>${xml(post.author)}</dc:creator>`,
         ...post.tags.map((tag) => `      <category>${xml(tag)}</category>`),
@@ -43,8 +43,8 @@ export function GET(): Response {
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/">
   <channel>
     <title>${xml(`${SITE_NAME} blog`)}</title>
-    <link>${absoluteUrl("/blog")}</link>
-    <atom:link href="${absoluteUrl("/blog/rss.xml")}" rel="self" type="application/rss+xml" />
+    <link>${xml(absoluteUrl("/blog"))}</link>
+    <atom:link href="${xml(absoluteUrl("/blog/rss.xml"))}" rel="self" type="application/rss+xml" />
     <description>Notes from building ContextForDev in public: where developers ask for help, how to read buying intent, and what we learn from our own first campaign.</description>
     <language>en</language>${
       posts[0] ? `\n    <lastBuildDate>${rfc822(posts[0].date)}</lastBuildDate>` : ""
