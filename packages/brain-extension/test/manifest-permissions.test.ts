@@ -2,7 +2,6 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
-  FORBIDDEN_HOSTS,
   FORBIDDEN_PERMISSIONS,
   MANIFEST_PERMISSIONS,
 } from "../src/lib/manifest-contract";
@@ -32,36 +31,28 @@ const manifest = existsSync(BUILT_MANIFEST)
   ? (JSON.parse(readFileSync(BUILT_MANIFEST, "utf8")) as {
       permissions?: string[];
       host_permissions?: string[];
+      optional_permissions?: string[];
       content_scripts?: Array<{ matches?: string[] }>;
     })
   : null;
 
 describe.skipIf(!manifest)("built manifest audit", () => {
-  it("requests no forbidden browser permission", () => {
-    const permissions = manifest!.permissions ?? [];
-    expect(permissions).toContain("sidePanel");
-    for (const permission of permissions) {
-      expect(FORBIDDEN_PERMISSIONS, `forbidden permission: ${permission}`).not.toContain(
-        permission,
-      );
-    }
+  // Exact allowlist: any additional permission, host, optional permission or
+  // content script fails the audit. Broad-host *and* merely-unnecessary grants
+  // are both review findings, so "contains no forbidden value" is not enough.
+  it("declares exactly the sidePanel permission", () => {
+    expect(manifest!.permissions ?? []).toEqual(["sidePanel"]);
   });
 
-  it("requests no broad host permission", () => {
-    const hosts = manifest!.host_permissions ?? [];
-    for (const host of hosts) {
-      expect(FORBIDDEN_HOSTS, `forbidden host: ${host}`).not.toContain(host);
-    }
-    expect(hosts.filter((h) => h.includes("://"))).toEqual([]);
+  it("requests no host permissions", () => {
+    expect(manifest!.host_permissions ?? []).toEqual([]);
   });
 
-  it("injects no content script into all pages", () => {
-    for (const script of manifest!.content_scripts ?? []) {
-      for (const match of script.matches ?? []) {
-        expect(FORBIDDEN_HOSTS, `forbidden content-script match: ${match}`).not.toContain(
-          match,
-        );
-      }
-    }
+  it("requests no optional permissions", () => {
+    expect(manifest!.optional_permissions ?? []).toEqual([]);
+  });
+
+  it("declares no content scripts", () => {
+    expect(manifest!.content_scripts ?? []).toEqual([]);
   });
 });

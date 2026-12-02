@@ -158,6 +158,93 @@ describe("pickCommunity", () => {
   });
 });
 
+describe("buildBrief: strict http(s) source URL", () => {
+  it("rejects a non-http(s) source URL into no-fit with no destination", () => {
+    for (const url of [
+      "javascript:alert(1)",
+      "ftp://example.com/source",
+      "file:///etc/passwd",
+      "not a url",
+    ]) {
+      const result = buildBrief(input({ evidence: { url, excerpt: "a real quoted claim" } }));
+      expect(result.kind, `url: ${url}`).toBe("no-fit");
+      if (result.kind === "no-fit") {
+        expect(result.reason, `url: ${url}`).toBe("unsupported-evidence");
+      }
+      expect(result).not.toHaveProperty("community");
+      expect(result).not.toHaveProperty("supportingPassage");
+    }
+  });
+
+  it("accepts both http and https sources", () => {
+    expect(isSupportedEvidence({ url: "http://example.com/x", excerpt: "q" })).toBe(true);
+    expect(isSupportedEvidence({ url: "HTTPS://example.com/x", excerpt: "q" })).toBe(true);
+  });
+});
+
+describe("buildBrief: question grounded in the pasted excerpt", () => {
+  it("carries a phrase from the actual excerpt into the question", () => {
+    const brief = buildBrief(input()) as Brief;
+    expect(brief.suggestedQuestion).toContain("indexes public developer discussions");
+  });
+
+  it("strips the product name from the suggested question too", () => {
+    const brief = buildBrief(
+      input({
+        productName: "Vantage",
+        evidence: {
+          url: "https://docs.example.com",
+          excerpt: "Vantage indexes public developer discussions for founders.",
+        },
+      }),
+    ) as Brief;
+    expect(brief.suggestedQuestion).not.toMatch(/Vantage/i);
+    expect(brief.supportingPassage.text).not.toMatch(/Vantage/i);
+  });
+
+  it("strips the product link from the suggested question too", () => {
+    const brief = buildBrief(
+      input({
+        productUrl: "https://vantage.example",
+        evidence: {
+          url: "https://docs.example.com",
+          excerpt: "The guide at https://vantage.example indexes public discussions.",
+        },
+      }),
+    ) as Brief;
+    expect(brief.suggestedQuestion).not.toContain("vantage.example");
+    expect(brief.supportingPassage.text).not.toContain("vantage.example");
+  });
+});
+
+describe("buildBrief: redaction collapses to no-fit instead of an empty passage", () => {
+  it("returns no-fit when the excerpt is only the product name", () => {
+    const result = buildBrief(
+      input({
+        productName: "Vantage",
+        evidence: { url: "https://docs.example.com", excerpt: "Vantage" },
+      }),
+    );
+    expect(result.kind).toBe("no-fit");
+    if (result.kind === "no-fit") expect(result.reason).toBe("unsupported-evidence");
+    expect(result).not.toHaveProperty("community");
+    expect(result).not.toHaveProperty("suggestedQuestion");
+    expect(result).not.toHaveProperty("supportingPassage");
+  });
+
+  it("returns no-fit when the excerpt is only the product link", () => {
+    const result = buildBrief(
+      input({
+        productUrl: "https://vantage.example",
+        evidence: { url: "https://docs.example.com", excerpt: "https://vantage.example" },
+      }),
+    );
+    expect(result.kind).toBe("no-fit");
+    if (result.kind === "no-fit") expect(result.reason).toBe("unsupported-evidence");
+    expect(result).not.toHaveProperty("community");
+  });
+});
+
 describe("buildIllustrativeSample", () => {
   it("is labeled illustrative and never mentions a product", () => {
     const sample = buildIllustrativeSample();

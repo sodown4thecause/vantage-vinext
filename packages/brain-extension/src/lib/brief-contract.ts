@@ -113,7 +113,18 @@ export interface NoFit {
 export type BriefResult = Brief | NoFit;
 
 export function isSupportedEvidence(evidence: EvidenceInput): boolean {
-  return Boolean(evidence.url?.trim()) && Boolean(evidence.excerpt?.trim());
+  const url = evidence.url?.trim() ?? "";
+  return isHttpUrl(url) && Boolean(evidence.excerpt?.trim());
+}
+
+/** A source must be a real http(s) URL — never javascript:, file:, ftp:, etc. */
+export function isHttpUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value.trim());
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
 }
 
 export function pickCommunity(
@@ -141,10 +152,18 @@ export function stripProductMention(
   return out.replace(/\s{2,}/g, " ").trim();
 }
 
-function buildQuestion(audience: string, decision?: string): string {
+/** Stripped text must still carry a real claim, not just leftover punctuation. */
+function isMeaningfulPassage(text: string): boolean {
+  const trimmed = text.trim();
+  return trimmed.length >= 3 && /[A-Za-z0-9]/.test(trimmed);
+}
+
+function buildQuestion(audience: string, decision: string | undefined, excerpt: string): string {
   const who = audience.trim();
   const deciding = decision?.trim() ? ` who is deciding ${decision.trim()}` : "";
-  return `What is the one answerable question a ${who}${deciding} asks that your contribution can answer directly, with evidence?`;
+  const grounding = excerpt.trim().replace(/\s+/g, " ");
+  const snippet = grounding.length > 140 ? `${grounding.slice(0, 137).trimEnd()}…` : grounding;
+  return `What is the one answerable question a ${who}${deciding} asks that this evidence can answer directly: "${snippet}"?`;
 }
 
 function ruleCheckFor(community: CommunityRule): string {
@@ -184,11 +203,36 @@ export function buildBrief(input: BriefInput): BriefResult {
     };
   }
 
+  // Product redaction runs on the quoted passage before it becomes output, so
+  // an excerpt that was only a product mention collapses to no-fit instead of
+  // emitting an empty (or meaningless) supporting passage.
+  const passageText = stripProductMention(
+    input.evidence.excerpt,
+    input.productName,
+    input.productUrl,
+  );
+  if (!isMeaningfulPassage(passageText)) {
+    return {
+      kind: "no-fit",
+      reason: "unsupported-evidence",
+      nextTest:
+        "Removing your product name or link leaves no usable passage. Paste an excerpt that states a checkable claim without naming your product.",
+    };
+  }
+
+  const suggestedQuestion = stripProductMention(
+    buildQuestion(audience, input.decision, passageText),
+    input.productName,
+    input.productUrl,
+  );
+
   return {
     kind: "brief",
-    suggestedQuestion: buildQuestion(audience, input.decision),
+    suggestedQuestion,
     supportingPassage: {
-      text: stripProductMention(input.evidence.excerpt, input.productName, input.productUrl),
+      text: passageText,
+      // Source policy: attribution is always the validated user-supplied URL,
+      // never rewritten by product redaction.
       source: input.evidence.url.trim(),
       conditions:
         input.evidence.conditions?.trim() ||
