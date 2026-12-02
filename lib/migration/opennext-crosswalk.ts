@@ -17,10 +17,32 @@ const workspaceSchema = z.strictObject({
   id: uuid, name: z.string(), ownerUserId: id, plan: z.enum(["free", "pro"]),
   createdAt: instant,
 });
+const opportunitySchema = z.strictObject({
+  id: uuid, workspaceId: uuid,
+  status: z.enum(["ignore", "monitor", "opportunity", "review"]),
+  title: z.string(), summary: z.string(), whyItMatters: z.string(),
+  whyNow: z.string(), recommendedAction: z.string(),
+  confidence: z.number(), urgency: z.number(), score: z.number(),
+  coverage: z.string(), clusterKey: id, createdAt: instant, updatedAt: instant,
+});
+// Sanitized document export: metadata, rawSnapshotRef, sourceId and embedding
+// fields stay behind; they carry raw payloads or are re-derived after cutover.
+const documentSchema = z.strictObject({
+  id: uuid, workspaceId: uuid, platform: id, urlCanonical: z.string(),
+  authorRef: z.string().nullable(), title: z.string().nullable(),
+  postedAt: instant.nullable(), contentMd: z.string(), contentHash: id,
+  collectedAt: instant, createdAt: instant,
+});
+const evidenceLinkSchema = z.strictObject({
+  id: uuid, workspaceId: uuid, opportunityId: uuid, documentId: uuid, createdAt: instant,
+});
 const sourceSchema = z.strictObject({
   users: z.array(userSchema),
   workspaces: z.array(workspaceSchema),
   subscriptions: z.array(subscriptionSchema),
+  opportunities: z.array(opportunitySchema).default([]),
+  documents: z.array(documentSchema).default([]),
+  opportunityEvidence: z.array(evidenceLinkSchema).default([]),
 });
 
 export type OpenNextSnapshot = z.infer<typeof sourceSchema>;
@@ -36,6 +58,15 @@ const targetSchema = z.strictObject({
   entitlements: z.array(z.strictObject({
     workspaceId: uuid, userId: id, effectivePlan: z.enum(["free", "pro"]),
     asOf: instant, subscriptionIds: z.array(id), operatorGranted: z.boolean(),
+  })),
+  // Retention/reconciliation records: vinext has no opportunity queue tables yet.
+  opportunities: z.array(opportunitySchema),
+  opportunityEvidence: z.array(evidenceLinkSchema),
+  // Real vinext table shape (lib/db/schema.ts `evidence`), minus derived columns.
+  evidence: z.array(z.strictObject({
+    id: uuid, workspaceId: uuid, source: id, externalId: id, url: z.string(),
+    author: z.string().nullable(), title: z.string(), body: z.string(),
+    publishedAt: instant.nullable(), contentHash: id, createdAt: instant,
   })),
 });
 export type MigrationSnapshot = z.infer<typeof targetSchema>;
@@ -109,11 +140,31 @@ function validateTarget(snapshot: MigrationSnapshot) {
       fail("entitlement ownership conflict");
     }
   }
+  for (const opportunity of snapshot.opportunities) {
+    if (!workspaces.has(opportunity.workspaceId)) fail("orphan opportunity");
+  }
+  assertUnique(snapshot.opportunities.map((row) => canonical([row.workspaceId, row.clusterKey])),
+    "opportunity cluster conflict");
+  for (const row of snapshot.evidence) {
+    if (!workspaces.has(row.workspaceId)) fail("orphan evidence");
+  }
+  assertUnique(snapshot.evidence.map((row) => canonical([row.workspaceId, row.source, row.externalId, row.contentHash])),
+    "evidence identity conflict");
+  assertUnique(snapshot.opportunityEvidence.map((row) => canonical([row.opportunityId, row.documentId])),
+    "duplicate evidence link");
+  const opportunityWorkspace = new Map(snapshot.opportunities.map((row) => [row.id, row.workspaceId]));
+  const evidenceWorkspace = new Map(snapshot.evidence.map((row) => [row.id, row.workspaceId]));
+  for (const link of snapshot.opportunityEvidence) {
+    const opportunity = opportunityWorkspace.get(link.opportunityId);
+    const document = evidenceWorkspace.get(link.documentId);
+    if (opportunity === undefined || document === undefined) fail("orphan evidence link");
+    if (link.workspaceId !== opportunity || link.workspaceId !== document) fail("cross-tenant evidence link");
+  }
 }
 
 function merge(expected: MigrationSnapshot, existing?: MigrationSnapshot) {
   const before = existing ? dedupe(parse(targetSchema, existing))
-    : Object.fromEntries(Object.keys(expected).map((name) => [name, []])) as MigrationSnapshot;
+    : parse(targetSchema, Object.fromEntries(Object.keys(expected).map((name) => [name, []])));
   validateTarget(before);
   const changes: Change[] = [];
   const tables: Tables = {};
@@ -176,6 +227,9 @@ export function dryRunOpenNextMigration(
   parse(instant, options.asOf);
   const raw = parse(sourceSchema, input);
   const source = dedupe(raw);
+  // Mirrors the source unique(workspace_id, content_hash) document constraint.
+  assertUnique(source.documents.map((row) => canonical([row.workspaceId, row.contentHash])),
+    "document identity conflict");
   const proposed: MigrationSnapshot = {
     users: source.users,
     workspaces: source.workspaces.map(({ ownerUserId: _owner, ...workspace }) => ({
@@ -187,23 +241,39 @@ export function dryRunOpenNextMigration(
       workspaceId: workspace.id, userId: workspace.ownerUserId,
       role: "owner", createdAt: workspace.createdAt,
     })),
+    opportunities: source.opportunities,
+    opportunityEvidence: source.opportunityEvidence,
+    // Stable IDs: the document UUID is both the evidence row ID and externalId
+    // (the convention test/rag-golden.test.ts uses), so retries reconcile exactly.
+    evidence: source.documents.map((doc) => ({
+      id: doc.id, workspaceId: doc.workspaceId, source: doc.platform,
+      externalId: doc.id, url: doc.urlCanonical, author: doc.authorRef,
+      title: doc.title ?? "", body: doc.contentMd, publishedAt: doc.postedAt,
+      contentHash: doc.contentHash, createdAt: doc.createdAt,
+    })),
   };
   validateTarget(proposed);
   const { snapshot, changes } = merge(proposed, options.existing);
-  const counts = Object.fromEntries(Object.entries(source).map(([entity, rows]) => [
-    entity, {
+  // documents land in the evidence table; report apply counts under the source name.
+  const targetEntity: Record<string, string> = { documents: "evidence" };
+  const counts = Object.fromEntries(Object.entries(source).map(([entity, rows]) => {
+    const applied = targetEntity[entity] ?? entity;
+    return [entity, {
       input: raw[entity as keyof OpenNextSnapshot].length,
       unique: rows.length,
       duplicates: raw[entity as keyof OpenNextSnapshot].length - rows.length,
-      created: changes.filter((change) => change.entity === entity && change.action === "created").length,
-      unchanged: changes.filter((change) => change.entity === entity && change.action === "unchanged").length,
-    },
-  ]));
+      created: changes.filter((change) => change.entity === applied && change.action === "created").length,
+      unchanged: changes.filter((change) => change.entity === applied && change.action === "unchanged").length,
+    }];
+  }));
   return {
     mode: "dry-run" as const,
     reauthRequired: true as const,
-    blockers: snapshot.subscriptions.length || snapshot.workspaces.some((row) => row.plan === "pro")
-      ? ["billing-schema-and-runtime"] : [],
+    blockers: [
+      ...(snapshot.subscriptions.length || snapshot.workspaces.some((row) => row.plan === "pro")
+        ? ["billing-schema-and-runtime"] : []),
+      ...(snapshot.opportunities.length ? ["opportunity-schema"] : []),
+    ],
     snapshot, changes, counts,
   };
 }
