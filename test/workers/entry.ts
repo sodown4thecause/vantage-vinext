@@ -10,7 +10,9 @@
 import { DurableObject } from "cloudflare:workers";
 
 export { FiveSignalScorerAgent } from "@/lib/agents/five-signal-scorer";
+export { GtmCollectorAgent } from "@/lib/agents/gtm-collector";
 export { MorningDigestAgent } from "@/lib/agents/morning-digest";
+export { WorkspaceOrchestratorAgent } from "@/lib/agents/orchestrator";
 
 /**
  * No agent owns a DO alarm today: scans are driven by the Worker cron trigger

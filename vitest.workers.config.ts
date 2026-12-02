@@ -23,11 +23,19 @@ export default defineConfig({
             className: "FiveSignalScorerAgent",
             useSQLite: true,
           },
+          GTM_COLLECTOR: {
+            className: "GtmCollectorAgent",
+            useSQLite: true,
+          },
           MORNING_DIGEST: {
             className: "MorningDigestAgent",
             useSQLite: true,
           },
           ALARM_PROBE: { className: "AlarmProbeAgent", useSQLite: true },
+          WORKSPACE_ORCHESTRATOR: {
+            className: "WorkspaceOrchestratorAgent",
+            useSQLite: true,
+          },
         },
       },
     }),

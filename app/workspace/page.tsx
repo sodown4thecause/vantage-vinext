@@ -14,6 +14,7 @@ import { authorizeWorkspace } from "@/lib/workspace/access";
 import { LANE_LABELS } from "@/lib/workspace/artifacts";
 import { workspaceIdParam } from "@/lib/workspace/query";
 
+import { WorkflowComposer } from "./composer";
 import { ScanButton } from "./scan-button";
 import { ApprovalDecisionCard } from "@/components/approval-card";
 
@@ -98,6 +99,8 @@ export default async function WorkspacePage({
   return (
     <WorkspaceFrame workspaceId={workspaceId} active="gtm">
       <section className="flex flex-col gap-6">
+        <WorkflowComposer workspaceId={workspaceId} />
+
         <div className="rounded-lg border border-slate-200 bg-white p-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <h2 className="text-lg font-semibold">First scan</h2>
