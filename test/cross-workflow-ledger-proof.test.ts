@@ -45,10 +45,16 @@ it("reads GTM evidence before recommending and honors a founder redirect on the 
     }],
   });
 
+  // Retrying Door 3 against the same active competitor_event is idempotent:
+  // reuses the existing active decisionId instead of appending a duplicate row.
+  const retryPivot = await run("release notes");
+  expect(retryPivot.decisionId).toBe(pivot.decisionId);
+
   const decisions = await ledger.GET(new Request(
     `https://vantage.test/api/workspace/ledger?workspaceId=${workspaceId}&kind=decision&topic=release%20notes`,
   ));
   const { entries } = await decisions.json() as { entries: LedgerEntry[] };
+  expect(entries).toHaveLength(1);
   expect(entries).toMatchObject([{
     id: pivot.decisionId, writtenBy: "workflow:content", evidenceRefId: event.id,
   }]);
