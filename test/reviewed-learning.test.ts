@@ -165,13 +165,16 @@ describe("learning retrieval gate (#89 opt-in + workspace + train split)", () =>
     await saveExemplar(DEV_WORKSPACE_ID, "hacker-news", optOutThread, {
       consent: { consentToStore: true, useForLearning: false },
     });
-    await saveExemplar(OTHER_WORKSPACE_ID, "hacker-news", train.source.threadId);
+    const foreign = await saveExemplar(OTHER_WORKSPACE_ID, "hacker-news", train.source.threadId);
 
     const retrieved = await engine.retrieveLearningExemplars(DEV_WORKSPACE_ID);
     expect(retrieved.map((e) => e.id)).toEqual([train.id]);
     // Holdout never reaches learning, even when fully opted in.
     expect(retrieved.map((e) => e.id)).not.toContain(holdout.id);
-    expect(await engine.retrieveLearningExemplars(OTHER_WORKSPACE_ID)).toEqual([]);
+    // Each workspace sees only its own eligible exemplars.
+    expect((await engine.retrieveLearningExemplars(OTHER_WORKSPACE_ID)).map((e) => e.id)).toEqual([
+      foreign.id,
+    ]);
   });
 
   it("re-applies the gate on every call: exclude, restore and delete replay", async () => {
@@ -243,7 +246,7 @@ describe("narrow skill-diff proposals with lineage and scope", () => {
     const [holdoutThread] = await threadIdsOn("holdout", 1);
     const holdout = await saveExemplar(DEV_WORKSPACE_ID, "hacker-news", holdoutThread);
     const foreign = await saveExemplar(OTHER_WORKSPACE_ID, "hacker-news", train.source.threadId);
-    const { LearningError } = await loadEngine();
+    const { LearningError } = await import("@/lib/learning/types");
     const base = { community: "hacker-news", kind: "fix" as const, diff: DIFF_SENTINEL };
     for (const ids of [[holdout.id], [foreign.id], ["00000000-0000-4000-8000-000000000099"]]) {
       await expect(
@@ -287,7 +290,7 @@ describe("narrow skill-diff proposals with lineage and scope", () => {
         exemplarIds: [train.id],
         baseVersionId: "00000000-0000-4000-8000-000000000099",
       }),
-    ).rejects.toBeInstanceOf((await loadEngine()).LearningError);
+    ).rejects.toBeInstanceOf((await import("@/lib/learning/types")).LearningError);
     // Another community starts its own lineage at version 1.
     const other = await engine.propose(DEV_WORKSPACE_ID, {
       community: "reddit",
