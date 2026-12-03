@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { configureLocalNeonFetch } from "./helpers/neon-local";
 
 /**
  * Vitest runs outside the Worker runtime, so `.env.local` / `.env.test.local`
@@ -16,3 +17,5 @@ for (const file of [".env.local", ".env.test.local"]) {
     process.env[key] = raw.replace(/^['"]|['"]$/g, "");
   }
 }
+
+configureLocalNeonFetch();
