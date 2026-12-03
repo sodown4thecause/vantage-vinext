@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
 import { migrate } from "drizzle-orm/neon-http/migrator";
+import { configureLocalNeonFetch } from "./helpers/neon-local";
 
 /**
  * Runs once per `vitest run`, before any test file.
@@ -28,6 +28,8 @@ export default async function setup(): Promise<void> {
     }
   }
 
+  configureLocalNeonFetch();
+
   const url = process.env.TEST_DATABASE_URL;
   if (!url) {
     console.warn(
@@ -36,7 +38,6 @@ export default async function setup(): Promise<void> {
     return;
   }
 
-  const sql = neon(url);
   // Apply pending migrations on every run. `migrate` is a no-op once the journal
   // is current, and the older check — "do the tables exist?" — silently skipped
   // every migration added after the database was first provisioned, which is how
