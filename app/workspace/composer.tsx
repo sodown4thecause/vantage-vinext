@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { ContentRecommendation } from "@/lib/workflows/content-ledger";
 
 import { LearnedFromYouPill } from "@/components/learned-from-you-pill";
@@ -174,6 +174,7 @@ function CorrectionForm({ form, state, error, onEdit, onSubmit }: CorrectionProp
             id={topicId}
             name="topic"
             type="text"
+            disabled={saving}
             value={form.topic}
             onChange={(event) => onEdit({ ...form, topic: event.target.value })}
             className={FIELD}
@@ -187,6 +188,7 @@ function CorrectionForm({ form, state, error, onEdit, onSubmit }: CorrectionProp
             id={summaryId}
             name="summary"
             rows={3}
+            disabled={saving}
             value={form.summary}
             onChange={(event) => onEdit({ ...form, summary: event.target.value })}
             className={FIELD}
@@ -203,6 +205,7 @@ function CorrectionForm({ form, state, error, onEdit, onSubmit }: CorrectionProp
             id={urlId}
             name="sourceUrl"
             type="url"
+            disabled={saving}
             aria-describedby={`${urlId}-hint`}
             value={form.sourceUrl}
             onChange={(event) => onEdit({ ...form, sourceUrl: event.target.value })}
@@ -314,6 +317,7 @@ export function WorkflowComposer({ workspaceId }: { workspaceId: string }) {
   const [correction, setCorrection] = useState<CorrectionForm>(emptyCorrection);
   const [correctionState, setCorrectionState] = useState<CorrectionState>("idle");
   const [correctionError, setCorrectionError] = useState<string | null>(null);
+  const requestGenRef = useRef(0);
 
   /** A new recommendation replaces the one on screen and resets the form around its topic. */
   function show(next: ContentRecommendation) {
@@ -324,6 +328,7 @@ export function WorkflowComposer({ workspaceId }: { workspaceId: string }) {
   }
 
   async function start(workflow: WorkflowKey) {
+    const gen = ++requestGenRef.current;
     setState("starting");
     setNote(null);
     setRecommendation(null);
@@ -333,10 +338,12 @@ export function WorkflowComposer({ workspaceId }: { workspaceId: string }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ workspaceId, workflow }),
       });
+      if (gen !== requestGenRef.current) return;
       if (!res.ok) throw new Error(String(res.status));
       const action = nextComposerAction(
         (await res.json()) as WorkflowStartResult,
       );
+      if (gen !== requestGenRef.current) return;
       if (action.kind === "note") {
         setNote(action.note);
         setState("idle");
@@ -350,27 +357,36 @@ export function WorkflowComposer({ workspaceId }: { workspaceId: string }) {
       // Dispatched: reload so the console's scan section shows the new run.
       window.location.reload();
     } catch {
+      if (gen !== requestGenRef.current) return;
       setState("error");
     }
   }
 
   /** Saves the founder's redirect, then shows the recommendation that follows from it. */
   async function saveCorrection() {
-    if (!recommendation) return;
+    if (!recommendation || correctionState === "saving") return;
     const request = buildCorrectionRequest({ workspaceId, recommendation, form: correction });
     if (!request.ok) {
       setCorrectionState("error");
       setCorrectionError(request.error);
       return;
     }
+    const gen = ++requestGenRef.current;
     setCorrectionState("saving");
     setCorrectionError(null);
     try {
       const refreshed = await submitCorrection(fetch, request.body);
+      if (gen !== requestGenRef.current) return;
       setRecommendation(refreshed);
       setCorrection(emptyCorrection(refreshed));
       setCorrectionState("saved");
     } catch (error) {
+      if (gen !== requestGenRef.current) return;
+      // If append succeeded and only the refresh failed, clear the draft so
+      // clicking again cannot accidentally double-post the saved correction.
+      if (error instanceof CorrectionSubmitError && error.stage === "refresh") {
+        setCorrection(emptyCorrection(recommendation));
+      }
       setCorrectionState("error");
       setCorrectionError(correctionFailureMessage(error));
     }
