@@ -124,11 +124,16 @@ async function lexicalCandidates(
     const rows = await getDb().execute(sql`
       select c.id, c.evidence_id, c.ordinal, c.heading_path, c.text, c.start_offset, c.end_offset,
              e.title, e.source, e.external_id, e.content_hash, e.url, e.expires_at,
-             ts_rank(to_tsvector('english', c.text), plainto_tsquery('english', ${query})) as score
+             ts_rank(
+               to_tsvector('english', c.text) || to_tsvector('english', coalesce(e.title, '') || ' ' || coalesce(c.heading_path, '')),
+               plainto_tsquery('english', ${query})
+             ) as score
       from evidence_chunks c
       join evidence e on e.id = c.evidence_id and e.workspace_id = c.workspace_id
       where c.workspace_id = ${workspaceId}
-        and to_tsvector('english', c.text) @@ plainto_tsquery('english', ${query})
+        and (
+          to_tsvector('english', c.text) || to_tsvector('english', coalesce(e.title, '') || ' ' || coalesce(c.heading_path, ''))
+        ) @@ plainto_tsquery('english', ${query})
         and (e.expires_at is null or e.expires_at > now())
       order by score desc, c.ordinal asc
       limit ${MAX_CANDIDATES}
@@ -142,11 +147,16 @@ async function lexicalCandidates(
     const rows = await getDb().execute(sql`
       select c.id, c.evidence_id, c.ordinal, c.heading_path, c.text,
              e.title, e.source, e.external_id, e.content_hash, e.url,
-             ts_rank(to_tsvector('english', c.text), plainto_tsquery('english', ${query})) as score
+             ts_rank(
+               to_tsvector('english', c.text) || to_tsvector('english', coalesce(e.title, '') || ' ' || coalesce(c.heading_path, '')),
+               plainto_tsquery('english', ${query})
+             ) as score
       from evidence_chunks c
       join evidence e on e.id = c.evidence_id and e.workspace_id = c.workspace_id
       where c.workspace_id = ${workspaceId}
-        and to_tsvector('english', c.text) @@ plainto_tsquery('english', ${query})
+        and (
+          to_tsvector('english', c.text) || to_tsvector('english', coalesce(e.title, '') || ' ' || coalesce(c.heading_path, ''))
+        ) @@ plainto_tsquery('english', ${query})
       order by score desc, c.ordinal asc
       limit ${MAX_CANDIDATES}
     `);

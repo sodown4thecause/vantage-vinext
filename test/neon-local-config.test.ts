@@ -24,12 +24,15 @@ describe("configureLocalNeonFetch", () => {
     expect(neonConfig.fetchEndpoint).toBe("http://127.0.0.1:4444/sql");
   });
 
-  it("rejects non-loopback endpoints so test DB credentials are never sent remotely", () => {
-    expect(() =>
-      configureLocalNeonFetch({
-        NEON_LOCAL_FETCH_ENDPOINT: "https://evil.example.com/sql",
-      }),
-    ).toThrow(/loopback/i);
+  it("rejects non-loopback and public-DNS endpoints so test DB credentials are never sent remotely", () => {
+    for (const bad of [
+      "https://evil.example.com/sql",
+      "http://db.localtest.me:4444/sql",
+    ]) {
+      expect(() =>
+        configureLocalNeonFetch({ NEON_LOCAL_FETCH_ENDPOINT: bad }),
+      ).toThrow(/loopback/i);
+    }
     expect(neonConfig.fetchEndpoint).toBe(originalFetchEndpoint);
   });
 });
