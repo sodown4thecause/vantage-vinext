@@ -1,12 +1,26 @@
 import { appendLedgerEntry, readActiveLedger, readLedgerEntry } from "@/lib/ledger/store";
 import { ledgerTopic, type LedgerEntry } from "@/lib/ledger/types";
 
+/** Which kind of ledger entry redirected a recommendation. */
+export type ProvenanceKind = "correction" | "competitor_event";
+
+export type ProvenanceCitation = {
+  label: string;
+  sourceUrl: string;
+  ledgerEntryId: string;
+  kind: ProvenanceKind;
+  /** The ledger entry's own summary: the evidence behind the redirect. */
+  summary: string;
+};
+
 export type ContentRecommendation = {
   action: "baseline" | "pivot" | "skip";
   message: string;
   ledgerConflicts: number;
-  provenance: { label: string; sourceUrl: string; ledgerEntryId: string }[];
+  provenance: ProvenanceCitation[];
   decisionId?: string;
+  /** Ledger topic the redirect is about; absent on the zero-conflict baseline. */
+  topic?: string;
 };
 
 function recommendationFor(source?: LedgerEntry, decisionId?: string): ContentRecommendation {
@@ -29,7 +43,10 @@ function recommendationFor(source?: LedgerEntry, decisionId?: string): ContentRe
       label: `${correction ? "Founder correction" : "Pivoted"}: ${source.summary} [ledger ${source.id}]`,
       sourceUrl: source.sourceUrl,
       ledgerEntryId: source.id,
+      kind: correction ? "correction" : "competitor_event",
+      summary: source.summary,
     }],
+    topic: source.topic,
     ...(decisionId ? { decisionId } : {}),
   };
 }
