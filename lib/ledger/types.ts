@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export const ledgerKind = z.enum(["competitor_event", "decision", "correction", "profile_fact", "outcome"]);
-const outcomeSignal = z.enum(["op_confirmed_fix", "thank_you", "upvote"]);
+export const outcomeSignal = z.enum(["op_confirmed_fix", "thank_you", "upvote"]);
 const ledgerWriter = z.enum(["workflow:gtm", "workflow:visibility", "workflow:content", "founder", "system"]);
 
 export const ledgerTopic = z.string().trim().min(1).max(200).transform(topic => topic.toLowerCase());
