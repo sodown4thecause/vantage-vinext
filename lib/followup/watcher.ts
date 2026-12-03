@@ -110,8 +110,10 @@ export function evaluateFollowUpCheck(
     const label = classify(watch, reply);
     if (!label) continue;
     const citation = { replyId: reply.id, permalink: canonicalizePermalink(reply.permalink) };
+    // `op_confirmed_fix` is both a nudge and an outcome; thanks is an outcome only.
+    const outcome = label === "op_confirmed_fix" || label === "thank_you" ? label : undefined;
     if (label !== "thank_you") nudges.push({ signal: label, ...citation });
-    if (!carried.has(label)) carried.set(label, { signal: label, ...citation });
+    if (outcome && !carried.has(outcome)) carried.set(outcome, { signal: outcome, ...citation });
   }
 
   const outcomes: FollowUpObservation[] = [];
