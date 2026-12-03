@@ -1,0 +1,14 @@
+docs/research-and-launch-plan.md
+  h_8caffbe5526538 1-109
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9fe5548cf0653f5d3b04aa78a0d021f7966638e4",
+  "prompts": {},
+  "humans": {
+    "h_8caffbe5526538": {
+      "author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}

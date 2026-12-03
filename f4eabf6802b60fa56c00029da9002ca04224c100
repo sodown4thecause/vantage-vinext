@@ -1,0 +1,49 @@
+test/verify-claims.test.ts
+  h_8caffbe5526538 1-180
+lib/agents/orchestrator.ts
+  h_8caffbe5526538 1,4,6-7,43-98
+lib/agents/handoffs.ts
+  h_8caffbe5526538 1-229
+skills/vantage/SKILL.md
+  h_8caffbe5526538 50-51,79-86
+test/home-page.test.ts
+  h_8caffbe5526538 43-50
+lib/rag/verify-claims.ts
+  h_8caffbe5526538 1-274
+lib/agent/mcp/tools.ts
+  h_8caffbe5526538 5-9,15-19,221-377
+test/mcp-route.test.ts
+  h_8caffbe5526538 111,117
+app/page.tsx
+  h_8caffbe5526538 8,12,16,20-39,60-64,93-151
+test/agent-handoffs.test.ts
+  h_8caffbe5526538 1-118
+content/blog/client-zero.mdx
+  h_8caffbe5526538 3,10-84
+app/globals.css
+  h_8caffbe5526538 3-10,12-14,16-18
+test/mcp-tools.test.ts
+  h_8caffbe5526538 66,69,74,81-137,217-223
+skills/vantage/references/story-interview.md
+  h_8caffbe5526538 1-18,30-50
+  h_8caffbe5526538 19-29
+app/api/evidence/verify/route.ts
+  h_8caffbe5526538 1-81
+lib/evals/agent-benchmark.ts
+  h_8caffbe5526538 1-428
+lib/rag/models.ts
+  h_8caffbe5526538 21-42
+test/agent-benchmark.test.ts
+  h_8caffbe5526538 1-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f4eabf6802b60fa56c00029da9002ca04224c100",
+  "prompts": {},
+  "humans": {
+    "h_8caffbe5526538": {
+      "author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}

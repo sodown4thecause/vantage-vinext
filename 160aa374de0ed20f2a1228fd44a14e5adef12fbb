@@ -1,0 +1,22 @@
+drizzle/pending/0004_exemplars.sql
+  h_8caffbe5526538 6-9,26-27
+lib/db/schema.ts
+  h_8caffbe5526538 27,29,449-458
+lib/exemplars/retrieval.ts
+  h_8caffbe5526538 12,54
+lib/exemplars/types.ts
+  h_8caffbe5526538 31-37,51,102,132
+test/exemplar-schema-alignment.test.ts
+  h_8caffbe5526538 1-123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "160aa374de0ed20f2a1228fd44a14e5adef12fbb",
+  "prompts": {},
+  "humans": {
+    "h_8caffbe5526538": {
+      "author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+docs/founder-pilot.md
+  h_8caffbe5526538 1-72
+docs/product-frame.md
+  h_8caffbe5526538 1,9-22,49,51,64,67-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d8a48bb7601be5516d2cab05f677584daf921123",
+  "prompts": {},
+  "humans": {
+    "h_8caffbe5526538": {
+      "author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,41 @@
+lib/agents/handoffs.ts
+  h_8caffbe5526538 1-229
+test/mcp-route.test.ts
+  h_8caffbe5526538 111,117
+test/agent-handoffs.test.ts
+  h_8caffbe5526538 1-118
+test/home-page.test.ts
+  h_8caffbe5526538 43-50
+lib/agents/orchestrator.ts
+  h_8caffbe5526538 1,4,6-7,43-98
+test/verify-claims.test.ts
+  h_8caffbe5526538 1-180
+lib/rag/verify-claims.ts
+  h_8caffbe5526538 1-274
+test/mcp-tools.test.ts
+  h_8caffbe5526538 66,69,74,81-137,217-223
+app/api/evidence/verify/route.ts
+  h_8caffbe5526538 1-81
+skills/vantage/SKILL.md
+  h_8caffbe5526538 50-51,79-81,84-86
+  h_8caffbe5526538 82-83
+lib/agent/mcp/tools.ts
+  h_8caffbe5526538 5-9,15-19,221-377
+app/globals.css
+  h_8caffbe5526538 3-10,12-14,16-18
+app/page.tsx
+  h_8caffbe5526538 8,12,16,20-39,60-64,93-151
+skills/vantage/references/story-interview.md
+  h_8caffbe5526538 1-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c33d1a04aae0c12073dabee597cf139f2798dcd6",
+  "prompts": {},
+  "humans": {
+    "h_8caffbe5526538": {
+      "author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}

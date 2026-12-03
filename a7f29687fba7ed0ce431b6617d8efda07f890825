@@ -1,0 +1,38 @@
+app/api/workspace/orchestrator/route.ts
+  h_8caffbe5526538 1-55
+app/workspace/composer.tsx
+  h_8caffbe5526538 1-123
+app/workspace/page.tsx
+  h_8caffbe5526538 17,102-103
+lib/agents/orchestrator.ts
+  h_8caffbe5526538 3-8,11,19-26,78-198
+lib/workflows/catalog.ts
+  h_8caffbe5526538 1-129
+test/orchestrator-route-scan-failed.test.ts
+  h_8caffbe5526538 1-37
+test/orchestrator-route.contract.test.ts
+  h_8caffbe5526538 1-102
+test/workers/entry.ts
+  h_8caffbe5526538 13,15
+test/workers/orchestrator.test.ts
+  h_8caffbe5526538 1-127
+test/workflow-composer.test.ts
+  h_8caffbe5526538 1-95
+test/workflows-catalog.test.ts
+  h_8caffbe5526538 1-111
+test/workspace-page.test.ts
+  h_8caffbe5526538 17-28
+vitest.workers.config.ts
+  h_8caffbe5526538 26-29,35-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a7f29687fba7ed0ce431b6617d8efda07f890825",
+  "prompts": {},
+  "humans": {
+    "h_8caffbe5526538": {
+      "author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}
