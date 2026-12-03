@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FollowUpReply, FollowUpWatch } from "@/lib/followup/types";
 import { DEV_WORKSPACE_ID } from "@/lib/workspace/access";
 
@@ -40,7 +40,10 @@ function reply(overrides: Partial<FollowUpReply> = {}): FollowUpReply {
   };
 }
 
-beforeEach(() => vi.stubEnv("VANTAGE_BACKEND", "memory"));
+beforeEach(async () => {
+  vi.stubEnv("VANTAGE_BACKEND", "memory");
+  (await import("@/lib/followup/store")).resetFollowUpMemoryStore();
+});
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.useRealTimers();
@@ -166,4 +169,166 @@ it("cites the reply that carried each outcome", () => {
     reply({ id: "b", body: "Thank you!" }),
   ], { now: NOW });
   expect(twice.outcomes).toEqual([{ signal: "thank_you", replyId: "a", permalink: "https://news.ycombinator.com/item?id=200" }]);
+});
+
+describe("follow-up store (memory backend)", () => {
+  const EXPIRES_ISO = new Date(EXPIRES_AT).toISOString();
+  const registered = (permalink: string, postedAt = POSTED_AT) => ({ permalink, postedAt });
+
+  it("registers a seven-day watch under the canonical permalink", async () => {
+    const { registerFollowUpWatch } = await import("@/lib/followup/store");
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    const { watch, created } = registerFollowUpWatch(DEV_WORKSPACE_ID, {
+      permalink: `${REPLY_URL}&utm_source=chat#105`,
+      postedAt: POSTED_AT,
+    });
+    expect(created).toBe(true);
+    expect(watch).toEqual({
+      id: expect.any(String),
+      workspaceId: DEV_WORKSPACE_ID,
+      permalink: REPLY_URL,
+      // Without an explicit thread the registered reply is the thread.
+      threadPermalink: REPLY_URL,
+      postedAt: POSTED_AT,
+      expiresAt: EXPIRES_ISO,
+      status: "active",
+      outcomes: {},
+      createdAt: new Date(NOW).toISOString(),
+    });
+    expect(registerFollowUpWatch(DEV_WORKSPACE_ID, {
+      permalink: "https://news.ycombinator.com/item?id=106", threadPermalink: THREAD_URL, postedAt: POSTED_AT,
+    }).watch.threadPermalink).toBe(THREAD_URL);
+  });
+
+  it("dedupes by workspace and canonical permalink, keeping the first watch", async () => {
+    const { registerFollowUpWatch } = await import("@/lib/followup/store");
+    const first = registerFollowUpWatch(DEV_WORKSPACE_ID, registered(REPLY_URL));
+    const replay = registerFollowUpWatch(DEV_WORKSPACE_ID, {
+      permalink: `${REPLY_URL}&utm_source=chat#105`,
+      postedAt: "2026-12-02T00:00:00Z",
+    });
+    expect(replay).toEqual({ watch: first.watch, created: false });
+    // The same reply in another workspace, and another reply in this one, are new watches.
+    expect(registerFollowUpWatch(OTHER, registered(REPLY_URL)).created).toBe(true);
+    expect(registerFollowUpWatch(DEV_WORKSPACE_ID, registered("https://news.ycombinator.com/item?id=106")).created)
+      .toBe(true);
+  });
+
+  it("lists only active watches, soonest expiring first", async () => {
+    const { registerFollowUpWatch, listActiveFollowUpWatches, markFollowUpHandled } =
+      await import("@/lib/followup/store");
+    const ws = crypto.randomUUID();
+    const a = registerFollowUpWatch(ws, registered("https://example.com/a")).watch;
+    const expired = registerFollowUpWatch(ws, registered("https://example.com/b", "2026-11-20T00:00:00Z")).watch;
+    const c = registerFollowUpWatch(ws, registered("https://example.com/c", "2026-12-02T00:00:00Z")).watch;
+    markFollowUpHandled(ws, a.id);
+    expect(listActiveFollowUpWatches(ws, NOW).map(active => active.id)).toEqual([c.id]);
+    expect(listActiveFollowUpWatches(ws, Date.parse("2026-12-09T00:00:00Z"))).toEqual([]);
+    expect(listActiveFollowUpWatches(OTHER, NOW)).toEqual([]);
+    expect(expired.expiresAt).toBe("2026-11-27T00:00:00.000Z");
+  });
+
+  it("marks a watch handled once, keeping the first handledAt", async () => {
+    const { registerFollowUpWatch, markFollowUpHandled, FollowUpWatchNotFound } =
+      await import("@/lib/followup/store");
+    const ws = crypto.randomUUID();
+    const { watch } = registerFollowUpWatch(ws, registered(REPLY_URL));
+    const handled = markFollowUpHandled(ws, watch.id, NOW);
+    expect(handled).toMatchObject({ status: "handled", handledAt: new Date(NOW).toISOString() });
+    expect(markFollowUpHandled(ws, watch.id, NOW + 5_000)).toEqual(handled);
+    expect(() => markFollowUpHandled(OTHER, watch.id)).toThrow(FollowUpWatchNotFound);
+  });
+
+  it("records each outcome once in the workspace ledger and never appends duplicates on replay", async () => {
+    const { registerFollowUpWatch, checkFollowUpWatch } = await import("@/lib/followup/store");
+    const { readActiveLedger } = await import("@/lib/ledger/store");
+    const ws = crypto.randomUUID();
+    const { watch } = registerFollowUpWatch(ws, { ...registered(REPLY_URL), threadPermalink: THREAD_URL });
+    const replies = [
+      reply({ id: "a", body: "Thanks a lot!", authorIsOp: true, upvotes: 3, permalink: "https://news.ycombinator.com/item?id=201" }),
+      reply({ id: "b", body: "Same here, +1", upvotes: 5 }),
+      reply({ id: "c", body: "That fixed it.", authorIsOp: true, permalink: "https://news.ycombinator.com/item?id=203" }),
+      reply({ id: "d", body: "Does it work offline?" }),
+    ];
+    const outcomes = () => readActiveLedger(ws, { kind: "outcome" })
+      .sort((x, y) => x.outcomeSignal!.localeCompare(y.outcomeSignal!));
+
+    const first = checkFollowUpWatch(ws, watch.id, replies, NOW);
+    expect(first.recorded).toBe(3);
+    expect(first.check.nudges.map(nudge => nudge.signal)).toEqual(["op_confirmed_fix", "direct_question"]);
+    expect(outcomes()).toEqual([
+      expect.objectContaining({
+        kind: "outcome", outcomeSignal: "op_confirmed_fix", workspaceId: ws, writtenBy: "system",
+        sourceUrl: "https://news.ycombinator.com/item?id=203", evidenceRefId: watch.id, topic: "news.ycombinator.com",
+      }),
+      expect.objectContaining({
+        kind: "outcome", outcomeSignal: "thank_you", sourceUrl: "https://news.ycombinator.com/item?id=201",
+        evidenceRefId: watch.id, writtenBy: "system",
+      }),
+      expect.objectContaining({
+        kind: "outcome", outcomeSignal: "upvote", sourceUrl: REPLY_URL, evidenceRefId: watch.id,
+        writtenBy: "system", summary: expect.stringContaining("8 upvotes"),
+      }),
+    ]);
+    // Summaries use fixed wording: no community reply text reaches the ledger.
+    for (const entry of outcomes()) {
+      expect(entry.summary).not.toMatch(/that fixed it|thanks a lot|same here/i);
+    }
+    expect(Object.keys(first.watch.outcomes).sort()).toEqual(["op_confirmed_fix", "thank_you", "upvote"]);
+    expect(outcomes().map(entry => entry.id).sort())
+      .toEqual(Object.values(first.watch.outcomes).map(outcome => outcome.ledgerEntryId).sort());
+
+    const replay = checkFollowUpWatch(ws, watch.id, replies, NOW + 60_000);
+    expect(replay).toMatchObject({ recorded: 0, watch: first.watch });
+    // A different thank-you reply is the same outcome for this watch, not a second entry.
+    const later = checkFollowUpWatch(ws, watch.id, [reply({ id: "z", body: "Thank you!" })], NOW + 120_000);
+    expect(later.recorded).toBe(0);
+    expect(outcomes()).toHaveLength(3);
+  });
+
+  it("records nothing for a handled or expired watch", async () => {
+    const { registerFollowUpWatch, checkFollowUpWatch, markFollowUpHandled } = await import("@/lib/followup/store");
+    const { readActiveLedger } = await import("@/lib/ledger/store");
+    const ws = crypto.randomUUID();
+    const replies = [reply({ body: "That fixed it.", authorIsOp: true }), reply({ body: "Does it work?" })];
+    const handled = registerFollowUpWatch(ws, registered("https://example.com/h")).watch;
+    markFollowUpHandled(ws, handled.id);
+    expect(checkFollowUpWatch(ws, handled.id, replies, NOW)).toMatchObject({
+      recorded: 0, check: { status: "handled", nudges: [], outcomes: [] },
+    });
+    const expired = registerFollowUpWatch(ws, registered("https://example.com/e", "2026-11-20T00:00:00Z")).watch;
+    expect(checkFollowUpWatch(ws, expired.id, replies, NOW)).toMatchObject({
+      recorded: 0, check: { status: "expired", nudges: [], outcomes: [] },
+    });
+    expect(readActiveLedger(ws, { kind: "outcome" })).toEqual([]);
+  });
+
+  it("returns defensive copies", async () => {
+    const { registerFollowUpWatch, listActiveFollowUpWatches } = await import("@/lib/followup/store");
+    const { watch } = registerFollowUpWatch(DEV_WORKSPACE_ID, registered(REPLY_URL));
+    watch.status = "handled";
+    watch.outcomes.op_confirmed_fix = { ledgerEntryId: "forged", recordedAt: POSTED_AT };
+    expect(watch.permalink).toBe(REPLY_URL);
+    const listed = listActiveFollowUpWatches(DEV_WORKSPACE_ID, NOW);
+    listed[0]!.permalink = "mutated";
+    expect(listActiveFollowUpWatches(DEV_WORKSPACE_ID, NOW)).toEqual([
+      expect.objectContaining({ permalink: REPLY_URL, status: "active", outcomes: {} }),
+    ]);
+  });
+
+  it("refuses on a non-memory backend until migration 0007 is approved", async () => {
+    const { registerFollowUpWatch, listActiveFollowUpWatches, markFollowUpHandled, checkFollowUpWatch } =
+      await import("@/lib/followup/store");
+    vi.stubEnv("VANTAGE_BACKEND", "neon");
+    const ws = crypto.randomUUID();
+    const id = crypto.randomUUID();
+    const calls = [
+      () => registerFollowUpWatch(ws, registered(REPLY_URL)),
+      () => listActiveFollowUpWatches(ws),
+      () => markFollowUpHandled(ws, id),
+      () => checkFollowUpWatch(ws, id, []),
+    ];
+    for (const call of calls) expect(call).toThrow(/0007/);
+  });
 });

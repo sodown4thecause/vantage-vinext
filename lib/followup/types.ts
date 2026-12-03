@@ -40,7 +40,7 @@ export const permalinkSchema = z.string().trim().min(1).max(2048).transform((raw
 });
 
 const postedAtSchema = z.iso.datetime({ offset: true }).refine(
-  value => !Number.isNaN(new Date(Date.parse(value) + FOLLOW_UP_WINDOW_MS)).getTime(),
+  value => !Number.isNaN(new Date(Date.parse(value) + FOLLOW_UP_WINDOW_MS).getTime()),
   "postedAt is too far from now to start a seven-day watch",
 );
 
