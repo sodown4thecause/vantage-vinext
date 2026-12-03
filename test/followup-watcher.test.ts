@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { getTableColumns } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FollowUpReply, FollowUpWatch } from "@/lib/followup/types";
 import { DEV_WORKSPACE_ID } from "@/lib/workspace/access";
@@ -342,5 +344,36 @@ describe("follow-up store (memory backend)", () => {
       () => checkFollowUpWatch(ws, id, []),
     ];
     for (const call of calls) expect(call).toThrow(/0007/);
+  });
+});
+
+describe("pinned migration 0007", () => {
+  const pending = () => readFileSync("drizzle/pending/0007_followups.sql", "utf8");
+
+  /** Column names of one drizzle-kit `CREATE TABLE "name" (...)` statement. */
+  function sqlColumns(sql: string, table: string): string[] {
+    const start = sql.indexOf(`CREATE TABLE "${table}" (`);
+    expect(start).toBeGreaterThanOrEqual(0);
+    const body = sql.slice(start, sql.indexOf(");", start));
+    return [...body.matchAll(/^\t"([a-z0-9_]+)"/gm)].map(match => match[1]!);
+  }
+
+  it("stays outside the migration journal, so no migrator applies it", () => {
+    expect(pending()).toMatch(/CREATE TABLE "followup_watches"/);
+    const journal = readFileSync("drizzle/meta/_journal.json", "utf8");
+    expect(journal).not.toContain("0007_followups");
+    expect(journal).not.toContain("followup");
+  });
+
+  it("matches the Drizzle table column for column and dedupes per workspace + permalink", async () => {
+    const sql = pending();
+    const { followupWatches } = await import("@/lib/db/schema");
+    expect(sqlColumns(sql, "followup_watches").sort()).toEqual(
+      Object.values(getTableColumns(followupWatches)).map(column => column.name).sort(),
+    );
+    expect(sql).toMatch(/CREATE UNIQUE INDEX "followup_watches_workspace_permalink_uidx" ON "followup_watches" \("workspace_id", "permalink"\)/);
+    expect(sql).toMatch(/"workspace_id" uuid NOT NULL,/);
+    expect(sql).toMatch(/FOREIGN KEY \("workspace_id"\) REFERENCES "public"\."workspaces" \("id"\) ON DELETE cascade/);
+    expect(sql).toContain("--> statement-breakpoint");
   });
 });

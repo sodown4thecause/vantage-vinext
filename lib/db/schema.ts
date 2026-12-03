@@ -28,6 +28,7 @@ import type {
 } from "../exemplars/types";
 import type { LedgerEntry } from "../ledger/types";
 import type { SkipReason } from "../gate/abstention-gate";
+import type { FollowUpWatch } from "../followup/types";
 import type {
   BlindLabel,
   EvalArm,
@@ -641,5 +642,31 @@ export const workspaceLedger = pgTable(
       foreignColumns: [table.workspaceId, table.id],
     }),
     index("workspace_ledger_workspace_created_idx").on(table.workspaceId, table.createdAt),
+  ],
+);
+
+/** Slice B follow-up watches. SQL stays in drizzle/pending until migration approval. */
+export const followupWatches = pgTable(
+  "followup_watches",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    /** Canonical founder reply permalink; one watch per workspace + permalink. */
+    permalink: text("permalink").notNull(),
+    threadPermalink: text("thread_permalink").notNull(),
+    postedAt: timestamp("posted_at", { withTimezone: true }).notNull(),
+    /** posted_at + 7 days; `expired` is derived from it, never stored. */
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    status: text("status").$type<FollowUpWatch["status"]>().notNull(),
+    handledAt: timestamp("handled_at", { withTimezone: true }),
+    /** Outcome signal → ledger entry id: the record that keeps outcome writes idempotent. */
+    outcomes: jsonb("outcomes").$type<FollowUpWatch["outcomes"]>().notNull().default({}),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("followup_watches_workspace_permalink_uidx").on(table.workspaceId, table.permalink),
+    index("followup_watches_workspace_status_idx").on(table.workspaceId, table.status, table.expiresAt),
   ],
 );
