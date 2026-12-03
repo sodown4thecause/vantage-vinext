@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { appendLedgerEntry, InvalidLedgerSupersession, readActiveLedger } from "@/lib/ledger/store";
+import { appendLedgerEntryAsync, InvalidLedgerSupersession, readActiveLedgerAsync } from "@/lib/ledger/store";
 import { ledgerEntryInput, ledgerKind, ledgerTimestamp, ledgerTopic } from "@/lib/ledger/types";
 import { authorizeWorkspace } from "@/lib/workspace/access";
 
@@ -30,7 +30,7 @@ export async function GET(req: Request): Promise<Response> {
     if (!authorization.ok) {
       return Response.json({ error: "forbidden" }, { status: authorization.status });
     }
-    const entries = readActiveLedger(authorization.workspaceId, filters);
+    const entries = await readActiveLedgerAsync(authorization.workspaceId, filters);
     console.info("workspace_ledger", { operation: "read", count: entries.length });
     return Response.json({ entries }, { headers: { "cache-control": "no-store" } });
   } catch {
@@ -47,7 +47,7 @@ export async function POST(req: Request): Promise<Response> {
     if (!authorization.ok) {
       return Response.json({ error: "forbidden" }, { status: authorization.status });
     }
-    const entry = appendLedgerEntry(authorization.workspaceId, input);
+    const entry = await appendLedgerEntryAsync(authorization.workspaceId, input);
     console.info("workspace_ledger", { operation: "append", count: 1 });
     return Response.json({ entry }, { status: 201 });
   } catch (error) {

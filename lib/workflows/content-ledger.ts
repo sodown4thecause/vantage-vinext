@@ -1,5 +1,9 @@
-import { appendLedgerEntry, readActiveLedger, readLedgerEntry } from "@/lib/ledger/store";
-import { ledgerTopic, type LedgerEntry } from "@/lib/ledger/types";
+import {
+  appendLedgerEntry, appendLedgerEntryAsync, readActiveLedger, readActiveLedgerAsync,
+  readLedgerEntry, readLedgerEntryAsync,
+} from "@/lib/ledger/store";
+import { memoryBackend } from "@/lib/workspace/access";
+import { ledgerTopic, type LedgerEntry, type LedgerEntryInput } from "@/lib/ledger/types";
 
 /** Which kind of ledger entry redirected a recommendation. */
 export type ProvenanceKind = "correction" | "competitor_event";
@@ -60,6 +64,21 @@ function matchesCorrectionTopic(workspaceId: string, correction: LedgerEntry, to
   return false;
 }
 
+function isDecisionFor(entry: LedgerEntry, source: LedgerEntry): boolean {
+  return entry.writtenBy === "workflow:content" && entry.evidenceRefId === source.id;
+}
+
+function decisionInput(source: LedgerEntry, summary: string): LedgerEntryInput {
+  return {
+    kind: "decision",
+    topic: source.topic,
+    summary,
+    sourceUrl: source.sourceUrl,
+    evidenceRefId: source.id,
+    writtenBy: "workflow:content",
+  };
+}
+
 export function recommendContent(workspaceId: string, proposedTopic?: string): ContentRecommendation {
   const topic = proposedTopic === undefined ? undefined : ledgerTopic.parse(proposedTopic);
   // A correction can move a decision to another topic, so inspect active corrections across topics.
@@ -73,17 +92,8 @@ export function recommendContent(workspaceId: string, proposedTopic?: string): C
     const existingDecision = readActiveLedger(workspaceId, {
       kind: "decision",
       topic: source.topic,
-    }).find(
-      entry => entry.writtenBy === "workflow:content" && entry.evidenceRefId === source.id,
-    );
-    const decision = existingDecision ?? appendLedgerEntry(workspaceId, {
-      kind: "decision",
-      topic: source.topic,
-      summary: recommendation.message,
-      sourceUrl: source.sourceUrl,
-      evidenceRefId: source.id,
-      writtenBy: "workflow:content",
-    });
+    }).find(entry => isDecisionFor(entry, source));
+    const decision = existingDecision ?? appendLedgerEntry(workspaceId, decisionInput(source, recommendation.message));
     recommendation.decisionId = decision.id;
   }
   return recommendation;
@@ -96,6 +106,46 @@ export function replayContentRecommendation(
 ): ContentRecommendation {
   if (!references.sourceId) return recommendationFor();
   const source = readLedgerEntry(workspaceId, references.sourceId);
+  if (!source) throw new Error("Recorded workspace ledger citation is unavailable");
+  return recommendationFor(source, references.decisionId);
+}
+
+async function matchesCorrectionTopicAsync(workspaceId: string, correction: LedgerEntry, topic: string): Promise<boolean> {
+  let entry: LedgerEntry | undefined = correction;
+  while (entry) {
+    if (entry.topic === topic) return true;
+    entry = entry.supersedesId ? await readLedgerEntryAsync(workspaceId, entry.supersedesId) : undefined;
+  }
+  return false;
+}
+
+export async function recommendContentAsync(workspaceId: string, proposedTopic?: string): Promise<ContentRecommendation> {
+  if (memoryBackend()) return recommendContent(workspaceId, proposedTopic);
+
+  const topic = proposedTopic === undefined ? undefined : ledgerTopic.parse(proposedTopic);
+  const active = await readActiveLedgerAsync(workspaceId);
+  for (const source of active) {
+    if (source.kind === "correction" && source.writtenBy === "founder" &&
+        (topic === undefined || await matchesCorrectionTopicAsync(workspaceId, source, topic))) {
+      return recommendationFor(source);
+    }
+    if (source.kind === "competitor_event" && (topic === undefined || source.topic === topic)) {
+      const recommendation = recommendationFor(source);
+      const decision = active.find(entry =>
+        entry.kind === "decision" && entry.topic === source.topic && isDecisionFor(entry, source)
+      ) ?? await appendLedgerEntryAsync(workspaceId, decisionInput(source, recommendation.message));
+      return { ...recommendation, decisionId: decision.id };
+    }
+  }
+  return recommendationFor();
+}
+
+export async function replayContentRecommendationAsync(
+  workspaceId: string,
+  references: { sourceId?: string; decisionId?: string },
+): Promise<ContentRecommendation> {
+  if (!references.sourceId) return recommendationFor();
+  const source = await readLedgerEntryAsync(workspaceId, references.sourceId);
   if (!source) throw new Error("Recorded workspace ledger citation is unavailable");
   return recommendationFor(source, references.decisionId);
 }
