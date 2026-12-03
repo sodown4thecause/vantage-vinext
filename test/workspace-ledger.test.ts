@@ -5,6 +5,7 @@ import { DEV_WORKSPACE_ID } from "@/lib/workspace/access";
 
 const OTHER = "00000000-0000-4000-8000-000000000002";
 const session = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/db/client", () => ({ getDb: () => { throw new Error("Database unavailable"); } }));
 vi.mock("@/lib/auth/session", () => ({ getSessionUser: session }));
 
 const input = {
@@ -40,7 +41,7 @@ it("isolates workspaces and rejects foreign supersession", async () => {
   expect(await res.json()).toEqual({ error: "invalid_supersedes_id" });
 });
 
-it("uses workspace authorization and fails closed for authenticated non-memory requests", async () => {
+it("uses workspace authorization and fails closed when the database is unavailable", async () => {
   const { GET, POST } = await import("@/app/api/workspace/ledger/route");
   expect((await GET(request("GET", OTHER))).status).toBe(403);
   expect((await POST(request("POST", OTHER))).status).toBe(403);

@@ -1,12 +1,13 @@
 import { memoryBackend } from "@/lib/workspace/access";
-import { ledgerEntryInput, ledgerTimestamp, ledgerTopic, type LedgerEntry, type LedgerEntryInput } from "./types";
+import { appendNeonLedgerEntry, readActiveNeonLedger, readNeonLedgerEntry } from "./neon-store";
+import { InvalidLedgerSupersession, ledgerEntryInput, ledgerTimestamp, ledgerTopic, type LedgerEntry, type LedgerEntryInput, type LedgerFilters } from "./types";
 
 const workspaces = new Map<string, Map<string, LedgerEntry>>();
 
-export class InvalidLedgerSupersession extends Error {}
+export { InvalidLedgerSupersession };
 
 function workspaceEntries(workspaceId: string) {
-  if (!memoryBackend()) throw new Error("Workspace ledger requires approved migration 0006");
+  if (!memoryBackend()) throw new Error("Use the async ledger store outside memory mode");
   return workspaces.get(workspaceId);
 }
 
@@ -14,7 +15,7 @@ export function appendLedgerEntry(workspaceId: string, input: LedgerEntryInput):
   const existing = workspaceEntries(workspaceId);
   const fields = ledgerEntryInput.parse(input);
   if (fields.supersedesId && !existing?.has(fields.supersedesId)) {
-    throw new InvalidLedgerSupersession("Superseded entry is unavailable in this workspace");
+    throw new InvalidLedgerSupersession();
   }
   const entry = {
     ...fields,
@@ -34,7 +35,7 @@ export function readLedgerEntry(workspaceId: string, id: string): LedgerEntry | 
 
 export function readActiveLedger(
   workspaceId: string,
-  filters: { topic?: string; kind?: LedgerEntry["kind"]; asOf?: string } = {},
+  filters: LedgerFilters = {},
 ): LedgerEntry[] {
   const entries = workspaceEntries(workspaceId);
   const asOf = filters.asOf === undefined ? Date.now() : Date.parse(ledgerTimestamp.parse(filters.asOf));
@@ -49,4 +50,16 @@ export function readActiveLedger(
     (filters.kind === undefined || entry.kind === filters.kind)
   );
   return structuredClone(active.reverse());
+}
+
+export async function appendLedgerEntryAsync(workspaceId: string, input: LedgerEntryInput): Promise<LedgerEntry> {
+  return memoryBackend() ? appendLedgerEntry(workspaceId, input) : appendNeonLedgerEntry(workspaceId, input);
+}
+
+export async function readLedgerEntryAsync(workspaceId: string, id: string): Promise<LedgerEntry | undefined> {
+  return memoryBackend() ? readLedgerEntry(workspaceId, id) : readNeonLedgerEntry(workspaceId, id);
+}
+
+export async function readActiveLedgerAsync(workspaceId: string, filters: LedgerFilters = {}): Promise<LedgerEntry[]> {
+  return memoryBackend() ? readActiveLedger(workspaceId, filters) : readActiveNeonLedger(workspaceId, filters);
 }

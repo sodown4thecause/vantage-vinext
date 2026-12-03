@@ -30,3 +30,11 @@ export type LedgerEntry = z.output<typeof ledgerEntryInput> & {
   workspaceId: string;
   createdAt: string;
 };
+
+export type LedgerFilters = { topic?: string; kind?: LedgerEntry["kind"]; asOf?: string };
+
+export class InvalidLedgerSupersession extends Error {
+  constructor() {
+    super("Superseded entry is unavailable in this workspace");
+  }
+}

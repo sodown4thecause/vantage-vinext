@@ -1,4 +1,5 @@
 import { memoryBackend } from "@/lib/workspace/access";
+import { neonExemplarStore } from "./neon-store";
 import { isSkipReason } from "../gate/abstention-gate";
 import {
   canonicalizePermalink,
@@ -21,9 +22,6 @@ export { canonicalizePermalink };
  * canonical permalink per workspace. Split: a pure function of community +
  * thread, so every comment of a thread lands on one train/holdout side
  * regardless of its postedAt — zero leakage by thread, time or community.
- *
- * shortcut: in-memory Map until Liam approves drizzle/pending/0004_exemplars.sql;
- * then implement ExemplarStore over Neon like lib/workspace/neon-backend.ts.
  */
 
 export class DuplicatePermalinkError extends Error {
@@ -123,6 +121,42 @@ export function exemplarMetrics(views: ExemplarView[]): ExemplarMetrics {
   return metrics;
 }
 
+export function createExemplarView(input: SaveExemplarInput, canonical: string): ExemplarView {
+  // Build the view from named fields only: untrusted extras (upvotes,
+  // score, "quality") can never enter the store or the learning gate.
+  return {
+    id: crypto.randomUUID(),
+    source: {
+      community: input.source.community,
+      threadId: input.source.threadId,
+      permalink: canonical,
+      postedAt: input.source.postedAt,
+    },
+    excerpt: input.excerpt,
+    judgment: input.judgment,
+    why: input.why,
+    tags: input.tags.slice(),
+    consent: {
+      consentToStore: true,
+      useForLearning: input.consent.useForLearning,
+    },
+    policyVersion: input.policyVersion,
+    weakerExcerpt: input.weakerExcerpt ?? null,
+    approvedDraftDiff: input.approvedDraftDiff
+      ? structuredClone(input.approvedDraftDiff)
+      : null,
+    // Slice 2 vocabulary: named, validated fields only — invalid values
+    // from untrusted callers are dropped, never stored.
+    ...(isSkipReason(input.skipReason) ? { skipReason: input.skipReason } : {}),
+    ...(input.targetStage === "gate" || input.targetStage === "brief"
+      ? { targetStage: input.targetStage }
+      : {}),
+    status: "saved",
+    split: splitForThread(input.source.community, input.source.threadId),
+    createdAt: new Date().toISOString(),
+  };
+}
+
 export const memoryExemplarStore: ExemplarStore = {
   // Every read/write returns structuredClone copies: callers must never hold
   // a live reference into the Map, so outside mutation cannot corrupt records.
@@ -140,39 +174,7 @@ export const memoryExemplarStore: ExemplarStore = {
     if (rows(workspaceId).some((view) => view.source.permalink === canonical)) {
       throw new DuplicatePermalinkError(canonical);
     }
-    // Build the view from named fields only: untrusted extras (upvotes,
-    // score, "quality") can never enter the store or the learning gate.
-    const view: ExemplarView = {
-      id: crypto.randomUUID(),
-      source: {
-        community: input.source.community,
-        threadId: input.source.threadId,
-        permalink: canonical,
-        postedAt: input.source.postedAt,
-      },
-      excerpt: input.excerpt,
-      judgment: input.judgment,
-      why: input.why,
-      tags: input.tags.slice(),
-      consent: {
-        consentToStore: true,
-        useForLearning: input.consent.useForLearning,
-      },
-      policyVersion: input.policyVersion,
-      weakerExcerpt: input.weakerExcerpt ?? null,
-      approvedDraftDiff: input.approvedDraftDiff
-        ? structuredClone(input.approvedDraftDiff)
-        : null,
-      // Slice 2 vocabulary: named, validated fields only — invalid values
-      // from untrusted callers are dropped, never stored.
-      ...(isSkipReason(input.skipReason) ? { skipReason: input.skipReason } : {}),
-      ...(input.targetStage === "gate" || input.targetStage === "brief"
-        ? { targetStage: input.targetStage }
-        : {}),
-      status: "saved",
-      split: splitForThread(input.source.community, input.source.threadId),
-      createdAt: new Date().toISOString(),
-    };
+    const view = createExemplarView(input, canonical);
     exemplars.set(workspaceId, [view, ...rows(workspaceId)]);
     return structuredClone(view);
   },
@@ -202,12 +204,6 @@ export const memoryExemplarStore: ExemplarStore = {
   },
 };
 
-/**
- * Neon wiring waits for the pinned migration (drizzle/pending/0004_exemplars.sql,
- * unapplied, listed for Liam). Until then a non-memory backend refuses rather
- * than inventing data; routes turn the throw into 500 request_failed.
- */
 export function getExemplarStore(): ExemplarStore {
-  if (memoryBackend()) return memoryExemplarStore;
-  throw new Error("Exemplar store is not configured: apply the pinned migration first");
+  return memoryBackend() ? memoryExemplarStore : neonExemplarStore;
 }

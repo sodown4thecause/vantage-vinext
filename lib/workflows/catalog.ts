@@ -110,7 +110,7 @@ export type WorkflowStartResult =
  */
 export type WorkflowDispatch = {
   startFirstScan(workspaceId: string): Promise<Extract<WorkflowStartResult, { outcome: "dispatched" } | { ok: false }>>;
-  recommendContent(workspaceId: string, topic?: string): ContentRecommendation;
+  recommendContent(workspaceId: string, topic?: string): ContentRecommendation | Promise<ContentRecommendation>;
 };
 
 /**
@@ -140,7 +140,7 @@ export async function routeWorkflowStart(
       ok: true,
       workflow: "content",
       outcome: "recommended",
-      recommendation: dispatch.recommendContent(input.workspaceId, input.topic),
+      recommendation: await dispatch.recommendContent(input.workspaceId, input.topic),
     };
   }
   return dispatch.startFirstScan(input.workspaceId);

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { ledgerTopic } from "@/lib/ledger/types";
-import { recommendContent } from "@/lib/workflows/content-ledger";
+import { recommendContentAsync } from "@/lib/workflows/content-ledger";
 import { getScanService } from "@/lib/scan";
 import { routeWorkflowStart, WORKFLOW_KEYS } from "@/lib/workflows/catalog";
 import { authorizeWorkspace } from "@/lib/workspace/access";
@@ -42,7 +42,7 @@ export async function POST(req: Request): Promise<Response> {
         const scan = await getScanService().startFirstScan(id, true);
         return { ok: true, workflow: "gtm", outcome: "dispatched", action: "first-scan", scan };
       },
-      recommendContent,
+      recommendContent: recommendContentAsync,
     });
     if (!result.ok) {
       // Unreachable through the zod gate; kept so the shared router stays

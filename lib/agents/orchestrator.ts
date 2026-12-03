@@ -2,7 +2,7 @@ import type { Registry } from "@earendil-works/pi-durable";
 import { FeatureAgent } from "@/lib/agents/feature-agent";
 import type { ScanRequest, ScanResult, ScanSource } from "@/lib/agents/types";
 import { ledgerTopic } from "@/lib/ledger/types";
-import { recommendContent, replayContentRecommendation } from "@/lib/workflows/content-ledger";
+import { recommendContentAsync, replayContentRecommendationAsync } from "@/lib/workflows/content-ledger";
 import {
   isWorkflowKey,
   routeWorkflowStart,
@@ -114,7 +114,7 @@ export class WorkspaceOrchestratorAgent extends FeatureAgent {
           ok: true,
           workflow: "content",
           outcome: "recommended",
-          recommendation: replayContentRecommendation(input.workspaceId, detail.content),
+          recommendation: await replayContentRecommendationAsync(input.workspaceId, detail.content),
           operationId,
         };
       }
@@ -141,7 +141,7 @@ export class WorkspaceOrchestratorAgent extends FeatureAgent {
     try {
       outcome = await routeWorkflowStart({ ...input, topic: topic.data }, {
         startFirstScan: workspaceId => this.dispatchGtmScan(operationId, workspaceId, input.sources),
-        recommendContent,
+        recommendContent: recommendContentAsync,
       });
     } catch (error) {
       // The dispatch itself failed; the run row must not stay "running".
