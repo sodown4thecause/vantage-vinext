@@ -80,6 +80,7 @@ it.each([
   { body: "This is outdated — the API changed in v2.", op: false, expected: "technical_correction" },
   { body: "I disagree, the default timeout is 30s.", op: false, expected: "technical_correction" },
   { body: "Thanks, but it still doesn't work on macOS.", op: true, expected: "technical_correction" },
+  { body: "It works, but the import still fails on Windows.", op: true, expected: "technical_correction" },
   { body: "It doesn't work.", op: true, expected: "technical_correction" },
   { body: "Works like a charm!", op: false, expected: null },
   { body: "+1, same here on Ubuntu.", op: false, expected: null },
