@@ -158,9 +158,6 @@ jobs:
         env:
           PNPM_IGNORE_WARNING: "1"
 
-      - name: Build MCP App document
-        run: pnpm mcp-app:build
-
       - name: Start local Neon HTTP proxy
         run: |
           docker run -d --name neon-proxy --network host \
@@ -182,15 +179,7 @@ jobs:
           exit 1
 
       - name: Run database-backed tests (pgvector:pg18)
-        run: |
-          mapfile -t db_tests < <(grep -rlE "describeWithDb|TEST_DATABASE_URL" test/ --include='*.test.ts' | sort)
-          if [ "${#db_tests[@]}" -eq 0 ]; then
-            echo "No database test files found"
-            exit 1
-          fi
-          echo "Running ${#db_tests[@]} database test files:"
-          printf ' - %s\n' "${db_tests[@]}"
-          pnpm exec vitest run "${db_tests[@]}"
+        run: pnpm test:db
         env:
           TEST_DATABASE_URL: postgres://postgres:postgres@db.localtest.me:5432/vantage_test
           NEON_LOCAL_FETCH_ENDPOINT: http://127.0.0.1:4444/sql
@@ -205,8 +194,9 @@ jobs:
 
   # Browser E2E lane: runs Desktop Chrome + Pixel 7 mobile journeys against the
   # built production Worker via `vite preview` (workerd).
+  # Pinned to ubuntu-24.04 because Playwright 1.58.2 does not support ubuntu26.04.
   e2e:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4

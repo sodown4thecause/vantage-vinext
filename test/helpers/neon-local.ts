@@ -1,6 +1,6 @@
 import { neonConfig } from "@neondatabase/serverless";
 
-const ALLOWED_LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "db.localtest.me"]);
+const ALLOWED_LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost"]);
 
 /**
  * Routes `@neondatabase/serverless` HTTP queries to a local Neon HTTP proxy

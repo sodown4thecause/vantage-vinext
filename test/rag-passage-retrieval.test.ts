@@ -38,12 +38,14 @@ function sqlText(arg: unknown): string {
 const noDense = { embed: async () => [], rerank: async () => null } as const;
 
 describe("chunk-level lexical ranking", () => {
-  it("scores the chunk text, never the parent document's search vector", async () => {
+  it("scores the chunk text plus its title and heading, never the parent document's search vector", async () => {
     execute.mockResolvedValueOnce({ rows: [row()] });
     await retrieve({ workspaceId: "ws", query: "installer" }, noDense);
 
     const sql = sqlText(execute.mock.calls[0]![0]);
     expect(sql).toContain("to_tsvector('english', c.text)");
+    expect(sql).toContain("coalesce(e.title, '')");
+    expect(sql).toContain("coalesce(c.heading_path, '')");
     expect(sql).toContain("plainto_tsquery('english',");
     expect(sql).not.toContain("e.search_vector");
   });
