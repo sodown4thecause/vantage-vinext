@@ -305,7 +305,8 @@ describe("follow-up store (memory backend)", () => {
   });
 
   it("returns defensive copies", async () => {
-    const { registerFollowUpWatch, listActiveFollowUpWatches } = await import("@/lib/followup/store");
+    const { registerFollowUpWatch, listActiveFollowUpWatches, markFollowUpHandled, checkFollowUpWatch } =
+      await import("@/lib/followup/store");
     const { watch } = registerFollowUpWatch(DEV_WORKSPACE_ID, registered(REPLY_URL));
     watch.status = "handled";
     watch.outcomes.op_confirmed_fix = { ledgerEntryId: "forged", recordedAt: POSTED_AT };
@@ -315,6 +316,17 @@ describe("follow-up store (memory backend)", () => {
     expect(listActiveFollowUpWatches(DEV_WORKSPACE_ID, NOW)).toEqual([
       expect.objectContaining({ permalink: REPLY_URL, status: "active", outcomes: {} }),
     ]);
+    // Mutating what mark/check hand back cannot forge stored state either.
+    const stored = markFollowUpHandled(DEV_WORKSPACE_ID, watch.id, NOW);
+    const handled = markFollowUpHandled(DEV_WORKSPACE_ID, watch.id, NOW);
+    handled.handledAt = "forged";
+    handled.outcomes.thank_you = { ledgerEntryId: "forged", recordedAt: POSTED_AT };
+    checkFollowUpWatch(DEV_WORKSPACE_ID, watch.id, []).watch.outcomes.upvote = {
+      ledgerEntryId: "forged", recordedAt: POSTED_AT,
+    };
+    expect(markFollowUpHandled(DEV_WORKSPACE_ID, watch.id, NOW)).toEqual(stored);
+    expect(markFollowUpHandled(DEV_WORKSPACE_ID, watch.id, NOW).outcomes).toEqual({});
+    expect(listActiveFollowUpWatches(DEV_WORKSPACE_ID, NOW)).toEqual([]);
   });
 
   it("refuses on a non-memory backend until migration 0007 is approved", async () => {
