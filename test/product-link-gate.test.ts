@@ -65,6 +65,7 @@ describe("evaluateProductLinkGate — strict exception", () => {
       "url-not-https",
       "url-has-credentials",
       "url-has-tracking-params",
+      "url-not-first-party-docs",
       "multiple-product-links",
       "draft-url-mismatch",
     ]);
@@ -513,5 +514,48 @@ describe("recheckProductLinkAfterChange — invalidation", () => {
     expect(rechecked).not.toBe(first);
     expect(rechecked.allowed).toBe(true);
     expect(recheckProductLinkAfterChange(rechecked, editedInput)).toBe(rechecked);
+  });
+});
+
+describe("first-party docs host & non-homepage enforcement", () => {
+  it("omits bare homepage root URLs instead of specific docs pages", () => {
+    const result = evaluateProductLinkGate(
+      baseInput({
+        candidateUrl: "https://acme.dev/",
+        draftText: "I built this — check https://acme.dev/ for the workaround.",
+      }),
+    );
+    expect(result.allowed).toBe(false);
+    expect(result.failedChecks).toContain("url-not-first-party-docs");
+    expect(result.strippedDraft).not.toContain("acme.dev");
+  });
+
+  it("enforces allowedDocsHosts allowlist when provided and rejects off-host or empty allowlist", () => {
+    const offHost = evaluateProductLinkGate(
+      baseInput({ allowedDocsHosts: ["docs.other.dev"] }),
+    );
+    expect(offHost.allowed).toBe(false);
+    expect(offHost.failedChecks).toContain("url-not-first-party-docs");
+
+    const emptyHosts = evaluateProductLinkGate(baseInput({ allowedDocsHosts: [] }));
+    expect(emptyHosts.allowed).toBe(false);
+    expect(emptyHosts.failedChecks).toContain("url-not-first-party-docs");
+
+    const allowed = evaluateProductLinkGate(
+      baseInput({ allowedDocsHosts: ["DOCS.ACME.DEV"] }),
+    );
+    expect(allowed.allowed).toBe(true);
+  });
+
+  it("catches and strips a second sibling product-host link in the draft", () => {
+    const result = evaluateProductLinkGate(
+      baseInput({
+        allowedDocsHosts: ["docs.acme.dev", "acme.dev"],
+        draftText: `${DISCLOSED_DRAFT} Also see https://acme.dev/pricing.`,
+      }),
+    );
+    expect(result.allowed).toBe(false);
+    expect(result.failedChecks).toContain("multiple-product-links");
+    expect(result.strippedDraft).not.toContain("acme.dev");
   });
 });

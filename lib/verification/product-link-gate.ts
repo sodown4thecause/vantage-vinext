@@ -34,6 +34,7 @@ export const PRODUCT_LINK_FAILED_CHECKS = [
   "url-not-https",
   "url-has-credentials",
   "url-has-tracking-params",
+  "url-not-first-party-docs",
   "multiple-product-links",
   "draft-url-mismatch",
 ] as const;
@@ -56,6 +57,8 @@ export type ProductLinkGateInput = {
   claimsMatchCurrentVersion?: boolean;
   /** Explicit disclosure flag; draft-text detection runs when it is not true. */
   founderDisclosure?: boolean;
+  /** Optional allowlist of first-party docs hostnames; when supplied, candidate must match. */
+  allowedDocsHosts?: readonly string[];
 };
 
 export type ProductLinkGateResult = {
@@ -125,7 +128,19 @@ function extractDraftUrls(draftText: string): DraftUrl[] {
   return urls;
 }
 
-function checkCandidateUrl(candidate: URL): ProductLinkFailedCheck[] {
+function normalizeAllowedHosts(hosts?: readonly string[]): Set<string> | undefined {
+  if (hosts === undefined) return undefined;
+  return new Set(
+    hosts
+      .map((h) => h.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, ""))
+      .filter(Boolean),
+  );
+}
+
+function checkCandidateUrl(
+  candidate: URL,
+  allowedHosts?: Set<string>,
+): ProductLinkFailedCheck[] {
   const failures: ProductLinkFailedCheck[] = [];
   if (candidate.protocol !== "https:") failures.push("url-not-https");
   if (candidate.username || candidate.password) failures.push("url-has-credentials");
@@ -134,14 +149,23 @@ function checkCandidateUrl(candidate: URL): ProductLinkFailedCheck[] {
     if (key.toLowerCase().startsWith("utm_")) hasTrackingParams = true;
   }
   if (hasTrackingParams) failures.push("url-has-tracking-params");
+  const isBareRoot = candidate.pathname === "" || candidate.pathname === "/";
+  const offHost = allowedHosts !== undefined && !allowedHosts.has(candidate.hostname.toLowerCase());
+  if (isBareRoot || offHost) failures.push("url-not-first-party-docs");
   return failures;
 }
 
-function checkDraftLinks(draftText: string, candidate: URL): ProductLinkFailedCheck[] {
+function checkDraftLinks(
+  draftText: string,
+  candidate: URL,
+  allowedHosts?: Set<string>,
+): ProductLinkFailedCheck[] {
   const failures: ProductLinkFailedCheck[] = [];
-  const productLinks = extractDraftUrls(collapseMarkdownLinks(draftText)).filter(
-    (u) => u.hostname === candidate.hostname,
-  );
+  const candidateHost = candidate.hostname.toLowerCase();
+  const productLinks = extractDraftUrls(collapseMarkdownLinks(draftText)).filter((u) => {
+    const host = u.hostname.toLowerCase();
+    return host === candidateHost || Boolean(allowedHosts?.has(host));
+  });
   if (productLinks.length > 1) failures.push("multiple-product-links");
   // Approval is for the EXACT candidate URL, so any other product-host link
   // in the draft is a bait-and-switch, not the approved destination.
@@ -168,14 +192,21 @@ function tidyStripped(text: string): string {
     .trim();
 }
 
-export function stripProductLinks(draftText: string, candidateUrl: string): string {
+export function stripProductLinks(
+  draftText: string,
+  candidateUrl: string,
+  allowedDocsHosts?: readonly string[],
+): string {
   const candidate = parseUrl(candidateUrl);
+  const allowedHosts = normalizeAllowedHosts(allowedDocsHosts);
 
   function isProductUrl(raw: string): boolean {
     const parsed = parseUrl(raw);
+    if (!parsed) return false;
+    const host = parsed.hostname.toLowerCase();
     // An unparseable candidate cannot attribute links, so every link is
     // suspect: strip them all rather than leave a possible product link.
-    return Boolean(parsed && (!candidate || parsed.hostname === candidate.hostname));
+    return !candidate || host === candidate.hostname.toLowerCase() || Boolean(allowedHosts?.has(host));
   }
 
   const withoutMarkdownLinks = draftText.replace(
@@ -210,6 +241,9 @@ export function hashProductLinkInput(input: ProductLinkGateInput): string {
     materiallyHelpsConstraint: input.materiallyHelpsConstraint ?? null,
     claimsMatchCurrentVersion: input.claimsMatchCurrentVersion ?? null,
     founderDisclosure: input.founderDisclosure ?? null,
+    allowedDocsHosts: input.allowedDocsHosts
+      ? [...input.allowedDocsHosts].map((h) => h.trim().toLowerCase()).sort()
+      : null,
   };
   return createHash("sha256").update(JSON.stringify(bound)).digest("hex");
 }
@@ -232,10 +266,11 @@ export function evaluateProductLinkGate(input: ProductLinkGateInput): ProductLin
     failedChecks.push("founder-disclosure");
   }
 
+  const allowedHosts = normalizeAllowedHosts(input.allowedDocsHosts);
   const candidate = parseUrl(input.candidateUrl);
   if (candidate) {
-    failedChecks.push(...checkCandidateUrl(candidate));
-    failedChecks.push(...checkDraftLinks(input.draftText, candidate));
+    failedChecks.push(...checkCandidateUrl(candidate, allowedHosts));
+    failedChecks.push(...checkDraftLinks(input.draftText, candidate, allowedHosts));
   } else {
     failedChecks.push("url-invalid");
   }
@@ -247,7 +282,7 @@ export function evaluateProductLinkGate(input: ProductLinkGateInput): ProductLin
     failedChecks,
     strippedDraft: allowed
       ? input.draftText
-      : stripProductLinks(input.draftText, input.candidateUrl),
+      : stripProductLinks(input.draftText, input.candidateUrl, input.allowedDocsHosts),
     inputHash: hashProductLinkInput(input),
   };
 }
