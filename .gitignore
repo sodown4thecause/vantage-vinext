@@ -3,6 +3,9 @@ node_modules
 .next
 next-env.d.ts
 /dist/
+/build/
+.cache/
+*.log
 .vinext/
 .cloudflare/
 .content-collections/
