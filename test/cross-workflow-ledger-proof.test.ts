@@ -87,6 +87,8 @@ it("keeps the Door 3 recommendation and its citation available to the composer",
       label: "Pivoted: Competitor launched a guide [ledger entry-1]",
       ledgerEntryId: "entry-1",
       sourceUrl: "https://competitor.example/guide",
+      kind: "competitor_event" as const,
+      summary: "Competitor launched a guide",
     }],
   };
   expect(nextComposerAction({ ok: true, workflow: "content", outcome: "recommended", recommendation }))
