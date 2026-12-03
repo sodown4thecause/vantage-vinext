@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { getTableColumns } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { FollowUpReply, FollowUpWatch } from "@/lib/followup/types";
+import type { FollowUpCheck, FollowUpReply, FollowUpWatch } from "@/lib/followup/types";
 import { DEV_WORKSPACE_ID } from "@/lib/workspace/access";
 
 const OTHER = "00000000-0000-4000-8000-000000000002";
@@ -375,5 +375,189 @@ describe("pinned migration 0007", () => {
     expect(sql).toMatch(/"workspace_id" uuid NOT NULL,/);
     expect(sql).toMatch(/FOREIGN KEY \("workspace_id"\) REFERENCES "public"\."workspaces" \("id"\) ON DELETE cascade/);
     expect(sql).toContain("--> statement-breakpoint");
+  });
+});
+
+describe("/api/workspace/followups", () => {
+  const BASE = "https://vantage.test/api/workspace/followups";
+  const EXPIRES_ISO = new Date(EXPIRES_AT).toISOString();
+
+  function call(method: "GET" | "POST" | "PATCH", body: Record<string, unknown> = {}, workspaceId = DEV_WORKSPACE_ID) {
+    return new Request(BASE, { method, body: JSON.stringify({ workspaceId, ...body }) });
+  }
+  const list = (workspaceId = DEV_WORKSPACE_ID) => new Request(`${BASE}?workspaceId=${workspaceId}`);
+  const registered = { permalink: REPLY_URL, postedAt: POSTED_AT };
+  const replies = [
+    reply({ id: "a", body: "Thanks a lot!", authorIsOp: true, upvotes: 3, permalink: "https://news.ycombinator.com/item?id=201" }),
+    reply({ id: "b", body: "Same here, +1", upvotes: 5 }),
+    reply({ id: "c", body: "That fixed it.", authorIsOp: true, permalink: "https://news.ycombinator.com/item?id=203" }),
+    reply({ id: "d", body: "Does it work offline?" }),
+  ];
+  async function registerWatch() {
+    const { POST } = await import("@/app/api/workspace/followups/route");
+    const res = await POST(call("POST", { ...registered, threadPermalink: THREAD_URL }));
+    expect(res.status).toBe(201);
+    return (await res.json() as { watch: FollowUpWatch }).watch;
+  }
+
+  it("uses workspace authorization and fails closed on a non-memory backend", async () => {
+    const { GET, POST, PATCH } = await import("@/app/api/workspace/followups/route");
+    const patch = { id: crypto.randomUUID(), action: "mark_handled" };
+    expect((await GET(list(OTHER))).status).toBe(403);
+    expect((await POST(call("POST", registered, OTHER))).status).toBe(403);
+    expect((await PATCH(call("PATCH", patch, OTHER))).status).toBe(403);
+    vi.stubEnv("VANTAGE_BACKEND", "neon");
+    session.mockResolvedValue(null);
+    expect((await GET(list())).status).toBe(401);
+    expect((await POST(call("POST", registered))).status).toBe(401);
+    expect((await PATCH(call("PATCH", patch))).status).toBe(401);
+    // Signed in to another workspace and asking for this one.
+    session.mockResolvedValue({ userId: "private-user", workspaceId: OTHER });
+    expect((await GET(list())).status).toBe(403);
+    // Authorized, but the store refuses until migration 0007 is approved.
+    session.mockResolvedValue({ userId: "private-user", workspaceId: DEV_WORKSPACE_ID });
+    for (const res of [await GET(list()), await POST(call("POST", registered)), await PATCH(call("PATCH", patch))]) {
+      expect(res.status).toBe(500);
+      expect(await res.json()).toEqual({ error: "request_failed" });
+    }
+  });
+
+  it("registers a manual reply, replays it idempotently, and lists active watches", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    const { GET, POST } = await import("@/app/api/workspace/followups/route");
+    const res = await POST(call("POST", { ...registered, permalink: `${REPLY_URL}&ref=share`, threadPermalink: THREAD_URL }));
+    expect(res.status).toBe(201);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const watch = (await res.json() as { watch: FollowUpWatch }).watch;
+    expect(watch).toMatchObject({
+      workspaceId: DEV_WORKSPACE_ID, permalink: REPLY_URL, threadPermalink: THREAD_URL,
+      postedAt: POSTED_AT, expiresAt: EXPIRES_ISO, status: "active",
+    });
+    const replay = await POST(call("POST", { permalink: REPLY_URL, postedAt: "2026-12-02T00:00:00Z" }));
+    expect(replay.status).toBe(200);
+    expect(await replay.json()).toEqual({ watch });
+    // A reply posted more than seven days ago starts no active watch.
+    await POST(call("POST", { permalink: "https://news.ycombinator.com/item?id=106", postedAt: "2026-11-01T00:00:00Z" }));
+    const get = await GET(list());
+    expect(get.status).toBe(200);
+    expect(get.headers.get("cache-control")).toBe("no-store");
+    expect((await get.json() as { watches: FollowUpWatch[] }).watches).toEqual([watch]);
+  });
+
+  it.each([
+    "javascript:alert(1)", "data:text/plain,hi", "https://user:secret@example.com/x",
+    "https://user@example.com/x", "ftp://example.com/x", "not a url", "",
+  ])("rejects permalink %s on every entry point", async (permalink) => {
+    const { POST, PATCH } = await import("@/app/api/workspace/followups/route");
+    const watch = await registerWatch();
+    for (const res of [
+      await POST(call("POST", { ...registered, permalink })),
+      await POST(call("POST", { ...registered, threadPermalink: permalink })),
+      await PATCH(call("PATCH", { id: watch.id, action: "check", replies: [{ ...replies[0], permalink }] })),
+      await PATCH(call("PATCH", { id: watch.id, action: "check", replies: [{ ...replies[0], threadPermalink: permalink }] })),
+      await PATCH(call("PATCH", { id: watch.id, action: "check", replies: [{ ...replies[0], replyToPermalink: permalink }] })),
+    ]) {
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "invalid_request" });
+    }
+  });
+
+  it("rejects unknown fields, actions and values", async () => {
+    const { GET, POST, PATCH } = await import("@/app/api/workspace/followups/route");
+    const watch = await registerWatch();
+    const mark = { id: watch.id, action: "mark_handled" };
+    const check = { id: watch.id, action: "check", replies };
+    for (const body of [
+      { id: watch.id },
+      { ...registered, postedAt: "tomorrow" },
+      { permalink: REPLY_URL, postedAt: "+275760-09-13T00:00:00Z" },
+      { permalink: REPLY_URL },
+    ]) {
+      expect((await POST(call("POST", body))).status, JSON.stringify(body)).toBe(400);
+    }
+    for (const query of [
+      "", "extra=1", `workspaceId=${DEV_WORKSPACE_ID}&workspaceId=${DEV_WORKSPACE_ID}`,
+      "workspaceId=a&workspaceId=b", "workspaceId=nope",
+    ]) {
+      expect((await GET(new Request(query ? `${BASE}?${query}` : BASE))).status, query).toBe(400);
+    }
+    for (const body of [
+      { id: watch.id, action: "delete" },
+      { ...mark, replies },
+      { ...check, replies: [{ ...replies[0], authorIsOp: "yes" }] },
+      { ...check, replies: [{ ...replies[0], extra: 1 }] },
+      { ...check, replies: [{ body: "Does it work?" }] },
+      { ...check, replies: [{ ...replies[0], upvotes: -1 }] },
+      { id: "not-a-uuid", action: "mark_handled" },
+    ]) {
+      expect((await PATCH(call("PATCH", body))).status, JSON.stringify(body)).toBe(400);
+    }
+  });
+
+  it("marks a watch handled idempotently and reports an unknown watch as 404", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    const { GET, PATCH } = await import("@/app/api/workspace/followups/route");
+    const watch = await registerWatch();
+    const mark = call("PATCH", { id: watch.id, action: "mark_handled" });
+    const first = await PATCH(mark);
+    expect(first.status).toBe(200);
+    const handled = { ...watch, status: "handled", handledAt: new Date(NOW).toISOString() };
+    expect(await first.json()).toEqual({ watch: handled });
+    vi.setSystemTime(NOW + 60_000);
+    expect(await (await PATCH(call("PATCH", { id: watch.id, action: "mark_handled" }))).json()).toEqual({ watch: handled });
+    expect((await (await GET(list())).json() as { watches: FollowUpWatch[] }).watches).toEqual([]);
+    // A handled watch no longer observes anything.
+    const late = await PATCH(call("PATCH", { id: watch.id, action: "check", replies }));
+    expect(late.status).toBe(200);
+    expect(late.headers.get("cache-control")).toBe("no-store");
+    expect(await late.json()).toEqual({ watch: handled, check: { status: "handled", nudges: [], outcomes: [] } });
+    const missing = await PATCH(call("PATCH", { id: crypto.randomUUID(), action: "mark_handled" }));
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toEqual({ error: "not_found" });
+  });
+
+  it("nudges nothing for replies that are not on the watched thread", async () => {
+    const { POST, PATCH } = await import("@/app/api/workspace/followups/route");
+    // Registered without a thread URL, so the reply itself is the thread.
+    const watch = (await (await POST(call("POST", registered))).json() as { watch: FollowUpWatch }).watch;
+    const res = await PATCH(call("PATCH", { id: watch.id, action: "check", replies }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      watch: { outcomes: {} },
+      check: { status: "active", nudges: [], outcomes: [] },
+    });
+  });
+
+  it("runs a check, records outcomes once, and logs aggregates only", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    const log = vi.spyOn(console, "info").mockImplementation(() => {});
+    const { PATCH } = await import("@/app/api/workspace/followups/route");
+    const { readActiveLedger } = await import("@/lib/ledger/store");
+    const watch = await registerWatch();
+    log.mockClear();
+    const check = call("PATCH", { id: watch.id, action: "check", replies });
+    const first = await PATCH(check);
+    expect(first.status).toBe(200);
+    const body = await first.json() as { watch: FollowUpWatch; check: FollowUpCheck };
+    expect(body.check.nudges.map(nudge => nudge.signal)).toEqual(["op_confirmed_fix", "direct_question"]);
+    expect(Object.keys(body.watch.outcomes).sort()).toEqual(["op_confirmed_fix", "thank_you", "upvote"]);
+    const outcomes = () => readActiveLedger(DEV_WORKSPACE_ID, { kind: "outcome" }).filter(e => e.evidenceRefId === watch.id);
+    expect(outcomes()).toHaveLength(3);
+    // Replaying the same check over HTTP appends nothing.
+    const replay = await PATCH(call("PATCH", { id: watch.id, action: "check", replies }));
+    expect(await replay.json()).toEqual(body);
+    expect(outcomes()).toHaveLength(3);
+    expect(log.mock.calls).toEqual([
+      ["followup_watches", { operation: "check", count: 2, recorded: 3 }],
+      ["followup_watches", { operation: "check", count: 2, recorded: 0 }],
+    ]);
+    // Logs carry counts only: no permalinks, reply text, or ids.
+    const logged = JSON.stringify(log.mock.calls);
+    for (const secret of [REPLY_URL, "That fixed it", watch.id, DEV_WORKSPACE_ID]) {
+      expect(logged).not.toContain(secret);
+    }
   });
 });
