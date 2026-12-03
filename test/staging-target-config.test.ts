@@ -5,6 +5,13 @@ import {
   assertNoSharedResources,
   resolveTarget,
 } from "@/cloudflare.config";
+import {
+  assertStagingUrlVars,
+  assertStagingWorkerShape,
+  parseDeployArgs,
+  requireApprovalMarker,
+  requireExplicitStagingTarget,
+} from "@/scripts/staging-target-preflight.mjs";
 
 /**
  * Issue #68 code-only slice: the staging target must be fully isolated from
@@ -93,6 +100,166 @@ describe("staging worker config shape", () => {
     } finally {
       delete process.env.VANTAGE_CF_TARGET;
     }
+  });
+});
+
+/**
+ * OD-1 deploy command: the preflight refuses to run unless the target var is
+ * explicit, the approval marker is present, the evaluated staging config is
+ * the approved shape, and the URL vars point at the staging Worker. Each
+ * refusal is fail-closed; the only pass is the approved config shape.
+ */
+describe("staging deploy preflight", () => {
+  it("refuses when the target var is missing or not staging", () => {
+    expect(() => requireExplicitStagingTarget({})).toThrow(/VANTAGE_CF_TARGET/);
+    expect(() =>
+      requireExplicitStagingTarget({ VANTAGE_CF_TARGET: "production" }),
+    ).toThrow(/only deploys the staging target/);
+  });
+
+  it("accepts an explicit, trimmed staging target", () => {
+    expect(requireExplicitStagingTarget({ VANTAGE_CF_TARGET: " staging " })).toBe(
+      "staging",
+    );
+  });
+
+  it("refuses to run without the out-of-repo approval marker", () => {
+    expect(() => requireApprovalMarker({})).toThrow(
+      /STAGING_DEPLOY_APPROVED/,
+    );
+    expect(() => requireApprovalMarker({ STAGING_DEPLOY_APPROVED: "  " })).toThrow(
+      /STAGING_DEPLOY_APPROVED/,
+    );
+  });
+
+  it("runs when the approval marker is set", () => {
+    expect(requireApprovalMarker({ STAGING_DEPLOY_APPROVED: "1" })).toBe("1");
+  });
+
+  it("refuses an unsuffixed resource name in the staging worker shape", () => {
+    expect(() =>
+      assertStagingWorkerShape(
+        {
+          name: "vantage-vinext",
+          triggers: [],
+        },
+        TARGET_NAMES.staging,
+      ),
+    ).toThrow(/suffixed/);
+    expect(() =>
+      assertStagingWorkerShape(
+        {
+          name: TARGET_NAMES.staging.worker,
+          triggers: [
+            { type: "queue", name: "vantage-scan-jobs" },
+          ],
+        },
+        TARGET_NAMES.staging,
+      ),
+    ).toThrow(/scan queue consumer/);
+  });
+
+  it("refuses a cron trigger, Workflow export, or SCAN_WORKFLOW binding", () => {
+    const approvedTriggers = [
+      {
+        type: "queue",
+        name: TARGET_NAMES.staging.queue,
+        deadLetterQueue: TARGET_NAMES.staging.dlq,
+      },
+    ];
+    expect(() =>
+      assertStagingWorkerShape(
+        {
+          name: TARGET_NAMES.staging.worker,
+          triggers: [{ type: "scheduled", schedule: "0 * * * *" }, ...approvedTriggers],
+        },
+        TARGET_NAMES.staging,
+      ),
+    ).toThrow(/manual-only/);
+    expect(() =>
+      assertStagingWorkerShape(
+        {
+          name: TARGET_NAMES.staging.worker,
+          triggers: approvedTriggers,
+          exports: { ScanWorkspace: { name: TARGET_NAMES.staging.workflow } },
+        },
+        TARGET_NAMES.staging,
+      ),
+    ).toThrow(/Workflow export/);
+    expect(() =>
+      assertStagingWorkerShape(
+        {
+          name: TARGET_NAMES.staging.worker,
+          triggers: approvedTriggers,
+          env: { SCAN_WORKFLOW: { type: "workflow" } },
+        },
+        TARGET_NAMES.staging,
+      ),
+    ).toThrow(/SCAN_WORKFLOW/);
+  });
+
+  it("refuses URL vars that are missing or point away from the staging Worker", () => {
+    expect(() => assertStagingUrlVars({}, TARGET_NAMES.staging.worker)).toThrow(
+      /BETTER_AUTH_URL/,
+    );
+    expect(() =>
+      assertStagingUrlVars(
+        {
+          BETTER_AUTH_URL: "https://vantage-vinext.contextfor.dev",
+          NEXT_PUBLIC_APP_URL: "https://vantage-vinext.contextfor.dev",
+        },
+        TARGET_NAMES.staging.worker,
+      ),
+    ).toThrow(/must point at the staging Worker/);
+  });
+
+  it("passes on the approved staging config shape with workers.dev URL vars", async () => {
+    vi.resetModules();
+    process.env.VANTAGE_CF_TARGET = "staging";
+    try {
+      const mod = await import("@/cloudflare.config");
+      const worker = (
+        mod.default as unknown as {
+          worker: {
+            [k: string]: unknown;
+            env?: Record<string, unknown>;
+            exports?: Record<string, unknown>;
+          };
+        }
+      ).worker;
+      expect(() =>
+        assertStagingWorkerShape(worker, TARGET_NAMES.staging),
+      ).not.toThrow();
+      expect(() =>
+        assertStagingUrlVars(
+          {
+            BETTER_AUTH_URL:
+              "https://vantage-vinext-staging.test-account.workers.dev",
+            NEXT_PUBLIC_APP_URL:
+              "https://vantage-vinext-staging.test-account.workers.dev",
+          },
+          TARGET_NAMES.staging.worker,
+        ),
+      ).not.toThrow();
+    } finally {
+      delete process.env.VANTAGE_CF_TARGET;
+    }
+  });
+
+  it("refuses unknown deploy arguments and reads the two supported flags", () => {
+    expect(() => parseDeployArgs(["--dry-run"]))
+      .toThrow(/unknown argument/);
+    expect(parseDeployArgs(["--preflight-only"])).toEqual({
+      preflightOnly: true,
+      secretsFile: undefined,
+    });
+    expect(parseDeployArgs(["--secrets-file=.env.staging"])).toEqual({
+      preflightOnly: false,
+      secretsFile: ".env.staging",
+    });
+    expect(() => parseDeployArgs(["--secrets-file="])).toThrow(
+      /secrets-file needs a path/,
+    );
   });
 });
 
