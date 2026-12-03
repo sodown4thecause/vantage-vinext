@@ -55,9 +55,9 @@
     "test": "pnpm mcp-app:build && vitest run",
     "test:db": "pnpm mcp-app:build && vitest run test/00-db-migration.test.ts test/auth-otp.test.ts test/mcp-route.test.ts test/mcp-tools.test.ts test/oauth-register.test.ts test/oauth-token.test.ts test/rag-golden.test.ts test/rag-retrieval.test.ts test/scan-jobs.test.ts test/workspace-neon.test.ts test/workspace-signin.test.ts",
     "test:workers": "vitest run --config vitest.workers.config.ts",
-    "preflight:staging": "node scripts/staging-target-preflight.mjs",
-    "deploy:staging": "pnpm preflight:staging",
-    "deploy": "node scripts/staging-target-preflight.mjs --generic-deploy",
+    "preflight:staging": "tsx scripts/staging-target-preflight.mjs --preflight-only",
+    "deploy:staging": "tsx scripts/staging-target-preflight.mjs",
+    "deploy": "tsx scripts/staging-target-preflight.mjs --generic-deploy",
     "test:smoke": "SMOKE=1 vitest run test/parity-live.smoke.test.ts",
     "test:e2e": "pnpm build && playwright test"
   }
