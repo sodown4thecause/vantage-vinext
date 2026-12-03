@@ -128,4 +128,32 @@ describe("research execution seam", () => {
     expect(result.steps[1]).toMatchObject({ status: "failed", observations: [] });
     expect(JSON.stringify(result)).not.toContain("private provider error");
   });
+
+  it("marks only the step failed on malformed or credentialed remote observations instead of crashing the plan", async () => {
+    const remote = connector("dataforseo", true);
+    const evidence = connector("workspace");
+    vi.mocked(remote.run).mockResolvedValueOnce({
+      observations: [{ summary: "leaked", sourceUrl: "https://user:secret@example.com/a", observedAt: "2026-12-02T00:00:00Z" }],
+    });
+    const result = await executeResearchPlan(plan(["dataforseo.serp_snapshot", "evidence.search"]), {
+      workspaceId, connections: ["dataforseo"], connectors: [remote, evidence], paidGate,
+    });
+    expect(result.status).toBe("partial");
+    expect(result.steps[0]).toMatchObject({ status: "failed", observations: [] });
+    expect(result.steps[1]?.status).toBe("complete");
+    expect(JSON.stringify(result)).not.toContain("secret");
+  });
+
+  it("reports status 'failed' when every step fails and rejects malformed site hostnames", async () => {
+    expect(() => createResearchPlan({
+      workspaceId, operationId, question, site: "..example.com", market: "US", capabilities: ["evidence.search"],
+    })).toThrow();
+    const evidence = connector("workspace");
+    vi.mocked(evidence.run).mockRejectedValueOnce(new Error("down"));
+    const result = await executeResearchPlan(plan(["evidence.search"]), {
+      workspaceId, connections: [], connectors: [evidence],
+    });
+    expect(result.status).toBe("failed");
+    expect(result.steps[0]).toMatchObject({ status: "failed", observations: [] });
+  });
 });

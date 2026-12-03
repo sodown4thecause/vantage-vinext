@@ -16,11 +16,12 @@ export type ResearchCapability = keyof typeof RESEARCH_CAPABILITIES;
 export type ResearchProvider = (typeof RESEARCH_CAPABILITIES)[ResearchCapability]["provider"];
 
 const capabilityKeys = Object.keys(RESEARCH_CAPABILITIES) as ResearchCapability[];
+const HOSTNAME_RE = /^(?!-)(?:[a-z0-9-]{1,63}(?<!-)\.)+[a-z]{2,63}$/i;
 const planInput = z.strictObject({
   workspaceId: z.uuid(),
   operationId: z.string().trim().min(1).max(200),
   question: z.string().trim().min(1).max(500),
-  site: z.string().trim().min(1).max(253).regex(/^[a-z0-9.-]+\.[a-z]{2,}$/i),
+  site: z.string().trim().min(1).max(253).regex(HOSTNAME_RE),
   market: z.string().trim().min(2).max(30),
   capabilities: z.array(z.enum(capabilityKeys as [ResearchCapability, ...ResearchCapability[]])).min(1).max(8)
     .refine(keys => new Set(keys).size === keys.length),
@@ -48,13 +49,19 @@ export type ResearchConnector = {
 
 export type ResearchResult = {
   operationId: string;
-  status: "complete" | "partial";
+  status: "complete" | "partial" | "failed";
   steps: { capability: ResearchCapability; status: "complete" | "failed"; observations: ResearchObservation[] }[];
 };
 
+const safeObservationUrl = z.url({ protocol: /^https?$/ }).refine(value => {
+  if (!/^https?:\/\//i.test(value)) return false;
+  const parsed = URL.parse(value);
+  return parsed !== null && !parsed.username && !parsed.password;
+});
+
 const observationSchema = z.strictObject({
   summary: z.string().trim().min(1),
-  sourceUrl: z.url({ protocol: /^https?$/ }),
+  sourceUrl: safeObservationUrl,
   observedAt: z.iso.datetime({ offset: true }),
 });
 
@@ -103,8 +110,9 @@ export async function executeResearchPlan(
         throw new Error("estimate_required");
       }
       let connectorFailure: unknown;
+      let response: { observations: ResearchObservation[]; costUsd?: number };
       try {
-        const response = await deps.paidGate!({
+        response = await deps.paidGate!({
           context: { workspaceId: trusted.workspaceId, sourceKey: step.capability },
           provider: step.provider,
           action: step.capability,
@@ -118,9 +126,14 @@ export async function executeResearchPlan(
             throw error;
           }
         });
-        steps.push({ capability: step.capability, status: "complete", observations: boundObservations(response.observations) });
       } catch (error) {
         if (connectorFailure !== error) throw error;
+        steps.push({ capability: step.capability, status: "failed", observations: [] });
+        continue;
+      }
+      try {
+        steps.push({ capability: step.capability, status: "complete", observations: boundObservations(response.observations) });
+      } catch {
         steps.push({ capability: step.capability, status: "failed", observations: [] });
       }
     } else {
@@ -132,9 +145,12 @@ export async function executeResearchPlan(
       }
     }
   }
+  const completedCount = steps.filter(step => step.status === "complete").length;
+  const status: ResearchResult["status"] =
+    completedCount === steps.length ? "complete" : completedCount === 0 ? "failed" : "partial";
   return {
     operationId: trusted.operationId,
-    status: steps.some(step => step.status === "failed") ? "partial" : "complete",
+    status,
     steps,
   };
 }
