@@ -6,6 +6,14 @@
  *
  * One entry means one bundle: the scan code, Drizzle and the Neon client are
  * present once, with one set of credentials.
+ *
+ * Every event handler must hang off the default export: Cloudflare's queue
+ * consumer registration validates the deployed script and cannot see named
+ * exports, so a named-export `queue` fails to register with
+ * "Queue handler is missing" (code 11001). The fetch handler itself is an
+ * object ({ fetch(request, env, ctx) }), so its `fetch` method is lifted onto
+ * the default export — wrapping the object itself would make `fetch` a
+ * non-callable and every request would 500.
  */
 import handler from "vinext/server/fetch-handler";
 
@@ -26,7 +34,7 @@ import {
   type AnalyticsEnv,
 } from "@/lib/analytics/posthog";
 
-export default handler;
+export default { fetch: handler.fetch, queue, scheduled };
 
 // Declared for the `SCAN` workflow binding in cloudflare.config.ts.
 export { ScanWorkspace } from "@/lib/jobs/scan-workflow";
