@@ -1,10 +1,22 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { emailOTP } from "better-auth/plugins";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { getDb, schema } from "@/lib/db/client";
 import { sendSignInCode } from "./email";
+import { isInvitedEmail, isInviteRequired } from "./invite";
 
 let instance: ReturnType<typeof createAuth> | undefined;
+
+/**
+ * The two OTP endpoints that can bring an account into existence. Gating the
+ * send endpoint rejects before any code is emailed; gating the sign-in
+ * endpoint rejects code verification for a code that slipped through.
+ */
+const OTP_SIGN_IN_PATHS = new Set([
+  "/email-otp/send-verification-otp",
+  "/sign-in/email-otp",
+]);
 
 function createAuth() {
   const db = getDb();
@@ -28,6 +40,24 @@ function createAuth() {
       "http://localhost:3000",
     emailAndPassword: {
       enabled: false,
+    },
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        // Invite gate (fail-closed): reject OTP sign-in requests for emails
+        // that are not on SIGNUP_ALLOWLIST before any code is sent. Env is
+        // read per request so the gate can be toggled without rebuilding.
+        if (!OTP_SIGN_IN_PATHS.has(ctx.path)) return;
+        const required = isInviteRequired(process.env.INVITE_REQUIRED);
+        if (!required) return;
+        const email =
+          typeof ctx.body?.email === "string" ? ctx.body.email : "";
+        if (!isInvitedEmail(email, process.env.SIGNUP_ALLOWLIST, required)) {
+          throw new APIError("FORBIDDEN", {
+            message:
+              "Sign-up is invite-only; this email is not on the allowlist",
+          });
+        }
+      }),
     },
     plugins: [
       emailOTP({

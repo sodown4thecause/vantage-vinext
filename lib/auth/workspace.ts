@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
+import { isInvitedEmail, isInviteRequired } from "./invite";
 
 /**
  * Every signed-in human owns exactly one workspace in this slice.
@@ -16,6 +17,19 @@ export async function ensureWorkspaceForUser(
   userId: string,
   email: string,
 ): Promise<string> {
+  // Defense in depth for the invite gate (lib/auth/invite.ts): a session
+  // that exists by other means must not be able to self-provision a
+  // workspace while the gate is on. Fails closed, before any DB statement.
+  const inviteRequired = isInviteRequired(process.env.INVITE_REQUIRED);
+  if (
+    inviteRequired &&
+    !isInvitedEmail(email, process.env.SIGNUP_ALLOWLIST, inviteRequired)
+  ) {
+    throw new Error(
+      "workspace provisioning refused: email is not on the signup allowlist",
+    );
+  }
+
   const local =
     email.split("@")[0]?.toLowerCase().replace(/[^a-z0-9._-]/g, "") ||
     "workspace";

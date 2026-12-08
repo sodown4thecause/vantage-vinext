@@ -19,3 +19,11 @@ for (const file of [".env.local", ".env.test.local"]) {
 }
 
 configureLocalNeonFetch();
+
+/**
+ * OTP delivery is explicit (never inferred from NODE_ENV), and tests have no
+ * Resend key: log the code instead. Existing values win, so a test file can
+ * override per case with vi.stubEnv.
+ */
+process.env.VANTAGE_OTP_DELIVERY ??= "log";
+
