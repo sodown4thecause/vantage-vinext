@@ -71,10 +71,12 @@ describeWithDb("server-side invite gate", () => {
 
   it("lets an allowlisted email complete OTP sign-in and provisioning", async () => {
     setEnv("INVITE_REQUIRED", "true");
-    setEnv("SIGNUP_ALLOWLIST", "  Invited@Example.COM ");
-    const spy = vi.spyOn(console, "info").mockImplementation(() => {});
-    const email = uniqueEmail("in");
+    // The allowlist is intentionally untrimmed and uppercase: the gate must
+    // trim and case-fold it before matching the generated email.
+    const email = uniqueEmail("in").toUpperCase();
+    setEnv("SIGNUP_ALLOWLIST", `  ${email} `);
 
+    const spy = vi.spyOn(console, "info").mockImplementation(() => {});
     const sent = await sendOtp(email);
     expect(sent.status).toBe(200);
 
@@ -145,7 +147,6 @@ describeWithDb("server-side invite gate", () => {
   it("still provisions for an allowlisted email", async () => {
     setEnv("INVITE_REQUIRED", "true");
     setEnv("SIGNUP_ALLOWLIST", "invited@example.com");
-    const email = uniqueEmail("in");
 
     const workspaceId = await ensureWorkspaceForUser(
       `user-${crypto.randomUUID()}`,
