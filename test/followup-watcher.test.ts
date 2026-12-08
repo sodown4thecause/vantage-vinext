@@ -519,6 +519,8 @@ describe("/api/workspace/followups", () => {
   });
 
   it("nudges nothing for replies that are not on the watched thread", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
     const { POST, PATCH } = await import("@/app/api/workspace/followups/route");
     // Registered without a thread URL, so the reply itself is the thread.
     const watch = (await (await POST(call("POST", registered))).json() as { watch: FollowUpWatch }).watch;
