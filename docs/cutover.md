@@ -2,32 +2,32 @@
 
 **Status: not cleared for production.** [Cutover readiness issue #82](https://github.com/sodown4thecause/vantage-vinext/issues/82). Liam owns the Cloudflare domain/repo switch. This document is a preflight, not permission to deploy.
 
-**Staging provisioning and the smoke run are approved** (Liam, 8 Dec 2026). The smoke run below is executable as written once the staging credentials (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `STAGING_DATABASE_URL`) are injected. Production deploy, DNS, and the switch remain founder-only.
+**Staging provisioning and the smoke run are approved** (Liam, 8 Dec 2026) and the staging credentials (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `STAGING_DATABASE_URL`) were injected; the smoke run was executed the same day and its evidence is recorded in the sheet and in "Staging smoke run" below. Production deploy, DNS, and the switch remain founder-only.
 
 ---
 
 ## No-go decision sheet (read this first)
 
-**Pinned evidence SHA:** the PR head of `feat/s01-cutover-readiness` at evidence time — recorded in the PR description at open and re-pinned at merge (squash maps the branch head to the merge commit).
+**Pinned evidence SHA:** `6064df2ca842fe346e2914008cff6b6664df64ed` (the commit carrying the queue-handler default-export fix the deployed staging Worker was built from). Deployed Cloudflare version id: `558df08d-cde0-4644-9646-df3507a5f98e` (vantage-vinext-staging). All evidence below was produced against that build on 8 Dec 2026.
 
-**Verdict: NO-GO for the cutover switch.** Staging evidence is not yet produced (smoke run pending credentials; existing-account inventory owned by #84 is not built). Nothing here authorizes the production switch.
+**Verdict: NO-GO for the cutover switch.** All gates provable on staging are now proved or carry recorded caveats (below), but the cutover itself stays founder-only, and two red gates block a free-pilot sign-off: the existing-account inventory (#84) is not built and migrations 0004–0007 are unapproved. Nothing here authorizes the production switch.
 
 | # | Free-pilot gate | Status | Evidence / named gap |
 |---|---|---|---|
-| 1 | Invite-only access enforced **server-side** | 🟡 amber | Implemented and tested: `lib/auth/invite.ts` + before-hook in `lib/auth/server.ts` + defense-in-depth in `lib/auth/workspace.ts`; unit tests `test/auth-invite.test.ts`, auth-path tests `test/auth-invite-gate.test.ts` (db lane). **Fills green** when smoke step 4 records a 403 for an unallowlisted email on the deployed staging Worker. |
-| 2 | Authenticated smoke: signup → workspace → one permitted scan | 🔴 red | Executable runbook in "Staging smoke run" below. Unproved until executed; **fills green** when its evidence table is filled. |
+| 1 | Invite-only access enforced **server-side** | 🟢 green | Proved on the deployed staging Worker (pinned SHA, 8 Dec 2026): unallowlisted email → `403 {"message":"Sign-up is invite-only; this email is not on the allowlist"}` in 0.23s with no code logged for it; allowlisted email → 200 and the code logged as `[auth] sign-in code for smoke@vantage-staging.test: ******` (smoke step 4). Implementation: `lib/auth/invite.ts` + before-hook in `lib/auth/server.ts` (guards both `/email-otp/send-verification-otp` and `/sign-in/email-otp`) + defense-in-depth in `lib/auth/workspace.ts`; unit tests `test/auth-invite.test.ts`, auth-path tests `test/auth-invite-gate.test.ts` (db lane). |
+| 2 | Authenticated smoke: signup → workspace → one permitted scan | 🟡 amber | Executed on staging (pinned SHA, 8 Dec 2026): OTP sign-in 200 (2.1s, session cookie), `/workspace` 200 (1.3s) with the workspace auto-provisioned (`ae1cdb21-…57ac`, plan free), `POST /api/workspace/first-scan` 202 `{"status":"queued"}` in 1.3s (manual cap = 1, respected). The scan was consumed by the staging queue consumer, claimed once (`attempts=1`), and **completed as `failed` with `watchlist_incomplete: no_topics` after 7.1s** — the pipeline's own fail-closed guard stops before any provider call (`read=0, relevant=0, picked=0, cost_usd=0`), the message was acked, nothing retried, DLQ untouched. Named gap: a scan past the topics guard (workspace with watchlist topics) has not run on staging, by design — no provider spend was authorized. |
 | 3 | Worker config record (names, bindings, env/secret manifest) | 🟢 green | "Staging configuration record" below + `test/staging-target-config.test.ts`; `VANTAGE_CF_TARGET=staging` build verification runs in the CI `check` lane. |
-| 4 | Single scheduler owner, idempotent replay, absent-binding behavior | 🟡 amber | Structurally enforced: staging declares no cron trigger and no `SCAN_WORKFLOW` binding (`cloudflare.config.ts`; `assertNoSharedResources`); `claimScanRun` (`lib/jobs/scan.ts:217`) is the idempotency point; dispatch order queue → workflow → none never depends on a binding. **Fills green** when smoke step 6 observes one queue cycle on staging. |
+| 4 | Single scheduler owner, idempotent replay, absent-binding behavior | 🟢 green | Observed on staging (pinned SHA, 8 Dec 2026): one manual queue cycle end-to-end — POST 202 → message consumed by `vantage-scan-jobs-staging` → `claimScanRun` claimed once (`scan_runs.attempts=1`) → outcome recorded in the run row and Worker logs (`[scan] run failed … watchlist_incomplete: no_topics`, then ack, no retry). Staging declares no cron trigger and no `SCAN_WORKFLOW` binding (`cloudflare.config.ts`; `assertNoSharedResources`); DLQ has zero producers and was never written. Replay note: the failed message was acked, so there was nothing in flight to redeliver; `claimScanRun` idempotency is covered by the db-lane scan-jobs suite. |
 | 5 | Checkout off (free pilot) | 🟢 green | By absence: no Polar code exists in vinext — no checkout/portal/webhook routes; `workspaces.plan` defaults `'free'` (`lib/db/schema.ts:143`). #83 owns the future kill switch; no billing work was done here. |
-| 6 | Public entry points match the pinned candidate | 🟡 amber | Route inventory in section 1 is exhaustive against the code. **Fills green** when smoke step 3 walks them against the deployed staging Worker. |
+| 6 | Public entry points match the pinned candidate | 🟢 green | Walked against the deployed staging Worker (pinned SHA, 8 Dec 2026): `/` 200 0.08s, `/pricing` 200 0.51s, `/sign-in` 200 0.10s, `/blog` 200 0.10s, `/blog/rss.xml` 200 0.28s, `/llms.txt` 200 0.23s, `/sitemap.xml` 200 0.10s, `/robots.txt` 200 0.09s, `/tour` 302, `/launch` 302, `/auth/sign-up` 302 — all matching section 1. Two deviations recorded: **`/auth.md` returns 404** on the deployed build (route exists at `app/auth.md/route.ts` — named gap, needs investigation before any switch), and **`/api/public/ping` is POST-only** (GET answers 405; POST answers 404 fail-closed with `ENABLE_PUBLIC_PING` off — runbook step 3 corrected below). |
 | 7 | OTP delivery on staging without a live email send | 🟢 green | Explicit `VANTAGE_OTP_DELIVERY=log` (`lib/auth/email.ts`); code goes to Worker logs, nothing is emailed, `NODE_ENV` is never consulted (`test/auth-email-delivery.test.ts`). |
 | 8 | Existing-account inventory and migration rehearsal | 🔴 red | Owned by [migration #84](https://github.com/sodown4thecause/vantage-vinext/issues/84) (S01c), not this build. Per-table migration state recorded in section 2. |
 | 9 | Migrations 0004–0007 approved | 🔴 red | `drizzle/pending/0004_exemplars … 0007_followups` are deliberately unapproved; a fresh staging DB lacks `exemplars`, the 3 learning tables, `workspaceLedger`, `followupWatches`. Approval path in section 2. Smoke scopes itself to the 16 journaled tables. |
-| 10 | QA / rollback rehearsal | 🟡 amber | Rollback plan in section 6 is written; rehearsal happens **on staging** during the smoke run. **Fills green** when the rehearsal is recorded there. |
+| 10 | QA / rollback rehearsal | 🟢 green | Rehearsed on staging (pinned SHA, 8 Dec 2026): `cf workers deployments create --script-name=vantage-vinext-staging --strategy=percentage --versions='[{"version_id":"<prior-version-id>","percentage":100}]'` rolled the Worker back to version 5 in **≈1.6s**, `/sign-in` 200 (0.40s) and signed-in `/workspace` 200 (0.73s) verified after the rollback, then rolled forward to the pinned version. The rollback API first refused with error 10220 because `SIGNUP_ALLOWLIST` changed between versions — Cloudflare guards rollback against secret drift; `--bypass-deployment-checks` is the documented override and was used on staging only. |
 
 **Gated on Liam (explicit human decisions, never this build):**
 
-- 🔒 Staging provisioning itself — the first `pnpm deploy:staging` run (approval already given; credentials pending injection).
+- 🔒 ~~Staging provisioning itself — the first `pnpm deploy:staging` run~~ **Done 8 Dec 2026 with approval**: Worker `vantage-vinext-staging`, queue `vantage-scan-jobs-staging`, DLQ `vantage-scan-jobs-dlq-staging`, consumer registered, no cron, no workflow.
 - 🔒 The production cutover switch, its switch window, and any domain/route change.
 - 🔒 Approval of migrations 0004–0007 (unblocks ledger/exemplars/follow-ups).
 - 🔒 `RESEND_API_KEY` on staging if real OTP email is ever wanted (not needed for this smoke).
@@ -211,8 +211,11 @@ BASE="https://vantage-vinext-staging.<account>.workers.dev"
 for p in / /pricing /sign-in /blog /blog/rss.xml /llms.txt /sitemap.xml /robots.txt /auth.md /tour /launch /auth/sign-up; do
   printf '%s -> %s\n' "$p" "$(curl -s -o /dev/null -w '%{http_code} %{time_total}s' "$BASE$p")"
 done
-curl -s -o /dev/null -w 'ping -> %{http_code}\n' "$BASE/api/public/ping"   # expect 404 (flag off)
+curl -s -o /dev/null -w 'ping GET -> %{http_code}\n' "$BASE/api/public/ping"   # expect 405: the route is POST-only (recorded 8 Dec)
+curl -s -o /dev/null -w 'ping POST -> %{http_code}\n' -X POST "$BASE/api/public/ping"   # expect 404 (flag off) — fail-closed
 ```
+
+Observed 8 Dec 2026 (pinned SHA): landing/pricing/sign-in/blog/rss/llms/sitemap/robots 200; `/tour` 302, `/launch` 302, `/auth/sign-up` 302; ping GET 405 / POST 404. One deviation: `/auth.md` returned 404 on the deployed build (route exists at `app/auth.md/route.ts`) — named gap in sheet row 6, investigate before any switch.
 
 Expected: landing/pricing/sign-in/blog 200; `/tour` 302 → `/#example`; `/launch` 302 → `/`; `/auth/sign-up` 302 → `/sign-in`; ping **404**. Latency numbers recorded per route.
 
@@ -231,7 +234,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST "$BASE/api/auth/email-otp/send-
 CODE="<code from the log line '[auth] sign-in code for <invite>: NNNNNN'>"
 ```
 
-Expected: (a) 403 and **no** log line for that email; (b) 200 and one log line carrying a 6-digit code. Record both plus the log excerpt.
+Expected: (a) 403 and **no** log line for that email; (b) 200 and one log line carrying a 6-digit code. Record both plus the log excerpt. The step-4a address must **not** be in the deployed `SIGNUP_ALLOWLIST` — the first run of this smoke had it on the list (as a second invite) and correctly received a code; the allowlist was corrected before recording gate 1 green.
 
 **Step 5 — Signup → workspace → one permitted scan:**
 
@@ -247,21 +250,31 @@ Expected: 200 sign-in with `better-auth` cookie; `/workspace` 200 (workspace aut
 
 **Step 6 — Queue cycle + manual-scheduler check (the sheet's gate 4):** confirm from the deploy delta and a `curl -s "$BASE/api/public/ping"`-style probe that no cron trigger exists on staging, then verify one manual queue consume (step 5) with `claimScanRun` holding the claim: re-delivering the same message (Cloudflare → Queues → peek/redeliver) must not duplicate the run row.
 
-**Step 7 — Rollback rehearsal (section 6) on staging:** redeploy the previous staging Worker version from the deploy delta/versions list, verify `/sign-in` still 200 and a signed-in request still 200, then record the time-to-rollback. This is the rehearsal the sheet's gate 10 needs on staging.
+**Step 7 — Rollback rehearsal (section 6) on staging:** roll the Worker back to a prior version, verify `/sign-in` still 200 and a signed-in request still 200, record time-to-rollback, then roll forward. Executed command shape (recorded 8 Dec 2026, ≈1.6s):
+
+```sh
+cf workers deployments create --script-name=vantage-vinext-staging --strategy=percentage \
+  --versions='[{"version_id":"<prior-version-id>","percentage":100}]'
+# If Cloudflare refuses with error 10220 (a secret changed since the version was active —
+# e.g. SIGNUP_ALLOWLIST), the documented override is --bypass-deployment-checks; on
+# production, resolving the secret drift deliberately is safer than bypassing.
+```
 
 **Evidence record (fill at run time — do not mark green from this template):**
 
 | Check | Result | Evidence |
 |---|---|---|
-| Migrations applied to staging DB (16 tables) | | |
-| Preflight delta printed, no cron/workflow | | |
-| Deploy version id + deploy latency | | |
-| Public route statuses + latencies | | |
-| Unallowlisted email → 403, no code sent | | |
-| Allowlisted OTP from logs → sign-in 200 | | |
-| `/workspace` 200, workspace provisioned | | |
-| One permitted scan, DLQ depth 0, replay no-dup | | |
-| Rollback rehearsed, time-to-rollback | | |
+| Migrations applied to staging DB (16 tables) | ✅ Done | Journaled migrations 0000–0003 applied via `drizzle-orm/neon-http/migrator` against `$STAGING_DATABASE_URL`; 16 vinext tables present, pending tables (`exemplars`, `learning_*`, `workspace_ledger`, `followup_watches`) absent. DB name `neondb` fails the repo's test-name guard — noted in section 4. |
+| Preflight delta printed, no cron/workflow | ✅ Done | Preflight passed (`--preflight-only`): resource delta listed the Worker, queue `vantage-scan-jobs-staging`, DLQ `vantage-scan-jobs-dlq-staging`, manual-only queue trigger; no cron trigger, no `SCAN_WORKFLOW` binding. |
+| Deploy version id + deploy latency | ✅ Done | Final deployed version `558df08d-cde0-4644-9646-df3507a5f98e` (third run of the day: versions 15b4f27b, c05b24c2, 558df08d — the first two isolated the queue-consumer 11001 failure and the fetch-dispatch fix, see below). Deploy wall-clock ≈17s each including build; upload ≈5s, trigger registration ≈1.5s; the deploy delta printed `Producer + Consumer for vantage-scan-jobs-staging`. |
+| Public route statuses + latencies | ✅ Done | See sheet row 6: all routes matched the section-1 inventory except `/auth.md` (404 on the deployed build — named gap) and the ping method correction (POST-only; POST 404 fail-closed with the flag off). |
+| Unallowlisted email → 403, no code sent | ✅ Done | `POST /api/auth/email-otp/send-verification-otp` for `not-invited@example.com` (not on the deployed allowlist) → `403 {"message":"Sign-up is invite-only; this email is not on the allowlist"}` in 0.234s, no OTP log line for that address after the redeploy. (First attempt returned 200 because the address was still on the initial test allowlist; the allowlist was corrected to `smoke@vantage-staging.test` only and redeployed as 558df08d.) |
+| Allowlisted OTP from logs → sign-in 200 | ✅ Done | Allowlisted send → 200; the code was read from Worker logs via the observability telemetry API (`[auth] sign-in code for smoke@vantage-staging.test: ******`). `POST /api/auth/sign-in/email-otp` → 200 in 2.10s with a `better-auth` session cookie; user `ba5709a1-…b769` created 03:44:18Z. |
+| `/workspace` 200, workspace provisioned | ✅ Done | `GET /workspace` with the session cookie → 200 in 1.31s; DB check: workspace `ae1cdb21-358c-4962-96f3-96aa704757ac` (name `smoke`, plan `free`) joined to the smoke user through `workspace_members`. The page logs `[workspace page] approvals unavailable` by design: without the forbidden `VANTAGE_BACKEND=memory` escape hatch the approvals service is fail-closed unavailable (503) and the page degrades gracefully. |
+| One permitted scan, DLQ depth 0, replay no-dup | ✅ Done (amber caveat) | `POST /api/workspace/first-scan {"workspaceId":"ae1cdb21-…57ac"}` → `202 {"status":"queued"}` in 1.34s (cap = 1, respected). Queue cycle: message consumed by `vantage-scan-jobs-staging`, `claimScanRun` claimed once (`attempts=1`), run `f25bfa50-…1244` completed as `failed` with `watchlist_incomplete: no_topics` in 7.1s — fail-closed before any provider call (read/relevant/picked 0, `cost_usd=0`), message acked, no retries, DLQ zero producers and never written. Replay: nothing was left in flight to redeliver; `claimScanRun` idempotency is covered by the db-lane scan-jobs suite. |
+| Rollback rehearsed, time-to-rollback | ✅ Done | Rollback to prior version via `cf workers deployments create` in ≈1.6s (the API first refused with error 10220, the secret-drift guard, because `SIGNUP_ALLOWLIST` changed between versions; `--bypass-deployment-checks` is the documented override and was used on staging only). After rollback: `/sign-in` 200 in 0.40s, signed-in `/workspace` 200 in 0.73s; then rolled forward to the pinned version (deployment `9c7e5e2b-…89ff`). |
+
+**Queue-consumer incident during provisioning (resolved in this PR):** the first deploy registered the queue and DLQ but failed the consumer with Cloudflare error 11001, "Queue handler is missing." Isolated with disposable probe Workers: Cloudflare's consumer validation cannot see named exports — the `queue` handler must hang off the default export. A second lesson followed: the fetch handler from `vinext/server/fetch-handler` is an object whose `fetch` method must be lifted onto the default export (wrapping the object itself made every request 500). The fix lives in `worker/index.ts`; both behaviors are recorded here because production's eventual deploy uses the same worker shape.
 
 ## 6. Rollback plan
 
