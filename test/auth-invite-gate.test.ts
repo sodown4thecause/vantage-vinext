@@ -21,8 +21,8 @@ function codeFor(
   email: string,
 ): string {
   const line = spy.mock.calls
-    .map((call: unknown[]) => String(call[0] ?? ""))
-    .find((text: string) => text.includes(email));
+    .map((call: unknown[]) => String(call[0] ?? "").toLowerCase())
+    .find((text: string) => text.includes(email.toLowerCase()));
   const match = line ? /:\s*(\d{6})\s*$/.exec(line) : null;
   if (!match) throw new Error(`no sign-in code was sent to ${email}`);
   return match[1]!;
