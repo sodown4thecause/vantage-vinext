@@ -1,0 +1,442 @@
+import type { AdapterEnv } from "@/lib/env";
+
+import { SEO_CAPABILITIES } from "./capabilities";
+import type { SeoCapabilityId } from "./types";
+
+const DATAFORSEO_BASE_URL = "https://api.dataforseo.com";
+const MAX_OBSERVATIONS = 8;
+const MAX_SUMMARY_CHARS = 400;
+const FALLBACK_SOURCE_URL = "https://dataforseo.com/";
+
+const LOCATION_CODES: Record<string, number> = {
+  us: 2840,
+  gb: 2826,
+  uk: 2826,
+  ca: 2844,
+  au: 2036,
+  in: 2356,
+  de: 2276,
+  fr: 2250,
+  es: 2724,
+  it: 2380,
+  br: 2076,
+  mx: 2484,
+  jp: 2392,
+  sg: 2702,
+  ae: 2784,
+  za: 2710,
+  nl: 2528,
+  se: 2752,
+  ch: 2756,
+  ie: 2372,
+  nz: 2554,
+};
+
+export type DataForSeoObservation = {
+  summary: string;
+  sourceUrl: string;
+  observedAt: string;
+  capability: SeoCapabilityId;
+  costUsd: number;
+};
+
+export type DataForSeoCapabilityInput = {
+  capability: SeoCapabilityId;
+  site: string;
+  market: string;
+  question: string;
+};
+
+export type DataForSeoClientDeps = {
+  fetchImpl?: (input: string, init?: RequestInit) => Promise<Response>;
+  env?: AdapterEnv;
+  now?: () => Date;
+};
+
+export type DataForSeoCapabilityResult = {
+  observations: DataForSeoObservation[];
+  costUsd: number;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function text(value: unknown): string {
+  if (typeof value === "string") return value.trim();
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  return "";
+}
+
+function nonNegativeNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? value
+    : undefined;
+}
+
+function safeHttpUrl(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+function siteFallbackUrl(site: string): string {
+  const direct = safeHttpUrl(site);
+  if (direct) return direct;
+  const trimmed = site.trim();
+  if (trimmed) {
+    const candidate = safeHttpUrl(`https://${trimmed.replace(/^\/+/, "")}`);
+    if (candidate) return candidate;
+  }
+  return FALLBACK_SOURCE_URL;
+}
+
+function normalizeTarget(site: string): string {
+  const trimmed = site.trim();
+  if (!trimmed) return "";
+  const candidate = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)
+    ? trimmed
+    : `https://${trimmed}`;
+  try {
+    const url = new URL(candidate);
+    const host = url.hostname.replace(/^www\./i, "");
+    if (host) return host;
+  } catch {
+    // Fall through to the string cleanup below.
+  }
+  return (
+    trimmed
+      .replace(/^https?:\/\//i, "")
+      .replace(/^www\./i, "")
+      .split("/")[0] ?? ""
+  );
+}
+
+function competitorFromQuestion(question: string, target: string): string | null {
+  const matches =
+    question.match(
+      /\b(?:https?:\/\/)?(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+\b/gi,
+    ) ?? [];
+  for (const match of matches) {
+    const host = normalizeTarget(match);
+    if (host && host !== target) return host;
+  }
+  return null;
+}
+
+function locationCodeForMarket(market: string): number {
+  const value = market.trim().toLowerCase();
+  if (/^\d+$/.test(value)) return Number(value);
+  return LOCATION_CODES[value] ?? LOCATION_CODES.us!;
+}
+
+function buildRequestBody(
+  input: DataForSeoCapabilityInput,
+): Record<string, unknown>[] {
+  const target = normalizeTarget(input.site);
+  const question = input.question.trim();
+  const keyword = question || target;
+  const locationCode = locationCodeForMarket(input.market);
+  const languageCode = "en";
+
+  switch (input.capability) {
+    case "keyword_gap":
+      return [
+        {
+          target1: target,
+          target2: competitorFromQuestion(question, target) ?? target,
+          location_code: locationCode,
+          language_code: languageCode,
+          limit: MAX_OBSERVATIONS,
+          include_serp_info: true,
+        },
+      ];
+    case "keyword_volume":
+      return [
+        {
+          keywords: [keyword],
+          location_code: locationCode,
+          language_code: languageCode,
+        },
+      ];
+    case "serp_snapshot":
+      return [
+        {
+          keyword,
+          location_code: locationCode,
+          language_code: languageCode,
+          depth: 10,
+        },
+      ];
+    case "backlink_profile":
+      return [
+        {
+          target,
+          mode: "as_is",
+          limit: MAX_OBSERVATIONS,
+        },
+      ];
+    case "referring_domain_pull":
+      return [
+        {
+          target,
+          limit: MAX_OBSERVATIONS,
+          order_by: ["rank,desc"],
+        },
+      ];
+    default:
+      throw new Error(`Unsupported SEO capability: ${String(input.capability)}`);
+  }
+}
+
+function joinParts(parts: string[]): string {
+  return parts.filter((part) => part.length > 0).join(" ");
+}
+
+function boundSummary(
+  raw: string,
+  capability: SeoCapabilityId,
+  index: number,
+): string {
+  const collapsed = raw.replace(/\s+/g, " ").trim();
+  const base =
+    collapsed || `DataForSEO ${capability} observation ${index + 1}`;
+  if (base.length <= MAX_SUMMARY_CHARS) return base;
+  return `${base.slice(0, MAX_SUMMARY_CHARS - 3)}...`;
+}
+
+function rowToObservation(args: {
+  capability: SeoCapabilityId;
+  row: unknown;
+  index: number;
+  fallbackUrl: string;
+  observedAt: string;
+  costUsd: number;
+}): DataForSeoObservation {
+  const { capability, row, index, fallbackUrl, observedAt, costUsd } = args;
+  const record = isRecord(row) ? row : {};
+  let summary = "";
+  let sourceUrl: string | null = null;
+
+  switch (capability) {
+    case "serp_snapshot": {
+      const title = text(record.title);
+      const description = text(record.description);
+      const rank = text(record.rank_group ?? record.rank_absolute);
+      summary = joinParts([
+        rank ? `#${rank}` : "",
+        title,
+        description ? `— ${description}` : "",
+      ]);
+      sourceUrl = safeHttpUrl(record.url);
+      break;
+    }
+    case "keyword_gap": {
+      const keyword = text(record.keyword);
+      const volume = text(record.search_volume);
+      const first = isRecord(record.first_domain_serp_element)
+        ? record.first_domain_serp_element
+        : null;
+      const second = isRecord(record.second_domain_serp_element)
+        ? record.second_domain_serp_element
+        : null;
+      const firstTitle = first ? text(first.title) : "";
+      const firstDescription = first ? text(first.description) : "";
+      const firstRank = first
+        ? text(first.rank_group ?? first.rank_absolute)
+        : "";
+      const secondRank = second
+        ? text(second.rank_group ?? second.rank_absolute)
+        : "";
+      summary = joinParts([
+        keyword ? `Keyword "${keyword}"` : "",
+        volume ? `search volume ${volume}` : "",
+        firstRank ? `site rank ${firstRank}` : "",
+        secondRank ? `competitor rank ${secondRank}` : "",
+        firstTitle ? `— ${firstTitle}` : "",
+        firstDescription,
+      ]);
+      sourceUrl =
+        safeHttpUrl(first?.url) ?? safeHttpUrl(second?.url);
+      break;
+    }
+    case "keyword_volume": {
+      const keyword = text(record.keyword);
+      const volume = text(record.search_volume);
+      const competition = text(record.competition);
+      const cpc = text(record.cpc);
+      summary = joinParts([
+        keyword ? `Keyword "${keyword}"` : "",
+        volume ? `search volume ${volume}` : "",
+        competition ? `competition ${competition}` : "",
+        cpc ? `CPC $${cpc}` : "",
+      ]);
+      sourceUrl = safeHttpUrl(record.url);
+      break;
+    }
+    case "backlink_profile": {
+      const domainFrom = text(record.domain_from);
+      const urlFrom = safeHttpUrl(record.url_from);
+      const urlTo = safeHttpUrl(record.url_to);
+      const anchor = text(record.anchor);
+      const rank = text(record.rank);
+      summary = joinParts([
+        `Backlink from ${domainFrom || "unknown source"}`,
+        anchor ? `anchor "${anchor}"` : "",
+        urlTo ? `to ${urlTo}` : "",
+        rank ? `rank ${rank}` : "",
+      ]);
+      sourceUrl = urlFrom ?? safeHttpUrl(record.url);
+      break;
+    }
+    case "referring_domain_pull": {
+      const domain = text(record.domain);
+      const backlinks = text(record.backlinks);
+      const referringDomains = text(record.referring_domains);
+      const rank = text(record.rank);
+      summary = joinParts([
+        domain ? `Referring domain ${domain}` : "",
+        backlinks ? `${backlinks} backlinks` : "",
+        referringDomains ? `${referringDomains} referring domains` : "",
+        rank ? `rank ${rank}` : "",
+      ]);
+      sourceUrl =
+        safeHttpUrl(record.url) ??
+        (domain ? safeHttpUrl(`https://${domain}`) : null);
+      break;
+    }
+    default:
+      break;
+  }
+
+  return {
+    summary: boundSummary(summary, capability, index),
+    sourceUrl: sourceUrl ?? fallbackUrl,
+    observedAt,
+    capability,
+    costUsd,
+  };
+}
+
+export async function runDataForSeoCapability(
+  input: DataForSeoCapabilityInput,
+  deps: DataForSeoClientDeps = {},
+): Promise<DataForSeoCapabilityResult> {
+  const capability = SEO_CAPABILITIES[input.capability];
+  if (!capability) {
+    throw new Error(`Unsupported SEO capability: ${String(input.capability)}`);
+  }
+
+  const env = deps.env ?? process.env;
+  const username = env.DATAFORSEO_USERNAME;
+  const password = env.DATAFORSEO_PASSWORD;
+  if (
+    !username ||
+    !password ||
+    username.trim().length === 0 ||
+    password.trim().length === 0
+  ) {
+    throw new Error(
+      "DataForSEO credentials are missing; set DATAFORSEO_USERNAME and DATAFORSEO_PASSWORD.",
+    );
+  }
+
+  const authorization = `Basic ${btoa(`${username}:${password}`)}`;
+  const requestBody = buildRequestBody(input);
+  const fetchImpl = deps.fetchImpl ?? fetch;
+  const url = `${DATAFORSEO_BASE_URL}${capability.endpoint}`;
+
+  let response: Response;
+  try {
+    response = await fetchImpl(url, {
+      method: "POST",
+      headers: {
+        Authorization: authorization,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(requestBody),
+    });
+  } catch (error) {
+    const detail =
+      error instanceof Error && error.message ? `: ${error.message}` : "";
+    throw new Error(`DataForSEO request failed${detail}`);
+  }
+
+  if (!response.ok) {
+    throw new Error(`DataForSEO request failed with status ${response.status}`);
+  }
+
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new Error("DataForSEO response could not be parsed");
+  }
+  if (!isRecord(payload)) {
+    throw new Error("DataForSEO response could not be parsed");
+  }
+  if (
+    typeof payload.status_code === "number" &&
+    payload.status_code !== 20000
+  ) {
+    throw new Error(
+      `DataForSEO request failed with status ${payload.status_code}`,
+    );
+  }
+  const tasks = payload.tasks;
+  if (!Array.isArray(tasks) || tasks.length === 0) {
+    throw new Error("DataForSEO response could not be parsed: missing tasks");
+  }
+
+  let responseCost = nonNegativeNumber(payload.cost);
+  const rows: unknown[] = [];
+  for (const task of tasks) {
+    if (!isRecord(task)) {
+      throw new Error("DataForSEO response could not be parsed: invalid task");
+    }
+    if (
+      typeof task.status_code === "number" &&
+      task.status_code !== 20000
+    ) {
+      throw new Error(`DataForSEO task failed with status ${task.status_code}`);
+    }
+    responseCost ??= nonNegativeNumber(task.cost);
+    if (!Array.isArray(task.result)) {
+      throw new Error(
+        "DataForSEO response could not be parsed: missing task result",
+      );
+    }
+    for (const entry of task.result) {
+      if (isRecord(entry) && Array.isArray(entry.items)) {
+        rows.push(...entry.items);
+      } else {
+        rows.push(entry);
+      }
+    }
+  }
+
+  const observedAt = (deps.now?.() ?? new Date()).toISOString();
+  const fallbackUrl = siteFallbackUrl(input.site);
+  const costUsd = responseCost ?? capability.estimateUsd;
+  const observations = rows
+    .slice(0, MAX_OBSERVATIONS)
+    .map((row, index) =>
+      rowToObservation({
+        capability: input.capability,
+        row,
+        index,
+        fallbackUrl,
+        observedAt,
+        costUsd,
+      }),
+    );
+
+  return { observations, costUsd };
+}
