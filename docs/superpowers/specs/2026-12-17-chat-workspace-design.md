@@ -1,6 +1,6 @@
 # Chat-first workspace with onboarding, SEO lane and RAG
 
-**Status:** Proposed (pending design approval)
+**Status:** Approved (2026-12-17)
 **Date:** 2026-12-17
 **Deciders:** Liam + build agents
 
@@ -212,9 +212,10 @@ freshness ranking.
     decision, survives reload, and on approve executes the saved plan in the
     next POST. Denied or interrupted approvals make no provider request.
   - No approval-console integration in v1; existing approvals routes stay as-is.
-  - Proposed spend guard (pending confirmation): interactive per-route approval
-    plus a hard per-workspace/provider daily cap from env (small default, fail
-    closed if unset or zero), checked before every billable request.
+  - Approved spend guard: interactive per-route approval plus a hard
+    per-workspace/provider daily cap from `VANTAGE_DATAFORSEO_DAILY_CAP_USD`
+    (must be a positive number; unset, zero, or invalid fails closed), checked
+    against `usage_events` before every billable request.
 - Observations are persisted into the workspace's existing `evidence` store
   (source `dataforseo:<capability>`, deterministic external id/content hash,
   `url` = source URL, `retrieved_at` = observedAt, bounded expiry) and chunked
@@ -282,5 +283,5 @@ freshness ranking.
   a private corpus and must work honestly with no evidence.
 - Deployment of new env vars and the pending chat/approval migration require
   Liam's explicit approval.
-- DataForSEO live spend guard: confirm the daily cap (proposed small env cap)
-  before enabling live calls.
+- DataForSEO live calls stay disabled unless `VANTAGE_DATAFORSEO_DAILY_CAP_USD`
+  is set to a positive amount and per-route approval is granted.
