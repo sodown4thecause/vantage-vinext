@@ -78,7 +78,13 @@ describe("runDataForSeoCapability", () => {
       );
 
       const result = await runDataForSeoCapability(
-        input({ capability: capability as SeoCapabilityId }),
+        input({
+          capability: capability as SeoCapabilityId,
+          question:
+            capability === "keyword_gap"
+              ? "compare example.com with competitor.io keywords"
+              : "best widgets",
+        }),
         { fetchImpl, env: ENV, now: () => FIXED_NOW },
       );
 
@@ -130,6 +136,62 @@ describe("runDataForSeoCapability", () => {
     expect(result.observations[1]?.sourceUrl).toBe(
       "https://example.com/result-1",
     );
+  });
+
+  it("sends distinct target domains for keyword_gap requests", async () => {
+    const fetchImpl = fetchCapture(serpPayload([]));
+
+    await runDataForSeoCapability(
+      input({
+        capability: "keyword_gap",
+        site: "https://www.example.com/page",
+        question: "compare example.com with competitor.io keywords",
+      }),
+      { fetchImpl, env: ENV, now: () => FIXED_NOW },
+    );
+
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const [, init] = fetchImpl.mock.calls[0]!;
+    const body = JSON.parse(String(init?.body)) as Array<
+      Record<string, unknown>
+    >;
+    expect(body[0]).toMatchObject({
+      target1: "example.com",
+      target2: "competitor.io",
+    });
+  });
+
+  it("rejects keyword_gap before fetch when no distinct competitor domain is supplied", async () => {
+    const fetchImpl = vi.fn(async (_url: string, _init?: RequestInit) =>
+      jsonResponse(serpPayload([])),
+    );
+
+    await expect(
+      runDataForSeoCapability(
+        input({
+          capability: "keyword_gap",
+          site: "https://example.com",
+          question: "compare example.com keywords",
+        }),
+        { fetchImpl, env: ENV, now: () => FIXED_NOW },
+      ),
+    ).rejects.toThrow(/competitor domain/i);
+    expect(fetchImpl).not.toHaveBeenCalled();
+
+    const noDomainFetch = vi.fn(async (_url: string, _init?: RequestInit) =>
+      jsonResponse(serpPayload([])),
+    );
+    await expect(
+      runDataForSeoCapability(
+        input({
+          capability: "keyword_gap",
+          site: "https://example.com",
+          question: "compare keywords for my site",
+        }),
+        { fetchImpl: noDomainFetch, env: ENV, now: () => FIXED_NOW },
+      ),
+    ).rejects.toThrow(/competitor domain/i);
+    expect(noDomainFetch).not.toHaveBeenCalled();
   });
 
   it("accepts flat keyword result rows from the keyword volume endpoint", async () => {

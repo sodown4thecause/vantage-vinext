@@ -147,17 +147,24 @@ function buildRequestBody(
   const languageCode = "en";
 
   switch (input.capability) {
-    case "keyword_gap":
+    case "keyword_gap": {
+      const competitor = competitorFromQuestion(question, target);
+      if (!competitor) {
+        throw new Error(
+          "DataForSEO keyword_gap requires a distinct competitor domain in the question",
+        );
+      }
       return [
         {
           target1: target,
-          target2: competitorFromQuestion(question, target) ?? target,
+          target2: competitor,
           location_code: locationCode,
           language_code: languageCode,
           limit: MAX_OBSERVATIONS,
           include_serp_info: true,
         },
       ];
+    }
     case "keyword_volume":
       return [
         {
