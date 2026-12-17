@@ -84,10 +84,16 @@ The first release is text only. Generative UI/visuals are deferred.
 - Neon AI Gateway decision models are `typesafeai-jev-1-14-0` and
   `openjev-qwen35-4b` (System One endpoint); Cloudflare Workers AI decision
   models are the same family and not a new dependency.
-- The DataForSEO MCP server is not configured in this Worker/runtime today;
+- The official DataForSEO v3 MCP server
+  (`dataforseo/mcp-server-typescript`, `dataforseo-mcp-server`) is a four-tool
+  docs + `api_request` bridge (`docs_index`, `docs_list_sections`,
+  `docs_search`, `api_request`), not a hundred-tool endpoint server.
   `DATAFORSEO_USERNAME` / `DATAFORSEO_PASSWORD` are present in the environment.
-  The live REST endpoints are the runtime path; the MCP server may be used in
-  development for endpoint discovery/catalogue work.
+  The Worker runtime calls the same live REST endpoints directly over HTTPS
+  with Basic auth and the `api_request` JSON-array body contract (standard
+  `/v3/...` paths); the MCP server/CLI is used in development to verify each
+  endpoint's request/response schema from its docs before coding an adapter.
+  No stdio MCP child process is spawned inside the Worker.
 - Auth is enforced by `authorizeWorkspace()`; workspace id always comes from
   the session, never from the client.
 
