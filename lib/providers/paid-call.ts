@@ -1,4 +1,5 @@
 import type { CostContext } from "@/lib/costs/meter";
+import type { MeteredKey } from "@/lib/billing/plans";
 
 /**
  * Paid-call gate seam (Slice 10).
@@ -19,6 +20,8 @@ export type PaidCall = {
   action: string;
   estimateUsd: number;
   signal?: AbortSignal;
+  /** Plan cap consumed before the provider call runs (see lib/billing/paid-call-gate.ts). */
+  meter?: { key: MeteredKey; units?: number };
 };
 
 export type PaidCallOutcome<T> = { value: T; costUsd?: number };

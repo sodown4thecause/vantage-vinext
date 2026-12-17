@@ -37,10 +37,10 @@ function isHandled(type: string): type is HandledEvent {
   return (HANDLED_EVENTS as readonly string[]).includes(type);
 }
 
-function base64ToBytes(value: string): Uint8Array | null {
+function base64ToBytes(value: string): Uint8Array<ArrayBuffer> | null {
   try {
     const binary = atob(value);
-    const bytes = new Uint8Array(binary.length);
+    const bytes = new Uint8Array(new ArrayBuffer(binary.length));
     for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
     return bytes;
   } catch {
@@ -63,7 +63,7 @@ function constantTimeEqual(left: string, right: string): boolean {
   return diff === 0;
 }
 
-function signingKey(secret: string): Uint8Array | null {
+function signingKey(secret: string): Uint8Array<ArrayBuffer> | null {
   if (secret.startsWith("whsec_")) {
     return base64ToBytes(secret.slice("whsec_".length));
   }
