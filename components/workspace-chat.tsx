@@ -1,10 +1,18 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
-import { DefaultChatTransport, type UIMessage } from "ai";
+import {
+  DefaultChatTransport,
+  lastAssistantMessageIsCompleteWithApprovalResponses,
+  type UIMessage,
+} from "ai";
 import { useId, useState, type FormEvent } from "react";
 
-import { extractUIMessageText, toolStatusLines } from "@/lib/chat/messages";
+import {
+  extractUIMessageText,
+  planComposerSubmit,
+  toolStatusLines,
+} from "@/lib/chat/messages";
 import type { ChatLane } from "@/lib/chat/message-store";
 
 const ROLE_LABELS: Record<UIMessage["role"], string> = {
@@ -24,21 +32,32 @@ export function WorkspaceChat({
 }) {
   const inputId = useId();
   const [input, setInput] = useState("");
-  const { messages, sendMessage, status, error } = useChat({
-    messages: initialMessages,
-    transport: new DefaultChatTransport({
-      api: "/api/workspace/chat",
-      body: { workspaceId, lane },
-    }),
-  });
+  const { messages, sendMessage, addToolApprovalResponse, status, error } =
+    useChat({
+      messages: initialMessages,
+      transport: new DefaultChatTransport({
+        api: "/api/workspace/chat",
+        body: { workspaceId, lane },
+      }),
+      sendAutomaticallyWhen:
+        lastAssistantMessageIsCompleteWithApprovalResponses,
+    });
   const isStreaming = status === "submitted" || status === "streaming";
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const text = input.trim();
     if (!text || isStreaming) return;
+    const action = planComposerSubmit(text, messages);
     // Keep the draft until the send settles so a failed send can be retried.
-    void sendMessage({ text }).then(
+    const request =
+      action.type === "approval"
+        ? addToolApprovalResponse({
+            id: action.id,
+            approved: action.approved,
+          })
+        : sendMessage({ text: action.text });
+    void Promise.resolve(request).then(
       () => setInput(""),
       () => undefined,
     );

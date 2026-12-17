@@ -206,17 +206,38 @@ freshness ranking.
   `perplexity_answer`, `google_ai_overview`) are reserved for the GEO release;
   in v1 `/workspace/geo` is chat + profile + RAG only and registers no live
   DataForSEO tool.
-- Approvals are text-only and durable in v1:
-  - The model cannot self-approve. A billable `seo_research` request estimates
-    the **whole route** (aggregate estimate) and records a pending approval row
-    in a new workspace-scoped table (`workspace_chat_approvals`: id,
-    workspace_id, message_id, tool_call_id, input jsonb, estimate_usd, status,
-    created_at, decided_at, result jsonb) via the same pending migration.
-  - The chat prints a plain-text approval line with route, endpoints, and
-    estimated cost, and halts. The user replies `approve` or `deny`; the server
-    parses that deterministically against the pending row, persists the
-    decision, survives reload, and on approve executes the saved plan in the
-    next POST. Denied or interrupted approvals make no provider request.
+- Approvals use AI SDK 7 signed tool approval with a text-only UI and durable
+  rows in v1:
+  - The model cannot self-approve. The chat `streamText` call configures
+    `toolApproval` so `seo_research` requires `user-approval` (non-billable
+    tools stay `not-applicable`) and sets `experimental_toolApprovalSecret`
+    from a server-only resolver (`TOOL_APPROVAL_SECRET`, falling back to
+    `BETTER_AUTH_SECRET`/`AUTH_SECRET`; production fails closed without a
+    strong secret, while explicit local memory/tests use a deterministic
+    fallback). The secret is never logged or exposed.
+  - Before approval, the approval policy estimates the **whole route**
+    (aggregate estimate), records a pending approval row in a workspace-scoped
+    table (`workspace_chat_approvals`: id, workspace_id, message_id,
+    tool_call_id, input jsonb, estimate_usd, status, created_at, decided_at,
+    result jsonb) for plan/estimate/audit, and returns a plain-text reason with
+    route, endpoints, and estimated cost.
+  - The chat renders the approval reason as plain text. When the latest
+    assistant message has a manual `approval-requested` part, typing `approve`
+    or `deny` calls `addToolApprovalResponse` (auto-sending via
+    `lastAssistantMessageIsCompleteWithApprovalResponses`) instead of sending
+    normal chat text; without a pending approval request the same words remain
+    ordinary chat.
+  - On replay the AI SDK verifies the HMAC signature and revalidates the input
+    and approval policy. Only then does `seo_research` claim the pending row
+    and run per-capability budget checks, DataForSEO calls, evidence
+    persistence, and usage recording. Denial marks the pending row denied and
+    makes zero provider calls; duplicate approval replays cannot execute twice.
+    The tool claims its row by tool call id, so a stale pending row never
+    blocks later requests after a denial.
+  - Tool identity comes from the session via `authorizeWorkspace()` and is
+    passed through each tool's zod `contextSchema` / `toolsContext`
+    (`{ workspaceId, userId }`); tool input schemas never accept workspace or
+    user ids.
   - No approval-console integration in v1; existing approvals routes stay as-is.
   - Approved spend guard: interactive per-route approval plus a hard
     per-workspace/provider daily cap from `VANTAGE_DATAFORSEO_DAILY_CAP_USD`
@@ -262,8 +283,9 @@ freshness ranking.
 
 - TDD first for: onboarding/profile merge and prompt injection; chat route
   auth/validation and streaming response shape; message persistence and
-  workspace scoping; durable text approval parse/state machine and
-  no-provider-call-on-deny; DataForSEO router tier selection with mocked
+  workspace scoping; signed tool approval flow (HMAC replay verification,
+  context schema scoping, and no-provider-call-on-deny/duplicate); DataForSEO
+  router tier selection with mocked
   decision model; RAG retrieval citations/refusal through the new tool.
 - Unit/route tests run offline with mocked providers; live DeepSeek smoke stays
   a separate opt-in script (existing `gateway:smoke` pattern; tool-calling

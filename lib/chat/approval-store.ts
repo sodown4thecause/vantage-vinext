@@ -42,6 +42,10 @@ export interface ApprovalStore {
     input: ChatApprovalCreateInput,
   ): Promise<ChatApproval>;
   findPending(workspaceId: string): Promise<ChatApproval | null>;
+  findByToolCall(
+    workspaceId: string,
+    toolCallId: string,
+  ): Promise<ChatApproval | null>;
   decide(
     workspaceId: string,
     id: string,
@@ -115,6 +119,23 @@ export const memoryApprovalStore: ApprovalStore = {
   async findPending(workspaceId: string): Promise<ChatApproval | null> {
     const rows = (memoryApprovals.get(workspaceId) ?? []).filter(
       (approval) => approval.status === "pending",
+    );
+    rows.sort((left, right) => {
+      if (left.createdAt !== right.createdAt) {
+        return left.createdAt < right.createdAt ? 1 : -1;
+      }
+      if (left.id !== right.id) return left.id < right.id ? 1 : -1;
+      return 0;
+    });
+    return rows[0] ? copyApproval(rows[0]) : null;
+  },
+
+  async findByToolCall(
+    workspaceId: string,
+    toolCallId: string,
+  ): Promise<ChatApproval | null> {
+    const rows = (memoryApprovals.get(workspaceId) ?? []).filter(
+      (approval) => approval.toolCallId === toolCallId,
     );
     rows.sort((left, right) => {
       if (left.createdAt !== right.createdAt) {
@@ -238,6 +259,27 @@ const neonApprovalStore: ApprovalStore = {
         and(
           eq(workspaceChatApprovals.workspaceId, workspaceId),
           eq(workspaceChatApprovals.status, "pending"),
+        ),
+      )
+      .orderBy(
+        desc(workspaceChatApprovals.createdAt),
+        desc(workspaceChatApprovals.id),
+      )
+      .limit(1);
+    return row ? rowToApproval(row) : null;
+  },
+
+  async findByToolCall(
+    workspaceId: string,
+    toolCallId: string,
+  ): Promise<ChatApproval | null> {
+    const [row] = await getDb()
+      .select()
+      .from(workspaceChatApprovals)
+      .where(
+        and(
+          eq(workspaceChatApprovals.workspaceId, workspaceId),
+          eq(workspaceChatApprovals.toolCallId, toolCallId),
         ),
       )
       .orderBy(

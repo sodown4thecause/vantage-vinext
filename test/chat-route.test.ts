@@ -13,11 +13,6 @@ import {
   memoryProfileStore,
   resetMemoryProfileStore,
 } from "@/lib/chat/profile-store";
-import type {
-  DataForSeoCapabilityInput,
-  DataForSeoCapabilityResult,
-  DataForSeoObservation,
-} from "@/lib/dataforseo/client";
 import type { SeoResearchPlan, SeoResearchRequest } from "@/lib/dataforseo/types";
 
 const DEV_WORKSPACE_ID = "00000000-0000-4000-8000-000000000001";
@@ -36,22 +31,36 @@ const seoPlan: SeoResearchPlan = {
   reason: "template match",
 };
 
-function observation(): DataForSeoObservation {
-  return {
-    summary: "SERP snapshot summary for tracker.example",
-    sourceUrl: "https://tracker.example/result",
-    observedAt: "2026-12-17T12:00:00.000Z",
-    capability: "serp_snapshot",
-    costUsd: 0.05,
-  };
-}
-
 function userMessage(id: string, text: string): UIMessage {
   return {
     id,
     role: "user",
     parts: [{ type: "text", text }],
   };
+}
+
+function approvalResponseMessage(
+  id: string,
+  approved: boolean,
+  toolCallId = "tool-call-1",
+): UIMessage {
+  return {
+    id,
+    role: "assistant",
+    parts: [
+      {
+        type: "tool-seo_research",
+        toolCallId,
+        state: "approval-responded",
+        input: { question: seoRequest.question },
+        approval: {
+          id: "approval-1",
+          approved,
+          requestReason: "SEO research serp_snapshot; estimated $0.05.",
+        },
+      },
+    ],
+  } as UIMessage;
 }
 
 function post(body: unknown) {
@@ -82,17 +91,23 @@ function createStreamSpy() {
     system: string;
     messages: UIMessage[];
     tools: Record<string, unknown>;
+    toolsContext: Record<string, { workspaceId: string; userId: string }>;
+    toolApproval?: Record<string, unknown>;
   }> = [];
-  const stream = vi.fn(async (args: {
-    workspaceId: string;
-    lane: string;
-    system: string;
-    messages: UIMessage[];
-    tools: Record<string, unknown>;
-  }) => {
-    calls.push(args);
-    return response;
-  });
+  const stream = vi.fn(
+    async (args: {
+      workspaceId: string;
+      lane: string;
+      system: string;
+      messages: UIMessage[];
+      tools: Record<string, unknown>;
+      toolsContext: Record<string, { workspaceId: string; userId: string }>;
+      toolApproval?: Record<string, unknown>;
+    }) => {
+      calls.push(args);
+      return response;
+    },
+  );
   return { response, calls, stream };
 }
 
@@ -139,9 +154,7 @@ describe("POST /api/workspace/chat validation and auth", () => {
         ),
       }),
       validBody({
-        messages: [
-          userMessage("too-large", "x".repeat(20000)),
-        ],
+        messages: [userMessage("too-large", "x".repeat(20000))],
       }),
     ];
     for (const body of invalid) {
@@ -160,7 +173,7 @@ describe("POST /api/workspace/chat validation and auth", () => {
 });
 
 describe("handleChatRequest", () => {
-  it("streams a normal chat with profile, tools, persisted user message, and returns the stream response", async () => {
+  it("streams a normal chat with profile, tools, session tool contexts, persisted user message, and returns the stream response", async () => {
     const { handleChatRequest } = await import("@/lib/chat/service");
     await memoryProfileStore.merge(DEV_WORKSPACE_ID, {
       product: "Tracker",
@@ -203,6 +216,13 @@ describe("handleChatRequest", () => {
         "seo_research",
       ]),
     );
+    for (const name of Object.keys(args.tools)) {
+      expect(args.toolsContext[name], name).toEqual({
+        workspaceId: DEV_WORKSPACE_ID,
+        userId: "dev-user",
+      });
+    }
+    expect(typeof args.toolApproval?.seo_research).toBe("function");
 
     expect(seenDuringStream).toContain("msg-user-1");
     const rows = await memoryMessageStore.list(DEV_WORKSPACE_ID);
@@ -266,7 +286,7 @@ describe("handleChatRequest", () => {
     ]);
   });
 
-  it("omits seo_research from non-SEO lane tools", async () => {
+  it("omits seo_research from non-SEO lane tools and approval rules", async () => {
     const { handleChatRequest } = await import("@/lib/chat/service");
     const { calls, stream } = createStreamSpy();
     await handleChatRequest(post(validBody({ lane: "gtm" })), {
@@ -281,6 +301,10 @@ describe("handleChatRequest", () => {
       expect.arrayContaining(["save_workspace_profile", "retrieve_workspace_knowledge"]),
     );
     expect(Object.keys(calls[0].tools)).not.toContain("seo_research");
+    expect(calls[0].toolApproval?.seo_research).toBeUndefined();
+    expect(calls[0].toolApproval?.save_workspace_profile).toBe(
+      "not-applicable",
+    );
   });
 
   it("triggers onboarding instruction when the profile is missing", async () => {
@@ -297,17 +321,25 @@ describe("handleChatRequest", () => {
     expect(calls[0].system.toLowerCase()).toContain("onboard");
   });
 
-  it("denies a pending approval without calling stream or runCapability", async () => {
+  it("marks a denied approval response denied with no provider calls and clears the pending row", async () => {
     const { handleChatRequest } = await import("@/lib/chat/service");
     await createPendingApproval();
-    const { stream } = createStreamSpy();
+    const { calls, stream } = createStreamSpy();
     const assertBudget = vi.fn(async () => {});
     const runCapability = vi.fn();
     const persistObservations = vi.fn(async () => {});
     const recordUsage = vi.fn(async () => {});
 
-    const res = await handleChatRequest(
-      post(validBody({ lane: "seo", messages: [userMessage("msg-user-2", "deny")] })),
+    await handleChatRequest(
+      post(
+        validBody({
+          lane: "seo",
+          messages: [
+            userMessage("msg-user-1", "Find a keyword gap"),
+            approvalResponseMessage("msg-assistant-1", false),
+          ],
+        }),
+      ),
       {
         profileStore: memoryProfileStore,
         messageStore: memoryMessageStore,
@@ -322,104 +354,61 @@ describe("handleChatRequest", () => {
       },
     );
 
-    expect(stream).not.toHaveBeenCalled();
+    expect(stream).toHaveBeenCalledTimes(1);
+    expect(calls[0].system).not.toContain("Approval pending");
     expect(assertBudget).not.toHaveBeenCalled();
     expect(runCapability).not.toHaveBeenCalled();
     expect(persistObservations).not.toHaveBeenCalled();
     expect(recordUsage).not.toHaveBeenCalled();
-    const text = await res.text();
-    expect(text.toLowerCase()).toContain("denied");
-    const rows = await memoryMessageStore.list(DEV_WORKSPACE_ID);
-    expect(rows.map((row) => row.id)).toContain("msg-user-2");
-    const assistant = rows.find((row) => row.role === "assistant");
-    expect(assistant).toBeDefined();
-    expect(text).toContain(assistant?.id ?? "missing-assistant-id");
     expect(await memoryApprovalStore.findPending(DEV_WORKSPACE_ID)).toBeNull();
+    expect(
+      (await memoryApprovalStore.findByToolCall(DEV_WORKSPACE_ID, "tool-call-1"))
+        ?.status,
+    ).toBe("denied");
   });
 
-  it("persists the approve reply before spending and keeps a single user row", async () => {
+  it("passes an approved response to the stream without pre-spending", async () => {
     const { handleChatRequest } = await import("@/lib/chat/service");
-    await createPendingApproval();
-    const { stream } = createStreamSpy();
-    let persistedBeforeRun = false;
-    const runCapability = vi.fn(
-      async (): Promise<DataForSeoCapabilityResult> => {
-        const rows = await memoryMessageStore.list(DEV_WORKSPACE_ID);
-        persistedBeforeRun = rows.some((row) => row.id === "msg-user-2");
-        return { observations: [observation()], costUsd: 0.05 };
+    await memoryMessageStore.append(DEV_WORKSPACE_ID, [
+      {
+        id: "msg-user-1",
+        lane: "seo",
+        role: "user",
+        parts: [{ type: "text", text: "Find a keyword gap" }],
+        createdAt: "2026-12-17T00:00:01.000Z",
       },
-    );
+    ]);
+    await createPendingApproval();
+    const { calls, stream } = createStreamSpy();
+    const runCapability = vi.fn();
 
     await handleChatRequest(
-      post(validBody({ lane: "seo", messages: [userMessage("msg-user-2", "approve")] })),
+      post(
+        validBody({
+          lane: "seo",
+          messages: [
+            userMessage("msg-user-1", "Find a keyword gap"),
+            approvalResponseMessage("msg-assistant-1", true),
+          ],
+        }),
+      ),
       {
         profileStore: memoryProfileStore,
         messageStore: memoryMessageStore,
         approvalStore: memoryApprovalStore,
-        approvalDeps: {
-          assertBudget: vi.fn(async () => {}),
-          runCapability,
-          persistObservations: vi.fn(async () => {}),
-          recordUsage: vi.fn(async () => {}),
-        },
+        approvalDeps: { runCapability },
         stream,
       },
     );
 
-    expect(persistedBeforeRun).toBe(true);
-    const rows = await memoryMessageStore.list(DEV_WORKSPACE_ID);
-    expect(rows.filter((row) => row.id === "msg-user-2")).toHaveLength(1);
-  });
-
-  it("executes an approved pending plan once and streams with observation context", async () => {
-    const { handleChatRequest } = await import("@/lib/chat/service");
-    await createPendingApproval();
-    const { calls, response, stream } = createStreamSpy();
-    const assertBudget = vi.fn(async () => {});
-    const runCapability = vi.fn(
-      async (
-        input: DataForSeoCapabilityInput,
-      ): Promise<DataForSeoCapabilityResult> => ({
-        observations: [observation()],
-        costUsd: 0.05,
-      }),
-    );
-    const persistObservations = vi.fn(async () => {});
-    const recordUsage = vi.fn(async () => {});
-    const deps = {
-      profileStore: memoryProfileStore,
-      messageStore: memoryMessageStore,
-      approvalStore: memoryApprovalStore,
-      approvalDeps: {
-        assertBudget,
-        runCapability,
-        persistObservations,
-        recordUsage,
-      },
-      stream,
-    };
-
-    const res = await handleChatRequest(
-      post(validBody({ lane: "seo", messages: [userMessage("msg-user-2", "approve")] })),
-      deps,
-    );
-
-    expect(res).toBe(response);
-    expect(assertBudget).toHaveBeenCalledTimes(1);
-    expect(runCapability).toHaveBeenCalledTimes(1);
-    expect(persistObservations).toHaveBeenCalledTimes(1);
-    expect(recordUsage).toHaveBeenCalledTimes(1);
     expect(stream).toHaveBeenCalledTimes(1);
-    expect(calls[0].system).toContain("SERP snapshot summary for tracker.example");
-    expect(calls[0].system).toContain("Approved");
-
-    // A second approve reply must not re-execute because no pending row remains.
-    await handleChatRequest(
-      post(validBody({ lane: "seo", messages: [userMessage("msg-user-3", "approve")] })),
-      deps,
-    );
-    expect(runCapability).toHaveBeenCalledTimes(1);
-    expect(stream).toHaveBeenCalledTimes(2);
+    expect(runCapability).not.toHaveBeenCalled();
+    expect(calls[0].system).not.toContain("Approval pending");
+    // The approval row stays pending until the signed stream executes it.
+    expect(await memoryApprovalStore.findPending(DEV_WORKSPACE_ID)).not.toBeNull();
+    // The already-stored user message is not appended a second time.
+    const rows = await memoryMessageStore.list(DEV_WORKSPACE_ID);
+    expect(rows.filter((row) => row.id === "msg-user-1")).toHaveLength(1);
   });
 
   it("treats approve text with no pending approval as normal chat", async () => {
@@ -444,6 +433,36 @@ describe("handleChatRequest", () => {
     expect(runCapability).not.toHaveBeenCalled();
   });
 
+  it("does not parse approve text when a pending approval exists without an approval response part", async () => {
+    const { handleChatRequest } = await import("@/lib/chat/service");
+    await createPendingApproval();
+    const { calls, stream } = createStreamSpy();
+    const runCapability = vi.fn();
+
+    await handleChatRequest(
+      post(
+        validBody({
+          lane: "seo",
+          messages: [userMessage("msg-user-2", "approve")],
+        }),
+      ),
+      {
+        profileStore: memoryProfileStore,
+        messageStore: memoryMessageStore,
+        approvalStore: memoryApprovalStore,
+        approvalDeps: { runCapability },
+        stream,
+      },
+    );
+
+    expect(stream).toHaveBeenCalledTimes(1);
+    expect(calls[0].system).toContain("Approval pending");
+    expect(calls[0].system).toContain("approve");
+    expect(calls[0].system).toContain("deny");
+    expect(runCapability).not.toHaveBeenCalled();
+    expect(await memoryApprovalStore.findPending(DEV_WORKSPACE_ID)).not.toBeNull();
+  });
+
   it("proceeds as normal chat when a pending approval exists but the user sends other text", async () => {
     const { handleChatRequest } = await import("@/lib/chat/service");
     await createPendingApproval();
@@ -451,7 +470,12 @@ describe("handleChatRequest", () => {
     const runCapability = vi.fn();
 
     await handleChatRequest(
-      post(validBody({ lane: "seo", messages: [userMessage("msg-user-2", "what else?")] })),
+      post(
+        validBody({
+          lane: "seo",
+          messages: [userMessage("msg-user-2", "what else?")],
+        }),
+      ),
       {
         profileStore: memoryProfileStore,
         messageStore: memoryMessageStore,

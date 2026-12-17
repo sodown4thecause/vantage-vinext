@@ -2,8 +2,12 @@ import type { UIMessage } from "ai";
 import { describe, expect, it } from "vitest";
 
 import {
+  collectToolApprovalResponses,
   extractUIMessageText,
+  findPendingApprovalRequest,
   mergeChatMessages,
+  parseApprovalCommand,
+  planComposerSubmit,
   storedMessagesToUIMessages,
   toolStatusLines,
 } from "@/lib/chat/messages";
@@ -139,6 +143,116 @@ describe("toolStatusLines", () => {
     ).toEqual([
       "Tool save_workspace_profile: mystery",
       "Tool x: failed",
+    ]);
+  });
+});
+
+
+describe("approval composer helpers", () => {
+  const approvalPart = {
+    type: "tool-seo_research",
+    toolCallId: "call-1",
+    state: "approval-requested",
+    input: { question: "keyword gap" },
+    approval: {
+      id: "approval-1",
+      requestReason: "SEO research: keyword_gap; estimated $0.05.",
+      signature: "sig-1",
+    },
+  };
+
+  it("parses approve and deny commands case-insensitively", () => {
+    expect(parseApprovalCommand("approve")).toBe("approve");
+    expect(parseApprovalCommand("  DENY! ")).toBe("deny");
+    expect(parseApprovalCommand("approved")).toBeNull();
+    expect(parseApprovalCommand("please approve")).toBeNull();
+  });
+
+  it("finds a manual approval request on the latest assistant message", () => {
+    const assistant = message([{ type: "text", text: "Approve?" }, approvalPart]);
+    expect(
+      findPendingApprovalRequest([message([]), assistant]),
+    ).toEqual({
+      id: "approval-1",
+      toolCallId: "call-1",
+      requestReason: "SEO research: keyword_gap; estimated $0.05.",
+    });
+  });
+
+  it("ignores automatic approvals and approvals already answered", () => {
+    expect(
+      findPendingApprovalRequest([
+        message([
+          {
+            ...approvalPart,
+            approval: { ...approvalPart.approval, isAutomatic: true },
+          },
+        ]),
+      ]),
+    ).toBeNull();
+    expect(
+      findPendingApprovalRequest([
+        message([
+          {
+            ...approvalPart,
+            state: "approval-responded",
+            approval: { ...approvalPart.approval, approved: true },
+          },
+        ]),
+      ]),
+    ).toBeNull();
+  });
+
+  it("turns approve/deny into an approval response only when one is pending", () => {
+    const assistant = message([approvalPart]);
+    expect(planComposerSubmit("approve", [assistant])).toEqual({
+      type: "approval",
+      id: "approval-1",
+      approved: true,
+    });
+    expect(planComposerSubmit("deny", [assistant])).toEqual({
+      type: "approval",
+      id: "approval-1",
+      approved: false,
+    });
+    expect(planComposerSubmit("what else?", [assistant])).toEqual({
+      type: "message",
+      text: "what else?",
+    });
+    expect(planComposerSubmit("approve", [message([])])).toEqual({
+      type: "message",
+      text: "approve",
+    });
+  });
+
+  it("collects latest approval responses by tool call id", () => {
+    const messages = [
+      message([
+        {
+          ...approvalPart,
+          state: "approval-responded",
+          approval: { ...approvalPart.approval, approved: false },
+        },
+      ]),
+      message([
+        {
+          ...approvalPart,
+          toolCallId: "call-2",
+          state: "approval-responded",
+          approval: { id: "approval-2", approved: true },
+        },
+      ]),
+    ];
+    expect(collectToolApprovalResponses(messages)).toEqual([
+      { toolCallId: "call-1", approved: false },
+      { toolCallId: "call-2", approved: true },
+    ]);
+  });
+
+  it("renders approval request reasons as plain text status lines", () => {
+    const lines = toolStatusLines([approvalPart] as unknown as UIMessage["parts"]);
+    expect(lines).toEqual([
+      "Tool seo_research: pending approval — SEO research: keyword_gap; estimated $0.05.",
     ]);
   });
 });

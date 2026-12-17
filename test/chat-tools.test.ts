@@ -21,8 +21,11 @@ vi.mock("@/lib/dataforseo/client", () => ({
     runDataForSeoCapabilityMock(...args),
 }));
 
-import { SeoResearchUnsupportedError } from "@/lib/dataforseo/router";
-import { createChatTools } from "@/lib/chat/tools";
+import {
+  chatToolContextSchema,
+  createChatToolApproval,
+  createChatTools,
+} from "@/lib/chat/tools";
 import {
   memoryApprovalStore,
   resetMemoryApprovalStore,
@@ -36,19 +39,30 @@ import type { SeoResearchPlan } from "@/lib/dataforseo/types";
 
 const WS_A = "11111111-1111-4111-8111-111111111111";
 const WS_B = "22222222-2222-4222-8222-222222222222";
+const CONTEXT_A = { workspaceId: WS_A, userId: "user-a" };
+const CONTEXT_B = { workspaceId: WS_B, userId: "user-b" };
 
 type ExecuteTool = (
   input: unknown,
-  options: { toolCallId?: string; messages?: unknown[] },
+  options: {
+    toolCallId?: string;
+    messages?: unknown[];
+    context?: unknown;
+  },
 ) => Promise<unknown>;
 
 async function runTool(
   tools: ToolSet,
   name: string,
   input: unknown,
-  options: { toolCallId?: string; messages?: unknown[] } = {
+  options: {
+    toolCallId?: string;
+    messages?: unknown[];
+    context?: unknown;
+  } = {
     toolCallId: "tool-call-1",
     messages: [],
+    context: CONTEXT_A,
   },
 ): Promise<unknown> {
   const selected = tools[name] as { execute?: ExecuteTool } | undefined;
@@ -96,10 +110,49 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("save_workspace_profile tool", () => {
-  it("merges a cleaned patch and ignores empty strings and arrays", async () => {
+describe("chat tool context schema", () => {
+  it("requires a uuid workspace id and non-empty user id", () => {
+    expect(
+      chatToolContextSchema.safeParse(CONTEXT_A).success,
+    ).toBe(true);
+    expect(
+      chatToolContextSchema.safeParse({ workspaceId: "nope", userId: "u" })
+        .success,
+    ).toBe(false);
+    expect(
+      chatToolContextSchema.safeParse({ workspaceId: WS_A, userId: "" }).success,
+    ).toBe(false);
+    expect(chatToolContextSchema.safeParse({ workspaceId: WS_A }).success).toBe(
+      false,
+    );
+  });
+
+  it("declares contextSchema on every tool and never inputs workspaceId/userId", async () => {
     const tools = await createChatTools({
-      workspaceId: WS_A,
+      lane: "seo",
+      profileStore: memoryProfileStore,
+      approvalStore: memoryApprovalStore,
+    });
+    for (const name of Object.keys(tools)) {
+      const selected = tools[name] as {
+        contextSchema?: { safeParse: (value: unknown) => { success: boolean } };
+        inputSchema?: { shape?: Record<string, unknown> };
+      };
+      expect(selected.contextSchema, name).toBeDefined();
+      expect(selected.contextSchema?.safeParse(CONTEXT_A).success).toBe(true);
+      expect(Object.keys(selected.inputSchema?.shape ?? {})).not.toContain(
+        "workspaceId",
+      );
+      expect(Object.keys(selected.inputSchema?.shape ?? {})).not.toContain(
+        "userId",
+      );
+    }
+  });
+});
+
+describe("save_workspace_profile tool", () => {
+  it("merges a cleaned patch into the context workspace", async () => {
+    const tools = await createChatTools({
       lane: "gtm",
       profileStore: memoryProfileStore,
     });
@@ -137,7 +190,6 @@ describe("save_workspace_profile tool", () => {
       audience: "Ops leads",
     });
     const tools = await createChatTools({
-      workspaceId: WS_A,
       lane: "geo",
       profileStore: memoryProfileStore,
     });
@@ -158,13 +210,30 @@ describe("save_workspace_profile tool", () => {
       audience: "Founders",
     });
   });
+
+  it("fails safely without a context and does not write another workspace", async () => {
+    const tools = await createChatTools({
+      lane: "gtm",
+      profileStore: memoryProfileStore,
+    });
+
+    const result = await runTool(
+      tools,
+      "save_workspace_profile",
+      { product: "Leaked" },
+      { toolCallId: "t", messages: [] },
+    );
+
+    expect(result).toEqual({ error: "Could not save the workspace profile." });
+    expect(await memoryProfileStore.get(WS_A)).toBeNull();
+    expect(await memoryProfileStore.get(WS_B)).toBeNull();
+  });
 });
 
 describe("retrieve_workspace_knowledge tool", () => {
   it("returns passages and citations from the injected retrieval", async () => {
     const retrieve = vi.fn(async () => retrievalOk);
     const tools = await createChatTools({
-      workspaceId: WS_A,
       lane: "seo",
       retrieve,
     });
@@ -197,7 +266,6 @@ describe("retrieve_workspace_knowledge tool", () => {
       }),
     );
     const tools = await createChatTools({
-      workspaceId: WS_A,
       lane: "seo",
       retrieve,
     });
@@ -218,7 +286,6 @@ describe("retrieve_workspace_knowledge tool", () => {
       throw new Error("raw retrieval provider error");
     });
     const tools = await createChatTools({
-      workspaceId: WS_A,
       lane: "seo",
       retrieve,
     });
@@ -235,19 +302,19 @@ describe("retrieve_workspace_knowledge tool", () => {
     });
   });
 
-  it("always uses the session workspace, not a caller-supplied id", async () => {
+  it("always uses the tool context workspace, not a caller-supplied id", async () => {
     const retrieve = vi.fn(async () => retrievalOk);
     const tools = await createChatTools({
-      workspaceId: WS_A,
       lane: "seo",
       retrieve,
     });
 
-    await runTool(tools, "retrieve_workspace_knowledge", {
-      query: "pricing",
-      workspaceId: WS_B,
-      limit: 3,
-    });
+    await runTool(
+      tools,
+      "retrieve_workspace_knowledge",
+      { query: "pricing", workspaceId: WS_B, limit: 3 },
+      { toolCallId: "call-1", messages: [], context: CONTEXT_A },
+    );
 
     expect(retrieve).toHaveBeenCalledWith({
       workspaceId: WS_A,
@@ -255,32 +322,89 @@ describe("retrieve_workspace_knowledge tool", () => {
       limit: 3,
     });
   });
-});
 
-describe("seo_research tool", () => {
-  it("creates a pending approval with estimate and never runs DataForSEO", async () => {
-    await memoryProfileStore.merge(WS_A, {
-      product: "Tracker",
-      audience: "Ops leads",
-      website: "https://example.com",
-      market: "us",
-    });
-    planSeoResearchMock.mockResolvedValue(plan);
-    const createSpy = vi.spyOn(memoryApprovalStore, "create");
+  it("uses the other workspace context without leaking data", async () => {
+    const retrieve = vi.fn(async () => retrievalOk);
     const tools = await createChatTools({
-      workspaceId: WS_A,
       lane: "seo",
-      profileStore: memoryProfileStore,
-      approvalStore: memoryApprovalStore,
-      messageId: "msg-1",
+      retrieve,
+    });
+
+    await runTool(
+      tools,
+      "retrieve_workspace_knowledge",
+      { query: "pricing" },
+      { toolCallId: "call-1", messages: [], context: CONTEXT_B },
+    );
+
+    expect(retrieve).toHaveBeenCalledWith({
+      workspaceId: WS_B,
+      query: "pricing",
+      limit: undefined,
+    });
+  });
+
+  it("fails safely without a context and never calls retrieval", async () => {
+    const retrieve = vi.fn(async () => retrievalOk);
+    const tools = await createChatTools({
+      lane: "seo",
+      retrieve,
     });
 
     const result = await runTool(
       tools,
-      "seo_research",
-      { question: "keyword gap for example.com" },
-      { toolCallId: "sdk-call-9", messages: [] },
+      "retrieve_workspace_knowledge",
+      { query: "pricing" },
+      { toolCallId: "call-1", messages: [] },
     );
+
+    expect(retrieve).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ refused: true, reason: "retrieval_error" });
+  });
+});
+
+describe("createChatToolApproval", () => {
+  async function buildApprovalConfig(
+    overrides: {
+      lane?: "seo" | "gtm";
+      messageId?: string;
+      routerDeps?: unknown;
+    } = {},
+  ) {
+    const tools = await createChatTools({
+      lane: overrides.lane ?? "seo",
+      profileStore: memoryProfileStore,
+      approvalStore: memoryApprovalStore,
+    });
+    const approval = createChatToolApproval({
+      tools,
+      messageId: overrides.messageId ?? "msg-1",
+      profileStore: memoryProfileStore,
+      approvalStore: memoryApprovalStore,
+      routerDeps: overrides.routerDeps as never,
+    });
+    return { tools, approval };
+  }
+
+  it("plans seo_research before approval and requires user approval with route/endpoints/estimate", async () => {
+    await memoryProfileStore.merge(WS_A, {
+      website: "https://example.com",
+      market: "us",
+    });
+    planSeoResearchMock.mockResolvedValue(plan);
+    const { approval } = await buildApprovalConfig({
+      routerDeps: { embed: vi.fn() },
+    });
+    const seoApproval = approval.seo_research;
+    expect(seoApproval).toBeDefined();
+    if (!seoApproval) throw new Error("missing approval function");
+
+    const status = await seoApproval(
+      { question: "keyword gap for example.com" },
+      { toolCallId: "sdk-call-9", toolContext: CONTEXT_A },
+    );
+    expect(approval.save_workspace_profile).toBe("not-applicable");
+    expect(approval.retrieve_workspace_knowledge).toBe("not-applicable");
 
     expect(planSeoResearchMock).toHaveBeenCalledWith(
       {
@@ -288,15 +412,193 @@ describe("seo_research tool", () => {
         site: "https://example.com",
         market: "us",
       },
-      undefined,
+      { embed: expect.any(Function) },
     );
     const pending = await memoryApprovalStore.findPending(WS_A);
-    expect(pending).not.toBeNull();
     expect(pending).toMatchObject({
       messageId: "msg-1",
       toolCallId: "sdk-call-9",
       estimateUsd: 0.05,
       status: "pending",
+    });
+    expect(status).toEqual({
+      type: "user-approval",
+      reason: expect.stringContaining(
+        "/v3/dataforseo_labs/google/domain_intersection/live",
+      ),
+    });
+    expect((status as { reason: string }).reason).toContain("$0.05");
+    expect(runDataForSeoCapabilityMock).not.toHaveBeenCalled();
+  });
+
+  it("marks non-billable tools not-applicable and omits seo_research on non-SEO lanes", async () => {
+    const { approval } = await buildApprovalConfig({ lane: "gtm" });
+    expect(approval).toEqual({
+      save_workspace_profile: "not-applicable",
+      retrieve_workspace_knowledge: "not-applicable",
+    });
+  });
+
+  it("returns the same user-approval on revalidation without replanning", async () => {
+    await memoryProfileStore.merge(WS_A, {
+      website: "https://example.com",
+      market: "us",
+    });
+    planSeoResearchMock.mockResolvedValue(plan);
+    const { approval } = await buildApprovalConfig();
+    const seoApproval = approval.seo_research;
+    if (!seoApproval) throw new Error("missing approval function");
+    const options = {
+      toolCallId: "call-same",
+      toolContext: CONTEXT_A,
+    };
+    const first = await seoApproval(
+      { question: "keyword gap for example.com" },
+      options,
+    );
+    planSeoResearchMock.mockClear();
+    const second = await seoApproval(
+      { question: "keyword gap for example.com" },
+      options,
+    );
+    expect(second).toEqual(first);
+    expect(planSeoResearchMock).not.toHaveBeenCalled();
+  });
+
+  it("denies a second request while one approval is already pending", async () => {
+    await memoryProfileStore.merge(WS_A, {
+      website: "https://example.com",
+      market: "us",
+    });
+    planSeoResearchMock.mockResolvedValue(plan);
+    const { approval } = await buildApprovalConfig();
+    const seoApproval = approval.seo_research;
+    if (!seoApproval) throw new Error("missing approval function");
+    await seoApproval(
+      { question: "keyword gap for example.com" },
+      { toolCallId: "call-1", toolContext: CONTEXT_A },
+    );
+
+    const second = await seoApproval(
+      { question: "backlink profile" },
+      { toolCallId: "call-2", toolContext: CONTEXT_A },
+    );
+    expect(second).toMatchObject({ type: "denied" });
+    expect((second as { reason: string }).reason.toLowerCase()).toContain(
+      "already",
+    );
+    expect(await memoryApprovalStore.findPending(WS_A)).toMatchObject({
+      toolCallId: "call-1",
+    });
+  });
+
+  it("allows a new approval after the previous row was denied", async () => {
+    await memoryProfileStore.merge(WS_A, {
+      website: "https://example.com",
+      market: "us",
+    });
+    planSeoResearchMock.mockResolvedValue(plan);
+    const { approval } = await buildApprovalConfig({ messageId: "msg-new" });
+    const seoApproval = approval.seo_research;
+    if (!seoApproval) throw new Error("missing approval function");
+    await seoApproval(
+      { question: "keyword gap for example.com" },
+      { toolCallId: "call-first", toolContext: CONTEXT_A },
+    );
+    const firstPending = await memoryApprovalStore.findPending(WS_A);
+    if (!firstPending) throw new Error("missing pending row");
+    await memoryApprovalStore.decide(WS_A, firstPending.id, "deny");
+
+    const next = await seoApproval(
+      { question: "keyword gap for example.com" },
+      { toolCallId: "call-second", toolContext: CONTEXT_A },
+    );
+    expect(next).toMatchObject({ type: "user-approval" });
+    expect(await memoryApprovalStore.findPending(WS_A)).toMatchObject({
+      toolCallId: "call-second",
+    });
+  });
+
+  it("denies with safe text when site or market is missing or planning fails", async () => {
+    const { approval } = await buildApprovalConfig();
+    const seoApproval = approval.seo_research;
+    if (!seoApproval) throw new Error("missing approval function");
+    const missing = await seoApproval(
+      { question: "keyword gap" },
+      { toolCallId: "call-missing", toolContext: CONTEXT_A },
+    );
+    expect(missing).toMatchObject({ type: "denied" });
+    expect((missing as { reason: string }).reason).toMatch(/site/i);
+    expect((missing as { reason: string }).reason).toMatch(/market/i);
+
+    await memoryProfileStore.merge(WS_A, {
+      website: "https://example.com",
+      market: "us",
+    });
+    planSeoResearchMock.mockRejectedValueOnce(
+      new Error("raw provider body with secret token"),
+    );
+    const failed = await seoApproval(
+      { question: "keyword gap" },
+      { toolCallId: "call-failed", toolContext: CONTEXT_A },
+    );
+    expect(failed).toEqual({
+      type: "denied",
+      reason: "Could not plan SEO research.",
+    });
+    expect(JSON.stringify(failed)).not.toContain("secret");
+    expect(await memoryApprovalStore.findPending(WS_A)).toBeNull();
+  });
+
+  it("uses the tool context workspace, not another workspace's pending row", async () => {
+    await memoryProfileStore.merge(WS_B, {
+      website: "https://other.example",
+      market: "uk",
+    });
+    const { approval } = await buildApprovalConfig();
+    const seoApproval = approval.seo_research;
+    if (!seoApproval) throw new Error("missing approval function");
+    await memoryApprovalStore.create(WS_A, {
+      messageId: "msg-a",
+      toolCallId: "call-a",
+      input: {
+        request: {
+          question: "q",
+          site: "https://example.com",
+          market: "us",
+        },
+        plan,
+      },
+      estimateUsd: 0.05,
+    });
+    planSeoResearchMock.mockResolvedValue(plan);
+
+    const result = await seoApproval(
+      { question: "keyword gap for other.example" },
+      { toolCallId: "call-b", toolContext: CONTEXT_B },
+    );
+
+    expect(result).toMatchObject({ type: "user-approval" });
+    expect(planSeoResearchMock).toHaveBeenCalledWith(
+      {
+        question: "keyword gap for other.example",
+        site: "https://other.example",
+        market: "uk",
+      },
+      undefined,
+    );
+  });
+});
+
+describe("seo_research tool execute", () => {
+  it("executes the plan for the context workspace only after approval", async () => {
+    await memoryProfileStore.merge(WS_A, {
+      website: "https://example.com",
+      market: "us",
+    });
+    const pending = await memoryApprovalStore.create(WS_A, {
+      messageId: "msg-1",
+      toolCallId: "call-approved",
       input: {
         request: {
           question: "keyword gap for example.com",
@@ -305,239 +607,133 @@ describe("seo_research tool", () => {
         },
         plan,
       },
-    });
-    expect(result).toEqual({
-      status: "pending_approval",
-      approvalId: pending?.id,
       estimateUsd: 0.05,
-      capabilities: ["keyword_gap"],
-      endpoints: ["/v3/dataforseo_labs/google/domain_intersection/live"],
-      reason: "template match for keyword gap",
-      message: "Reply approve or deny to run this SEO research.",
     });
-    expect(createSpy).toHaveBeenCalledTimes(1);
-    createSpy.mockRestore();
-    expect(runDataForSeoCapabilityMock).not.toHaveBeenCalled();
-  });
-
-  it("passes injected router deps to the planner", async () => {
-    await memoryProfileStore.merge(WS_A, {
-      website: "https://example.com",
-      market: "us",
-    });
-    const routerDeps = {
-      embed: vi.fn(async () => []),
-    };
-    planSeoResearchMock.mockResolvedValue(plan);
+    const assertBudget = vi.fn(async () => {});
+    const runCapability = vi.fn(async () => ({
+      observations: [
+        {
+          summary: "keyword gap summary",
+          sourceUrl: "https://example.com/result",
+          observedAt: "2026-12-17T12:00:00.000Z",
+          capability: "keyword_gap" as const,
+          costUsd: 0.05,
+        },
+      ],
+      costUsd: 0.05,
+    }));
+    const persistObservations = vi.fn(async () => {});
+    const recordUsage = vi.fn(async () => {});
     const tools = await createChatTools({
-      workspaceId: WS_A,
       lane: "seo",
       profileStore: memoryProfileStore,
       approvalStore: memoryApprovalStore,
-      routerDeps,
-      messageId: "msg-router",
-    });
-
-    await runTool(tools, "seo_research", { question: "backlink profile" });
-
-    expect(planSeoResearchMock).toHaveBeenCalledWith(
-      {
-        question: "backlink profile",
-        site: "https://example.com",
-        market: "us",
+      seoDeps: {
+        assertBudget,
+        runCapability,
+        persistObservations,
+        recordUsage,
       },
-      routerDeps,
-    );
-  });
-
-  it("prefers explicit site and market arguments over profile defaults", async () => {
-    await memoryProfileStore.merge(WS_A, {
-      website: "https://example.com",
-      market: "us",
-    });
-    planSeoResearchMock.mockResolvedValue(plan);
-    const tools = await createChatTools({
-      workspaceId: WS_A,
-      lane: "seo",
-      profileStore: memoryProfileStore,
-      approvalStore: memoryApprovalStore,
-      messageId: "msg-2",
     });
 
-    await runTool(tools, "seo_research", {
-      question: "serp snapshot",
-      site: "https://other.example",
-      market: "uk",
-    });
-
-    expect(planSeoResearchMock).toHaveBeenCalledWith(
-      {
-        question: "serp snapshot",
-        site: "https://other.example",
-        market: "uk",
-      },
-      undefined,
-    );
-  });
-
-  it("returns an error asking for missing site or market without creating approval", async () => {
-    planSeoResearchMock.mockResolvedValue(plan);
-    const tools = await createChatTools({
-      workspaceId: WS_A,
-      lane: "seo",
-      profileStore: memoryProfileStore,
-      approvalStore: memoryApprovalStore,
-      messageId: "msg-3",
-    });
-
-    const result = await runTool(tools, "seo_research", {
-      question: "keyword gap for example.com",
-    });
-
-    expect(result).toMatchObject({ error: expect.stringMatching(/site/i) });
-    expect(result).toMatchObject({ error: expect.stringMatching(/market/i) });
-    expect(planSeoResearchMock).not.toHaveBeenCalled();
-    expect(await memoryApprovalStore.findPending(WS_A)).toBeNull();
-  });
-
-  it("asks only for the missing field when the profile supplies the other", async () => {
-    await memoryProfileStore.merge(WS_A, { website: "https://example.com" });
-    const tools = await createChatTools({
-      workspaceId: WS_A,
-      lane: "seo",
-      profileStore: memoryProfileStore,
-      approvalStore: memoryApprovalStore,
-      messageId: "msg-4",
-    });
-
-    const result = await runTool(tools, "seo_research", {
-      question: "keyword gap for example.com",
-    });
-
-    const error = (result as { error: string }).error;
-    expect(error).toMatch(/market/i);
-    expect(error).not.toMatch(/site/i);
-    expect(await memoryApprovalStore.findPending(WS_A)).toBeNull();
-  });
-
-  it("falls back to a generated tool call id when options lack one", async () => {
-    await memoryProfileStore.merge(WS_A, {
-      website: "https://example.com",
-      market: "us",
-    });
-    planSeoResearchMock.mockResolvedValue(plan);
-    const tools = await createChatTools({
-      workspaceId: WS_A,
-      lane: "seo",
-      profileStore: memoryProfileStore,
-      approvalStore: memoryApprovalStore,
-      messageId: "msg-5",
-    });
-
-    await runTool(
+    const result = await runTool(
       tools,
       "seo_research",
-      { question: "backlink profile" },
-      { messages: [] },
+      { question: "ignored duplicate model input" },
+      { toolCallId: "call-approved", messages: [], context: CONTEXT_A },
     );
 
-    const pending = await memoryApprovalStore.findPending(WS_A);
-    expect(pending?.toolCallId).toMatch(
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
-    );
-  });
-
-  it("returns the existing pending approval instead of creating another", async () => {
-    await memoryProfileStore.merge(WS_A, {
-      website: "https://example.com",
+    expect(result).toMatchObject({
+      status: "approved",
+      message: expect.stringContaining("Executed 1"),
+    });
+    expect(assertBudget).toHaveBeenCalledWith(WS_A, 0.05);
+    expect(runCapability).toHaveBeenCalledWith({
+      capability: "keyword_gap",
+      site: "https://example.com",
       market: "us",
-    });
-    planSeoResearchMock.mockResolvedValue(plan);
-    const createSpy = vi.spyOn(memoryApprovalStore, "create");
-    const tools = await createChatTools({
-      workspaceId: WS_A,
-      lane: "seo",
-      profileStore: memoryProfileStore,
-      approvalStore: memoryApprovalStore,
-      messageId: "msg-single-1",
-    });
-
-    const first = await runTool(tools, "seo_research", {
       question: "keyword gap for example.com",
     });
-    planSeoResearchMock.mockClear();
-    const second = await runTool(tools, "seo_research", {
-      question: "backlink profile",
+    expect(persistObservations).toHaveBeenCalledTimes(1);
+    expect(recordUsage).toHaveBeenCalledTimes(1);
+    expect(
+      (await memoryApprovalStore.findByToolCall(WS_A, "call-approved"))?.status,
+    ).toBe("executed");
+
+    const duplicate = await runTool(
+      tools,
+      "seo_research",
+      { question: "ignored duplicate model input" },
+      { toolCallId: "call-approved", messages: [], context: CONTEXT_A },
+    );
+    expect(duplicate).toMatchObject({ status: "rejected" });
+    expect(runCapability).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects without approval and never runs a provider capability", async () => {
+    const runCapability = vi.fn();
+    const tools = await createChatTools({
+      lane: "seo",
+      profileStore: memoryProfileStore,
+      approvalStore: memoryApprovalStore,
+      seoDeps: { runCapability },
     });
 
-    expect(first).toMatchObject({ status: "pending_approval" });
-    expect(second).toMatchObject({
-      status: "pending_approval",
-      approvalId: (first as { approvalId: string }).approvalId,
-      capabilities: ["keyword_gap"],
-      endpoints: ["/v3/dataforseo_labs/google/domain_intersection/live"],
-    });
-    expect((second as { message: string }).message.toLowerCase()).toContain(
-      "already",
+    const result = await runTool(
+      tools,
+      "seo_research",
+      { question: "keyword gap for example.com" },
+      { toolCallId: "call-pending", messages: [], context: CONTEXT_A },
     );
+
+    expect(result).toMatchObject({ status: "rejected" });
+    expect(runCapability).not.toHaveBeenCalled();
     expect(planSeoResearchMock).not.toHaveBeenCalled();
-    expect(createSpy).toHaveBeenCalledTimes(1);
-    expect((await memoryApprovalStore.findPending(WS_A))?.id).toBe(
-      (first as { approvalId: string }).approvalId,
-    );
-    createSpy.mockRestore();
   });
 
-  it("returns a plain error object when planning is unsupported", async () => {
+  it("does not execute another workspace's pending row or without context", async () => {
     await memoryProfileStore.merge(WS_A, {
       website: "https://example.com",
       market: "us",
     });
-    planSeoResearchMock.mockRejectedValue(
-      new SeoResearchUnsupportedError(
-        "No reviewed SEO capability matches this request.",
-      ),
-    );
+    await memoryApprovalStore.create(WS_A, {
+      messageId: "msg-1",
+      toolCallId: "call-1",
+      input: {
+        request: {
+          question: "keyword gap",
+          site: "https://example.com",
+          market: "us",
+        },
+        plan,
+      },
+      estimateUsd: 0.05,
+    });
+    const runCapability = vi.fn();
     const tools = await createChatTools({
-      workspaceId: WS_A,
       lane: "seo",
       profileStore: memoryProfileStore,
       approvalStore: memoryApprovalStore,
-      messageId: "msg-6",
+      seoDeps: { runCapability },
     });
 
-    const result = await runTool(tools, "seo_research", {
-      question: "unclassified question",
-    });
-
-    expect(result).toEqual({
-      error: "No reviewed SEO capability matches this request.",
-    });
-    expect(await memoryApprovalStore.findPending(WS_A)).toBeNull();
-  });
-
-  it("maps unknown planning errors to a safe message without provider details", async () => {
-    await memoryProfileStore.merge(WS_A, {
-      website: "https://example.com",
-      market: "us",
-    });
-    planSeoResearchMock.mockRejectedValue(
-      new Error("raw provider body with secret token"),
+    const wrongWorkspace = await runTool(
+      tools,
+      "seo_research",
+      { question: "keyword gap" },
+      { toolCallId: "call-1", messages: [], context: CONTEXT_B },
     );
-    const tools = await createChatTools({
-      workspaceId: WS_A,
-      lane: "seo",
-      profileStore: memoryProfileStore,
-      approvalStore: memoryApprovalStore,
-      messageId: "msg-7",
-    });
+    const missingContext = await runTool(
+      tools,
+      "seo_research",
+      { question: "keyword gap" },
+      { toolCallId: "call-1", messages: [] },
+    );
 
-    const result = await runTool(tools, "seo_research", {
-      question: "unclassified question",
-    });
-
-    expect(result).toEqual({ error: "Could not plan SEO research." });
-    expect(JSON.stringify(result)).not.toContain("secret");
+    expect(wrongWorkspace).toMatchObject({ status: "rejected" });
+    expect(missingContext).toMatchObject({ status: "rejected" });
+    expect(runCapability).not.toHaveBeenCalled();
+    expect(await memoryApprovalStore.findPending(WS_A)).not.toBeNull();
   });
 });
 
@@ -545,7 +741,6 @@ describe("tool registration by lane", () => {
   it("registers only profile and retrieval tools on non-SEO lanes", async () => {
     for (const lane of ["gtm", "geo", "content"] as const) {
       const tools = await createChatTools({
-        workspaceId: WS_A,
         lane,
         profileStore: memoryProfileStore,
         approvalStore: memoryApprovalStore,
@@ -561,7 +756,6 @@ describe("tool registration by lane", () => {
 
   it("registers seo_research on the SEO lane", async () => {
     const tools = await createChatTools({
-      workspaceId: WS_A,
       lane: "seo",
       profileStore: memoryProfileStore,
       approvalStore: memoryApprovalStore,

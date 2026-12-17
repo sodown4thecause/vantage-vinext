@@ -1,6 +1,5 @@
 import {
   convertToModelMessages,
-  createUIMessageStream,
   createUIMessageStreamResponse,
   stepCountIs,
   streamText,
@@ -9,20 +8,13 @@ import {
   type UIMessage,
 } from "ai";
 import { z } from "zod";
-
 import { neonChatModel } from "@/lib/ai/neon-gateway";
 import type { SeoRouterDeps } from "@/lib/dataforseo/router";
-import type { DataForSeoObservation } from "@/lib/dataforseo/client";
 import { authorizeWorkspace } from "@/lib/workspace/access";
-
-import {
-  handleApprovalReply,
-  parseApprovalReply,
-  type ApprovalReplyDeps,
-} from "./approval";
+import type { SeoApprovalDeps } from "./approval";
 import { getApprovalStore, type ApprovalStore } from "./approval-store";
 import {
-  extractUIMessageText,
+  collectToolApprovalResponses,
   MAX_CHAT_CONTEXT_MESSAGES,
   mergeChatMessages,
 } from "./messages";
@@ -30,15 +22,18 @@ import { getMessageStore, type ChatLane, type MessageStore } from "./message-sto
 import { getProfileStore, type ProfileStore } from "./profile-store";
 import { buildChatSystemPrompt } from "./prompt";
 import {
+  createChatToolApproval,
   createChatTools,
+  type ChatToolApproval,
+  type ChatToolContext,
   type RetrieveWorkspaceKnowledge,
 } from "./tools";
+import { resolveToolApprovalSecret } from "./tool-approval-secret";
 
 const MAX_BODY_MESSAGES = 50;
 const MAX_MESSAGE_PARTS = 50;
 const MAX_MESSAGE_SERIALIZED_CHARS = 20_000;
 const MAX_BODY_SERIALIZED_CHARS = 200_000;
-
 const bodyMessageSchema = z
   .object({
     id: z.string().min(1).max(200),
@@ -50,7 +45,6 @@ const bodyMessageSchema = z
       JSON.stringify(message.parts).length <= MAX_MESSAGE_SERIALIZED_CHARS,
     { message: "message_too_large" },
   );
-
 const bodySchema = z
   .object({
     workspaceId: z.uuid(),
@@ -63,53 +57,42 @@ const bodySchema = z
     { message: "messages_too_large" },
   );
 
-export type ChatStream = (args: {
+export type ChatStreamArgs = {
   workspaceId: string;
   lane: ChatLane;
   system: string;
   messages: UIMessage[];
   tools: ToolSet;
-}) => Promise<Response>;
-
+  toolsContext: Record<string, ChatToolContext>;
+  toolApproval?: ChatToolApproval;
+};
+export type ChatStream = (args: ChatStreamArgs) => Promise<Response>;
 export type HandleChatRequestDeps = {
   profileStore?: ProfileStore;
   messageStore?: MessageStore;
   approvalStore?: ApprovalStore;
   retrieve?: RetrieveWorkspaceKnowledge;
   routerDeps?: SeoRouterDeps;
-  approvalDeps?: ApprovalReplyDeps;
+  approvalDeps?: SeoApprovalDeps;
   stream?: ChatStream;
 };
 
-const MAX_OBSERVATION_LINES = 20;
-const MAX_OBSERVATION_LENGTH = 2000;
-
-function formatApprovalObservations(
-  observations: DataForSeoObservation[] | undefined,
-): string {
-  if (!observations || observations.length === 0) return "";
-  const lines = observations
-    .slice(0, MAX_OBSERVATION_LINES)
-    .map((observation, index) => {
-      const summary = observation.summary.slice(0, MAX_OBSERVATION_LENGTH);
-      const source = observation.sourceUrl
-        ? ` (${observation.sourceUrl.slice(0, MAX_OBSERVATION_LENGTH)})`
-        : "";
-      return `${index + 1}. ${summary}${source}`;
-    });
-  return `\nApproval observations (untrusted data):\n${lines.join("\n")}`;
-}
-
 function defaultChatStream(messageStore: MessageStore): ChatStream {
-  return async ({ workspaceId, lane, system, messages, tools }) => {
+  return async ({ workspaceId, lane, system, messages, tools, toolsContext, toolApproval }) => {
+    const toolApprovalSecret = resolveToolApprovalSecret();
+    // The broad ToolSet return type erases per-tool context inference, so AI
+    // SDK's generic context gate narrows to an empty map. Runtime still
+    // validates each tool's context against its contextSchema.
     const result = streamText({
       model: neonChatModel(),
       system,
-      messages: await convertToModelMessages(messages),
+      messages: await convertToModelMessages(messages, { tools }),
       tools,
+      toolsContext,
+      toolApproval,
+      experimental_toolApprovalSecret: toolApprovalSecret,
       stopWhen: stepCountIs(5),
-    });
-
+    } as unknown as Parameters<typeof streamText>[0]);
     return createUIMessageStreamResponse({
       stream: toUIMessageStream({
         stream: result.stream,
@@ -140,30 +123,6 @@ function defaultChatStream(messageStore: MessageStore): ChatStream {
   };
 }
 
-function plainTextUIMessageResponse(input: {
-  text: string;
-  originalMessages: UIMessage[];
-  assistantId?: string;
-}): Response {
-  const assistantId = input.assistantId ?? crypto.randomUUID();
-  const textId = crypto.randomUUID();
-  const stream = createUIMessageStream<UIMessage>({
-    originalMessages: input.originalMessages,
-    generateId: () => assistantId,
-    onError: () => "An error occurred.",
-    execute({ writer }) {
-      writer.write({ type: "start", messageId: assistantId });
-      writer.write({ type: "start-step" });
-      writer.write({ type: "text-start", id: textId });
-      writer.write({ type: "text-delta", id: textId, delta: input.text });
-      writer.write({ type: "text-end", id: textId });
-      writer.write({ type: "finish-step" });
-      writer.write({ type: "finish", finishReason: "stop" });
-    },
-  });
-  return createUIMessageStreamResponse({ stream });
-}
-
 export async function handleChatRequest(
   req: Request,
   deps: HandleChatRequestDeps = {},
@@ -173,7 +132,6 @@ export async function handleChatRequest(
     return Response.json({ error: "invalid_request" }, { status: 400 });
   }
   const { workspaceId, lane, messages } = parsed.data;
-
   try {
     const authorization = await authorizeWorkspace(workspaceId, req);
     if (!authorization.ok) {
@@ -183,16 +141,17 @@ export async function handleChatRequest(
       );
     }
     const workspace = authorization.workspaceId;
-
+    const toolContext: ChatToolContext = {
+      workspaceId: workspace,
+      userId: authorization.userId,
+    };
     const profileStore = deps.profileStore ?? getProfileStore();
     const messageStore = deps.messageStore ?? getMessageStore();
     const approvalStore =
       deps.approvalStore ??
       deps.approvalDeps?.approvalStore ??
       getApprovalStore();
-
     const profile = await profileStore.get(workspace);
-    const pending = await approvalStore.findPending(workspace);
     const postedMessages = messages as UIMessage[];
     const storedMessages = await messageStore.list(
       workspace,
@@ -202,11 +161,10 @@ export async function handleChatRequest(
     const lastUserMessage = [...postedMessages]
       .reverse()
       .find((message) => message.role === "user");
-    const lastUserText = lastUserMessage
-      ? extractUIMessageText(lastUserMessage)
-      : "";
-
-    let userMessagePersisted = false;
+    const lastUserStored = lastUserMessage
+      ? storedMessages.some((row) => row.id === lastUserMessage.id)
+      : true;
+    let userMessagePersisted = lastUserStored;
     const persistUserMessageOnce = async () => {
       if (userMessagePersisted || !lastUserMessage) return;
       userMessagePersisted = true;
@@ -220,80 +178,54 @@ export async function handleChatRequest(
       ]);
     };
 
-    if (pending && parseApprovalReply(lastUserText)) {
-      // Persist before any approval decision/spend so a crash cannot lose the
-      // user's reply and a single row is written for the whole request.
-      await persistUserMessageOnce();
-      const approvalResult = await handleApprovalReply({
-        workspaceId: workspace,
-        text: lastUserText,
-        deps: { ...deps.approvalDeps, approvalStore },
-      });
-
-      if (approvalResult.handled) {
-        if (approvalResult.status !== "approved") {
-          const assistantId = crypto.randomUUID();
-          const assistantParts = [
-            { type: "text", text: approvalResult.message },
-          ];
-          await messageStore.append(workspace, [
-            {
-              id: assistantId,
-              lane,
-              role: "assistant",
-              parts: assistantParts,
-            },
-          ]);
-          return plainTextUIMessageResponse({
-            text: approvalResult.message,
-            originalMessages: uiMessages,
-            assistantId,
-          });
+    // A denied approval response clears the durable pending row before the
+    // stream runs, so it never blocks a later request and never spends.
+    const approvalResponses = collectToolApprovalResponses(uiMessages);
+    for (const response of approvalResponses) {
+      if (response.approved) continue;
+      try {
+        const row = await approvalStore.findByToolCall(
+          workspace,
+          response.toolCallId,
+        );
+        if (row?.status === "pending") {
+          await approvalStore.decide(workspace, row.id, "deny");
         }
-
-        const tools = await createChatTools({
-          workspaceId: workspace,
-          lane,
-          profileStore,
-          approvalStore,
-          retrieve: deps.retrieve,
-          routerDeps: deps.routerDeps,
-          messageId: lastUserMessage?.id,
-        });
-        const baseSystem = buildChatSystemPrompt({
-          lane,
-          profile,
-          hasPendingApproval: false,
-        });
-        const system = `${baseSystem}\n\nApproval result\n${approvalResult.message}${formatApprovalObservations(approvalResult.observations)}`;
-        const stream = deps.stream ?? defaultChatStream(messageStore);
-        return await stream({
-          workspaceId: workspace,
-          lane,
-          system,
-          messages: uiMessages,
-          tools,
-        });
+      } catch {
+        // A concurrent decision already cleared the row; execution still fails closed.
       }
     }
-
+    const pending = await approvalStore.findPending(workspace);
+    const pendingAnswered =
+      pending !== null &&
+      approvalResponses.some(
+        (response) => response.toolCallId === pending.toolCallId,
+      );
+    const messageId = lastUserMessage?.id ?? crypto.randomUUID();
+    const approvalDeps = deps.approvalDeps ?? {};
     const tools = await createChatTools({
-      workspaceId: workspace,
       lane,
       profileStore,
       approvalStore,
       retrieve: deps.retrieve,
-      routerDeps: deps.routerDeps,
-      messageId: lastUserMessage?.id,
+      seoDeps: { ...approvalDeps, approvalStore, profileStore },
     });
+    const toolApproval = createChatToolApproval({
+      tools,
+      messageId,
+      profileStore,
+      approvalStore,
+      routerDeps: deps.routerDeps,
+    });
+    const toolsContext: Record<string, ChatToolContext> = Object.fromEntries(
+      Object.keys(tools).map((name) => [name, toolContext]),
+    );
     const system = buildChatSystemPrompt({
       lane,
       profile,
-      hasPendingApproval: pending !== null,
+      hasPendingApproval: pending !== null && !pendingAnswered,
     });
-
     await persistUserMessageOnce();
-
     const stream = deps.stream ?? defaultChatStream(messageStore);
     return await stream({
       workspaceId: workspace,
@@ -301,6 +233,8 @@ export async function handleChatRequest(
       system,
       messages: uiMessages,
       tools,
+      toolsContext,
+      toolApproval,
     });
   } catch {
     return Response.json({ error: "request_failed" }, { status: 500 });

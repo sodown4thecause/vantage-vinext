@@ -176,6 +176,23 @@ describe("memory approval store", () => {
     expect(await memoryApprovalStore.findPending(WS_B)).toBeNull();
   });
 
+  it("finds an approval by tool call id scoped to its workspace", async () => {
+    const created = await memoryApprovalStore.create(
+      WS_A,
+      approvalInput({ toolCallId: "call-lookup" }),
+    );
+
+    expect(
+      await memoryApprovalStore.findByToolCall(WS_A, "call-lookup"),
+    ).toMatchObject({ id: created.id, toolCallId: "call-lookup" });
+    expect(
+      await memoryApprovalStore.findByToolCall(WS_B, "call-lookup"),
+    ).toBeNull();
+    expect(
+      await memoryApprovalStore.findByToolCall(WS_A, "missing"),
+    ).toBeNull();
+  });
+
   it("denies a pending approval and records decidedAt", async () => {
     const created = await memoryApprovalStore.create(
       WS_A,
