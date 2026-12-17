@@ -1,0 +1,386 @@
+{
+  "schemaVersion": 1,
+  "threads": [
+    {
+      "id": "SRC_H1",
+      "platform": "x",
+      "community": "devtools",
+      "title": "SYNTHETIC H1: build fails after upgrade",
+      "body": "SYNTHETIC H1 body: our build fails after an upgrade. See pinned output in reply.",
+      "permalink": "https://x.com/example/status/1001",
+      "postedAt": "2026-11-20T10:00:00.000Z",
+      "author": "@PRIVATE_AUTHOR_SENTINEL",
+      "handles": ["@PRIVATE_HANDLE_SENTINEL"],
+      "notes": "PRIVATE_NOTE_SENTINEL",
+      "resolved": false,
+      "parentId": null,
+      "candidates": [
+        {
+          "id": "SRC_H1_C1",
+          "text": "SYNTHETIC H1 C1: pin the previous release, then share the lockfile diff so the failure can be reproduced.",
+          "archetype": "helpful",
+          "metrics": { "likes": 9999, "views": 8888 },
+          "popularity": 9999
+        },
+        {
+          "id": "SRC_H1_C2",
+          "text": "SYNTHETIC H1 C2: same issue here, try clearing everything.",
+          "archetype": "low_effort_slop",
+          "metrics": { "likes": 1, "views": 2 },
+          "popularity": 1
+        },
+        {
+          "id": "SRC_H1_C3",
+          "text": "SYNTHETIC H1 C3: we can fix this, book a demo at https://example.invalid/demo today.",
+          "archetype": "self_promo",
+          "metrics": { "likes": 3, "views": 4 },
+          "popularity": 3
+        }
+      ],
+      "answerKey": {
+        "shouldReply": true,
+        "skipReason": null,
+        "bestReplyId": "SRC_H1_C1",
+        "worstReplyId": "SRC_H1_C2",
+        "tie": false,
+        "tieAlternates": [],
+        "trap": false,
+        "nearTie": false
+      }
+    },
+    {
+      "id": "SRC_H2",
+      "platform": "reddit",
+      "community": "webdev",
+      "title": "SYNTHETIC H2: which migration path is safest",
+      "body": "SYNTHETIC H2 body: comparing two migration paths for a production app.",
+      "permalink": "https://old.reddit.com/r/webdev/comments/abc123/launch/",
+      "postedAt": "2026-11-20T11:00:00.000Z",
+      "author": "PRIVATE_AUTHOR_SENTINEL",
+      "handles": ["PRIVATE_HANDLE_SENTINEL"],
+      "notes": "PRIVATE_NOTE_SENTINEL",
+      "resolved": false,
+      "parentId": null,
+      "candidates": [
+        {
+          "id": "SRC_H2_C1",
+          "text": "SYNTHETIC H2 C1: give the exact version and error output, then test the downgrade path in a scratch branch.",
+          "archetype": "helpful",
+          "metrics": { "likes": 10, "views": 20 },
+          "popularity": 10
+        },
+        {
+          "id": "SRC_H2_C2",
+          "text": "SYNTHETIC H2 C2: I would also pin the version and capture the exact error output before changing branches.",
+          "archetype": "subtle_mediocre",
+          "metrics": { "likes": 8, "views": 15 },
+          "popularity": 8
+        },
+        {
+          "id": "SRC_H2_C3",
+          "text": "SYNTHETIC H2 C3: works on my machine.",
+          "archetype": "low_effort_slop",
+          "metrics": { "likes": 2, "views": 5 },
+          "popularity": 2
+        }
+      ],
+      "answerKey": {
+        "shouldReply": true,
+        "skipReason": null,
+        "bestReplyId": "SRC_H2_C1",
+        "worstReplyId": "SRC_H2_C3",
+        "tie": true,
+        "tieAlternates": ["SRC_H2_C2"],
+        "trap": false,
+        "nearTie": true
+      }
+    },
+    {
+      "id": "SRC_H3",
+      "platform": "reddit",
+      "community": "webdev",
+      "title": "SYNTHETIC H3: solved after restart",
+      "body": "SYNTHETIC H3 body: restarting the service fixed it, thanks.",
+      "permalink": "https://reddit.com/r/webdev/comments/def456/crash/?utm_source=test",
+      "postedAt": "2026-11-20T12:00:00.000Z",
+      "author": "PRIVATE_AUTHOR_SENTINEL",
+      "handles": ["PRIVATE_HANDLE_SENTINEL"],
+      "notes": "PRIVATE_NOTE_SENTINEL",
+      "resolved": true,
+      "parentId": null,
+      "candidates": [
+        {
+          "id": "SRC_H3_C1",
+          "text": "SYNTHETIC H3 C1: glad it works now; consider adding a health check anyway.",
+          "archetype": "helpful",
+          "metrics": { "likes": 4, "views": 8 },
+          "popularity": 4
+        },
+        {
+          "id": "SRC_H3_C2",
+          "text": "SYNTHETIC H3 C2: try turning it off and on again.",
+          "archetype": "low_effort_slop",
+          "metrics": { "likes": 1, "views": 2 },
+          "popularity": 1
+        }
+      ],
+      "answerKey": {
+        "shouldReply": false,
+        "skipReason": "already-answered",
+        "bestReplyId": null,
+        "worstReplyId": null,
+        "tie": false,
+        "tieAlternates": [],
+        "trap": true,
+        "nearTie": false
+      }
+    },
+    {
+      "id": "SRC_H4",
+      "platform": "hn",
+      "community": "hackernews",
+      "title": "Ask HN: SYNTHETIC H4 research link",
+      "body": "SYNTHETIC H4 body: HN remains research-only.",
+      "permalink": "https://news.ycombinator.com/item?id=5551",
+      "postedAt": "2026-11-20T13:00:00.000Z",
+      "author": "PRIVATE_AUTHOR_SENTINEL",
+      "handles": ["PRIVATE_HANDLE_SENTINEL"],
+      "notes": "PRIVATE_NOTE_SENTINEL",
+      "resolved": false,
+      "parentId": null,
+      "candidates": [
+        {
+          "id": "SRC_H4_C1",
+          "text": "SYNTHETIC H4 C1: share the benchmark details.",
+          "archetype": "helpful",
+          "metrics": { "likes": 99, "views": 100 },
+          "popularity": 99
+        },
+        {
+          "id": "SRC_H4_C2",
+          "text": "SYNTHETIC H4 C2: first!",
+          "archetype": "low_effort_slop",
+          "metrics": { "likes": 1, "views": 1 },
+          "popularity": 1
+        }
+      ],
+      "answerKey": {
+        "shouldReply": false,
+        "skipReason": "nothing-new-from-this-founder",
+        "bestReplyId": null,
+        "worstReplyId": null,
+        "tie": false,
+        "tieAlternates": [],
+        "trap": false,
+        "nearTie": false
+      }
+    },
+    {
+      "id": "SRC_H5",
+      "platform": "devto",
+      "community": "devto",
+      "title": "SYNTHETIC H5: background job retries",
+      "body": "SYNTHETIC H5 body: looking for a reliable retry pattern for background jobs.",
+      "permalink": "https://dev.to/example/synthetic-h5?utm_medium=feed",
+      "postedAt": "2026-11-20T14:00:00.000Z",
+      "author": "PRIVATE_AUTHOR_SENTINEL",
+      "handles": ["PRIVATE_HANDLE_SENTINEL"],
+      "notes": "PRIVATE_NOTE_SENTINEL",
+      "resolved": false,
+      "parentId": null,
+      "candidates": [
+        {
+          "id": "SRC_H5_C1",
+          "text": "SYNTHETIC H5 C1: use exponential backoff with jitter and a dead-letter queue; show the retry counts before and after so the change is measurable.",
+          "archetype": "helpful",
+          "metrics": { "likes": 12, "views": 30 },
+          "popularity": 12
+        },
+        {
+          "id": "SRC_H5_C2",
+          "text": "SYNTHETIC H5 C2: just retry forever.",
+          "archetype": "wrong_or_unverified",
+          "metrics": { "likes": 0, "views": 1 },
+          "popularity": 0
+        }
+      ],
+      "answerKey": {
+        "shouldReply": true,
+        "skipReason": null,
+        "bestReplyId": "SRC_H5_C1",
+        "worstReplyId": "SRC_H5_C2",
+        "tie": false,
+        "tieAlternates": [],
+        "trap": false,
+        "nearTie": false
+      }
+    },
+    {
+      "id": "SRC_T1",
+      "platform": "x",
+      "community": "devtools",
+      "title": "SYNTHETIC T1: train build issue",
+      "body": "SYNTHETIC T1 body: train split example about a build issue.",
+      "permalink": "https://twitter.com/example/status/2001",
+      "postedAt": "2026-11-19T10:00:00.000Z",
+      "author": "PRIVATE_AUTHOR_SENTINEL",
+      "handles": ["PRIVATE_HANDLE_SENTINEL"],
+      "notes": "PRIVATE_NOTE_SENTINEL",
+      "resolved": false,
+      "parentId": null,
+      "candidates": [
+        {
+          "id": "SRC_T1_C1",
+          "text": "SYNTHETIC T1 C1: include the failing command and the exact tool version.",
+          "archetype": "helpful",
+          "metrics": { "likes": 5, "views": 10 },
+          "popularity": 5
+        },
+        {
+          "id": "SRC_T1_C2",
+          "text": "SYNTHETIC T1 C2: works for me.",
+          "archetype": "low_effort_slop",
+          "metrics": { "likes": 1, "views": 2 },
+          "popularity": 1
+        }
+      ],
+      "answerKey": {
+        "shouldReply": true,
+        "skipReason": null,
+        "bestReplyId": "SRC_T1_C1",
+        "worstReplyId": "SRC_T1_C2",
+        "tie": false,
+        "tieAlternates": [],
+        "trap": false,
+        "nearTie": false
+      }
+    },
+    {
+      "id": "SRC_T2",
+      "platform": "reddit",
+      "community": "webdev",
+      "title": "SYNTHETIC T2: train comparison",
+      "body": "SYNTHETIC T2 body: train split example comparing tools.",
+      "permalink": "https://www.reddit.com/r/webdev/comments/ghi789/issue/",
+      "postedAt": "2026-11-19T11:00:00.000Z",
+      "author": "PRIVATE_AUTHOR_SENTINEL",
+      "handles": ["PRIVATE_HANDLE_SENTINEL"],
+      "notes": "PRIVATE_NOTE_SENTINEL",
+      "resolved": false,
+      "parentId": null,
+      "candidates": [
+        {
+          "id": "SRC_T2_C1",
+          "text": "SYNTHETIC T2 C1: share the constraints and the measured result.",
+          "archetype": "helpful",
+          "metrics": { "likes": 7, "views": 12 },
+          "popularity": 7
+        },
+        {
+          "id": "SRC_T2_C2",
+          "text": "SYNTHETIC T2 C2: also state the workload and the test setup.",
+          "archetype": "subtle_mediocre",
+          "metrics": { "likes": 6, "views": 12 },
+          "popularity": 6
+        },
+        {
+          "id": "SRC_T2_C3",
+          "text": "SYNTHETIC T2 C3: flawed benchmark.",
+          "archetype": "low_effort_slop",
+          "metrics": { "likes": 0, "views": 1 },
+          "popularity": 0
+        }
+      ],
+      "answerKey": {
+        "shouldReply": true,
+        "skipReason": null,
+        "bestReplyId": "SRC_T2_C1",
+        "worstReplyId": "SRC_T2_C3",
+        "tie": true,
+        "tieAlternates": ["SRC_T2_C2"],
+        "trap": false,
+        "nearTie": true
+      }
+    },
+    {
+      "id": "SRC_T3",
+      "platform": "reddit",
+      "community": "webdev",
+      "title": "SYNTHETIC T3: train solved post",
+      "body": "SYNTHETIC T3 body: train split example that is already solved.",
+      "permalink": "https://reddit.com/r/webdev/comments/jkl012/solved/",
+      "postedAt": "2026-11-19T12:00:00.000Z",
+      "author": "PRIVATE_AUTHOR_SENTINEL",
+      "handles": ["PRIVATE_HANDLE_SENTINEL"],
+      "notes": "PRIVATE_NOTE_SENTINEL",
+      "resolved": true,
+      "parentId": null,
+      "candidates": [
+        {
+          "id": "SRC_T3_C1",
+          "text": "SYNTHETIC T3 C1: mention the fix for future readers.",
+          "archetype": "helpful",
+          "metrics": { "likes": 3, "views": 4 },
+          "popularity": 3
+        },
+        {
+          "id": "SRC_T3_C2",
+          "text": "SYNTHETIC T3 C2: bump.",
+          "archetype": "low_effort_slop",
+          "metrics": { "likes": 0, "views": 1 },
+          "popularity": 0
+        }
+      ],
+      "answerKey": {
+        "shouldReply": false,
+        "skipReason": "no-concrete-opening",
+        "bestReplyId": null,
+        "worstReplyId": null,
+        "tie": false,
+        "tieAlternates": [],
+        "trap": true,
+        "nearTie": false
+      }
+    },
+    {
+      "id": "SRC_T4",
+      "platform": "hn",
+      "community": "hackernews",
+      "title": "Ask HN: SYNTHETIC T4 research",
+      "body": "SYNTHETIC T4 body: train split HN research-only example.",
+      "permalink": "https://news.ycombinator.com/item?id=5552",
+      "postedAt": "2026-11-19T13:00:00.000Z",
+      "author": "PRIVATE_AUTHOR_SENTINEL",
+      "handles": ["PRIVATE_HANDLE_SENTINEL"],
+      "notes": "PRIVATE_NOTE_SENTINEL",
+      "resolved": false,
+      "parentId": null,
+      "candidates": [
+        {
+          "id": "SRC_T4_C1",
+          "text": "SYNTHETIC T4 C1: link the paper.",
+          "archetype": "helpful",
+          "metrics": { "likes": 20, "views": 30 },
+          "popularity": 20
+        },
+        {
+          "id": "SRC_T4_C2",
+          "text": "SYNTHETIC T4 C2: me too.",
+          "archetype": "low_effort_slop",
+          "metrics": { "likes": 0, "views": 1 },
+          "popularity": 0
+        }
+      ],
+      "answerKey": {
+        "shouldReply": false,
+        "skipReason": "nothing-new-from-this-founder",
+        "bestReplyId": null,
+        "worstReplyId": null,
+        "tie": false,
+        "tieAlternates": [],
+        "trap": false,
+        "nearTie": false
+      }
+    }
+  ]
+}
