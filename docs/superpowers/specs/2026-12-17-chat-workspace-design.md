@@ -34,9 +34,9 @@ The first release is text only. Generative UI/visuals are deferred.
   only for novel multi-endpoint work. Every billable call requires explicit
   user approval before execution.
 - Reuse the existing `lib/rag` hybrid retrieval pipeline (chunking, pgvector +
-  tsvector, RRF, rerank, refusal, citations) and prepare it for SEO/GEO
-  document ingestion with freshness metadata. Upload UI and the private corpus
-  are deferred; the ingestion path arrives with the corpus.
+  tsvector, RRF, rerank, refusal, citations) and expose it through the chat.
+  The private corpus, upload UI, ingestion service, and freshness-aware ranking
+  land later when case studies are uploaded.
 
 ## Non-goals
 
@@ -48,10 +48,13 @@ The first release is text only. Generative UI/visuals are deferred.
 - No autonomous posting, emailing, outreach, or community replies.
 - No live DataForSEO, Firecrawl, crawl4ai, TinyFish, or Monid calls in CI or
   without a user-approved budget path.
-- No private case-study uploads or public-corpus scraping yet; document
-  ingestion is a later slice.
+- No private case-study uploads, public-corpus scraping, ingestion service, or
+  freshness ranking changes in v1. The existing evidence store and retrieval
+  tool keep working; ingestion is a later slice when the user uploads material.
 - No new model provider keys or provider SDKs: DeepSeek and Jev/OpenJev use
   the Neon AI Gateway; embeddings stay on the existing Workers AI binding.
+- GEO and Content lanes are chat + profile + RAG only in v1; only SEO exposes
+  live DataForSEO tools.
 
 ## Anti-goals
 
@@ -105,8 +108,9 @@ The first release is text only. Generative UI/visuals are deferred.
    missing the main ask.
 
 Approach 1 is selected. Ship in slices: (a) chat shell + onboarding + profile
-injection, (b) SEO lane + DataForSEO router/decision model + approvals,
-(c) document upload/ingestion and freshness-aware RAG.
+injection + existing RAG tool, (b) SEO lane + DataForSEO router/decision model
++ approvals, (c) later, when the user uploads case studies: upload/ingestion and
+freshness ranking.
 
 ## Design
 
@@ -118,8 +122,8 @@ injection, (b) SEO lane + DataForSEO router/decision model + approvals,
   (`lib/workspace/lanes.ts`); no dashboard cards on the chat page.
 - Client component uses `useChat` from `@ai-sdk/react` with
   `DefaultChatTransport` posting to `POST /api/workspace/chat`. It renders only
-  text parts (and a plain-text fallback for tool status/pending approval);
-  input is a textarea with send button.
+  text parts and plain-text status/approval lines; input is a textarea with
+  send button.
 - `POST /api/workspace/chat` validates the body with zod, calls
   `authorizeWorkspace()`, loads the workspace profile and recent messages, and
   streams with `streamText`:
@@ -135,70 +139,97 @@ injection, (b) SEO lane + DataForSEO router/decision model + approvals,
 
 ### Onboarding and profile memory
 
+- Canonical profile maps onto the existing `workspace_context` shape so
+  existing readers (`get_workspace_context`, watchlist) keep working:
+  - `product` = product description (existing)
+  - `audience` = target customer (existing)
+  - `competitors[]` = competitors (existing)
+  - `topics[]` = keywords (existing)
+  - new nullable columns in the same pending migration: `website`, `communities[]`,
+    `market`
+- Onboarding is complete when `product` and `audience` are non-empty; website,
+  competitors, communities, and keywords are asked as enrichment, one focused
+  question at a time, and confirmed back to the user.
 - If `workspace_context` is missing/incomplete, the system prompt instructs the
-  assistant to onboard: ask about product URL/description, target customer,
-  competitors, communities, and keywords, one focused question at a time, and
-  confirm what it heard.
-- A server-side `save_workspace_profile` tool (zod schema, workspace from
-  session) upserts `workspace_context` once the user confirms. It is the only
-  writer of the profile.
+  assistant to onboard. A server-side `save_workspace_profile` tool (zod schema,
+  workspace from session) **merges** non-empty fields into `workspace_context`;
+  omitted/undefined fields never clear existing values.
 - Every chat request reads `workspace_context` and injects a fixed
   "Workspace profile" block into the system prompt (product, audience,
-  competitors, topics, updated-at), independent of retrieval. Missing profile
-  is stated explicitly so the model never invents it.
-- v1 onboarding is conversational only; scraping the product URL with
-  Firecrawl/crawl4ai is a later enhancement.
+  competitors, communities, topics, website, market, updated-at), independent
+  of retrieval. Missing profile is stated explicitly so the model never invents
+  it.
+- `seo_research` defaults `site` from `workspace_context.website` and `market`
+  from `workspace_context.market` (falling back to an explicit tool argument;
+  if neither exists, the tool asks for them). v1 onboarding is conversational
+  only; scraping the product URL with Firecrawl/crawl4ai is a later enhancement.
 
 ### RAG and freshness
 
 - Reuse `lib/rag/chunk.ts`, `lib/rag/embed.ts`, `lib/rag/retrieve.ts`
-  unchanged where possible. Retrieval stays workspace-scoped, hybrid
-  lexical+vector, RRF, reranked, with the existing refusal threshold and
-  citation fields.
+  unchanged. Retrieval stays workspace-scoped, hybrid lexical+vector, RRF,
+  reranked, with the existing refusal threshold and citation fields.
 - Add a `retrieve_workspace_knowledge` tool the chat model can call for
   SEO/GEO questions; it returns cited passages or an explicit refusal
   (`no_evidence` / `low_confidence`). The system prompt requires the model to
   say when it lacks current evidence rather than answering from memory.
-- Document ingestion (later slice, when case studies are uploaded or a public
-  corpus is seeded) writes `evidence` + `evidence_chunks` with `published_at`,
-  `retrieved_at`, and source metadata. Freshness-aware ranking prefers recent
-  published/retrieved material for SEO/GEO queries while still surfacing
-  relevant older references with dates visible.
-- Upload UI/route is deferred until the user provides case studies; the
-  ingestion service and tests are designed now so adding it is additive.
+- The private corpus, upload UI/route, ingestion service, and freshness-aware
+  ranking are deferred to slice (c) once case studies are uploaded. The
+  existing `evidence` table already carries `published_at`, `retrieved_at`, and
+  `expires_at`, so ingestion and freshness ranking can be added without changing
+  the retrieval contract or chat tool schema.
 
 ### SEO lane and DataForSEO router
 
 - Keep the model-facing surface tiny: one `seo_research` tool with
-  `{ question, site, market, capability? }`, not one tool per endpoint.
+  `{ question, site?, market?, capability? }`, not one tool per endpoint.
 - Server-side adapter calls live DataForSEO REST endpoints using
   `DATAFORSEO_USERNAME` / `DATAFORSEO_PASSWORD` (Basic auth, server-only; never
   logged or sent to the client). Responses are bounded and shaped into
   observations with `summary`, `sourceUrl`, `observedAt`, and cost.
 - Router follows the ADR tiers, cheapest first:
-  1. Exact template match in the maintained capability table (initial:
+  1. Exact template match in the maintained SEO capability table (initial:
      `keyword_gap`, `keyword_volume`, `serp_snapshot`, `backlink_profile`,
-     `referring_domain_pull`, `llm_mention_scan`, `chatgpt_answer_scrape`,
-     `perplexity_answer`, `google_ai_overview`; exact paths in
-     `docs/adr/agentic-workspace.md`).
+     `referring_domain_pull`; exact paths in `docs/adr/agentic-workspace.md`).
   2. Embedding similarity over endpoint/capability descriptions for a shortlist.
   3. Jev/OpenJev decision model (`neon.decisionModel`, default
-     `typesafeai-jev-1-14-0`, fallback/alternate `openjev-qwen35-4b`) picks from
-     the shortlist using typed choice questions; no free-text generation.
+     `typesafeai-jev-1-14-0`, alternate `openjev-qwen35-4b`) picks from the
+     shortlist using typed choice questions; no free-text generation.
   4. DeepSeek plans a novel multi-endpoint route only when tiers 1–3 cannot.
-- Every billable call is estimated and requires explicit user approval before
-  execution. The `seo_research` tool exposes an approval step (AI SDK tool
-  approval / server-side gate re-check); the model cannot self-approve. A
-  denied or interrupted approval makes no network request. Cache/catalogue
-  reads and authorized non-billable reads remain ungated.
-- Existing `lib/workflows/research-plan.ts` capability/connector contract is
-  reused or extended; `lib/providers/paid-call.ts` gates execution.
+- GEO templates (`llm_mention_scan`, `chatgpt_answer_scrape`,
+  `perplexity_answer`, `google_ai_overview`) are reserved for the GEO release;
+  in v1 `/workspace/geo` is chat + profile + RAG only and registers no live
+  DataForSEO tool.
+- Approvals are text-only and durable in v1:
+  - The model cannot self-approve. A billable `seo_research` request estimates
+    the **whole route** (aggregate estimate) and records a pending approval row
+    in a new workspace-scoped table (`workspace_chat_approvals`: id,
+    workspace_id, message_id, tool_call_id, input jsonb, estimate_usd, status,
+    created_at, decided_at, result jsonb) via the same pending migration.
+  - The chat prints a plain-text approval line with route, endpoints, and
+    estimated cost, and halts. The user replies `approve` or `deny`; the server
+    parses that deterministically against the pending row, persists the
+    decision, survives reload, and on approve executes the saved plan in the
+    next POST. Denied or interrupted approvals make no provider request.
+  - No approval-console integration in v1; existing approvals routes stay as-is.
+  - Proposed spend guard (pending confirmation): interactive per-route approval
+    plus a hard per-workspace/provider daily cap from env (small default, fail
+    closed if unset or zero), checked before every billable request.
+- Observations are persisted into the workspace's existing `evidence` store
+  (source `dataforseo:<capability>`, deterministic external id/content hash,
+  `url` = source URL, `retrieved_at` = observedAt, bounded expiry) and chunked
+  through `lib/rag`, so later retrieval can cite them without a separate cache
+  table.
 
 ### Models and configuration
 
 - Chat/drafting: DeepSeek `deepseek-v4-1-flash-1017` through
   `@neon/ai-sdk-provider` (`NEON_AI_GATEWAY_BASE_URL`,
   `NEON_AI_GATEWAY_TOKEN`).
+- Tool calling through the Neon AI Gateway was verified on this production
+  branch with a live `streamText` + `tool` + `stopWhen: stepCountIs(3)` smoke:
+  DeepSeek made a tool call (2 steps) and answered from the tool result. Keep
+  DeepSeek as the chat model; no fallback model switch in v1.
 - Routing/classification: Jev/OpenJev decision models through the same gateway
   (`neon.decisionModel`), used only for bounded choices/scores.
 - Embeddings/rerank: existing Workers AI binding/model ids; no new provider.
@@ -222,14 +253,14 @@ injection, (b) SEO lane + DataForSEO router/decision model + approvals,
 
 ### Verification
 
-- TDD first for: onboarding/profile upsert and prompt injection; chat route
+- TDD first for: onboarding/profile merge and prompt injection; chat route
   auth/validation and streaming response shape; message persistence and
-  workspace scoping; DataForSEO router tier selection with mocked decision
-  model; paid-call approval prevents execution until approved; RAG retrieval
-  citations/refusal and freshness ranking.
+  workspace scoping; durable text approval parse/state machine and
+  no-provider-call-on-deny; DataForSEO router tier selection with mocked
+  decision model; RAG retrieval citations/refusal through the new tool.
 - Unit/route tests run offline with mocked providers; live DeepSeek smoke stays
-  a separate opt-in script (existing `gateway:smoke` pattern). No live paid
-  DataForSEO calls in CI.
+  a separate opt-in script (existing `gateway:smoke` pattern; tool-calling
+  smoke verified). No live paid DataForSEO calls in CI.
 - `pnpm typecheck`, focused vitest suites, and Playwright text-chat smoke
   (mocked/fixture model) before completion. Browser verification of the local
   preview with the in-memory backend where practical.
@@ -238,14 +269,10 @@ injection, (b) SEO lane + DataForSEO router/decision model + approvals,
 
 - Exact prompt wording, minimal styling of the chat layout, and message table
   column/index details; implement via a reviewed pending migration.
-- Whether tool approval uses AI SDK's `toolApproval`/`needsApproval` primitives
-  directly or a thin server-owned approval record; must keep server-side
-  re-check and no-spend-on-deny guarantees.
 - Exact DataForSEO request schema/price verification during implementation
-  (verify against live docs; keep capability table reviewed and tested).
-- How the future upload UI/ingestion is exposed once case studies arrive; the
-  ingestion service seam and freshness fields are in scope, the private corpus
-  is not.
+  (verify against live docs; keep the SEO capability table reviewed and tested).
+- Later upload UI/ingestion and freshness ranking once case studies arrive; the
+  existing evidence/retrieval contract stays stable.
 - Any later move of the chat loop into Durable Objects: keep the tool
   interface and route contract stable.
 
@@ -253,5 +280,7 @@ injection, (b) SEO lane + DataForSEO router/decision model + approvals,
 
 - Case studies/whitepapers will be uploaded by the user later; v1 ships without
   a private corpus and must work honestly with no evidence.
-- Deployment of new env vars and the pending chat migration require Liam's
-  explicit approval.
+- Deployment of new env vars and the pending chat/approval migration require
+  Liam's explicit approval.
+- DataForSEO live spend guard: confirm the daily cap (proposed small env cap)
+  before enabling live calls.
