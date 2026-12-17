@@ -30,3 +30,5 @@ minimumReleaseAgeExclude:
   - "@vercel/cli-exec@2.0.2"
   - "@vercel/oidc@6.0.3"
   - ai@7.1.10
+  - "@ai-sdk/mcp@2.0.117"
+  - "@ai-sdk/react@4.0.206"

@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
-import { LanePlaceholder } from "@/components/lane-placeholder";
 import { WorkspaceAccessDenied } from "@/components/workspace-access-denied";
+import { WorkspaceChat } from "@/components/workspace-chat";
 import { WorkspaceFrame } from "@/components/workspace-frame";
 import { ANALYTICS_EVENTS, pageVisitedProperties } from "@/lib/analytics/events";
 import { requestAnalytics } from "@/lib/analytics/posthog";
@@ -49,7 +49,7 @@ export async function WorkspaceLanePage({
 
   return (
     <WorkspaceFrame workspaceId={workspaceId} active={lane}>
-      <LanePlaceholder lane={lane} />
+      <WorkspaceChat workspaceId={workspaceId} lane={lane} />
     </WorkspaceFrame>
   );
 }
