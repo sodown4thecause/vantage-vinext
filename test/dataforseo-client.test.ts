@@ -225,10 +225,25 @@ describe("runDataForSeoCapability", () => {
     expect(result.observations[0]?.sourceUrl).toBe("https://example.com/path");
   });
 
+  it("accepts DATAFORSEO_LOGIN as an alias for DATAFORSEO_USERNAME", async () => {
+    const fetchImpl = fetchCapture(serpPayload([]));
+    await runDataForSeoCapability(input(), {
+      fetchImpl,
+      env: { DATAFORSEO_LOGIN: USER, DATAFORSEO_PASSWORD: PASS },
+      now: () => FIXED_NOW,
+    });
+    const [, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
+    const headers = new Headers(init.headers);
+    expect(headers.get("Authorization")).toBe(
+      `Basic ${btoa(`${USER}:${PASS}`)}`,
+    );
+  });
+
   it("throws before fetch when basic auth is missing", async () => {
     const cases: Array<[string, Record<string, string | undefined>]> = [
       ["missing username", { DATAFORSEO_PASSWORD: PASS }],
       ["missing password", { DATAFORSEO_USERNAME: USER }],
+      ["missing password with login alias", { DATAFORSEO_LOGIN: USER }],
       [
         "empty values",
         { DATAFORSEO_USERNAME: " ", DATAFORSEO_PASSWORD: "" },

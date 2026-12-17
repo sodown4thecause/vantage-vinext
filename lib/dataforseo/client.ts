@@ -344,7 +344,9 @@ export async function runDataForSeoCapability(
   }
 
   const env = deps.env ?? process.env;
-  const username = env.DATAFORSEO_USERNAME;
+  // The official DataForSEO MCP/CLI uses DATAFORSEO_LOGIN; accept it as an
+  // alias for the app's original DATAFORSEO_USERNAME name.
+  const username = env.DATAFORSEO_USERNAME || env.DATAFORSEO_LOGIN;
   const password = env.DATAFORSEO_PASSWORD;
   if (
     !username ||
