@@ -717,3 +717,80 @@ export const workspaceChatApprovals = pgTable(
     ),
   ],
 );
+
+/* -------------------------------------------------------------------------- */
+/* Billing and plan metering (issue #83). Migration pinned UNAPPLIED at       */
+/* drizzle/pending/0008_billing.sql until Liam approves it.                   */
+/* -------------------------------------------------------------------------- */
+
+export const billingSubscriptions = pgTable(
+  "billing_subscriptions",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull(),
+    polarCustomerId: text("polar_customer_id").notNull(),
+    productId: text("product_id").notNull(),
+    /** Null when the product id is not mapped to a configured plan. */
+    plan: text("plan"),
+    status: text("status").notNull(),
+    cancelAtPeriodEnd: boolean("cancel_at_period_end").notNull().default(false),
+    currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    polarModifiedAt: timestamp("polar_modified_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("billing_subscriptions_workspace_idx").on(table.workspaceId),
+    index("billing_subscriptions_user_idx").on(table.userId),
+  ],
+);
+
+export const billingOrders = pgTable(
+  "billing_orders",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    userId: text("user_id"),
+    polarCustomerId: text("polar_customer_id"),
+    productId: text("product_id"),
+    subscriptionId: text("subscription_id"),
+    status: text("status").notNull(),
+    totalAmount: integer("total_amount"),
+    currency: text("currency"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("billing_orders_workspace_idx").on(table.workspaceId)],
+);
+
+export const billingWebhookEvents = pgTable(
+  "billing_webhook_events",
+  {
+    id: text("id").primaryKey(),
+    type: text("type").notNull(),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+    processedAt: timestamp("processed_at", { withTimezone: true }),
+  },
+  (table) => [uniqueIndex("billing_webhook_events_id").on(table.id)],
+);
+
+export const workspaceUsage = pgTable(
+  "workspace_usage",
+  {
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    period: text("period").notNull(),
+    scoredLeads: integer("scored_leads").notNull().default(0),
+    deepSearches: integer("deep_searches").notNull().default(0),
+    seoCredits: integer("seo_credits").notNull().default(0),
+    seoQuestions: integer("seo_questions").notNull().default(0),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.workspaceId, table.period] })],
+);

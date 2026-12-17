@@ -1,4 +1,5 @@
 import { planForProduct, type PlanId } from "./plans";
+import { neonBillingStore } from "./neon-store";
 
 /**
  * Billing persistence seam for issue #83.
@@ -257,7 +258,7 @@ export async function recordPaidOrder(
 }
 
 export function getBillingStore(): BillingStore {
-  // Imported lazily so unit tests never load the database client or schema.
-  if (process.env.VANTAGE_BACKEND === "memory") return memoryBillingStore;
-  throw new Error("Billing store backend is not configured");
+  return process.env.VANTAGE_BACKEND === "memory"
+    ? memoryBillingStore
+    : neonBillingStore;
 }
