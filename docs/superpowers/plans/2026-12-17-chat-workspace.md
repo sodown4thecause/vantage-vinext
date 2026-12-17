@@ -123,13 +123,15 @@ Commit: `git add lib/chat/profile.ts lib/chat/profile-store.ts test/chat-profile
 **Files:**
 - Create: `lib/chat/message-store.ts`
 - Create: `lib/chat/approval-store.ts`
+- Create: `lib/dataforseo/types.ts`
 - Test: `test/chat-stores.test.ts`
 
 **Interfaces:**
 - `ChatLane = "gtm" | "seo" | "geo" | "content"` (reuse `SavedArtifactLane` from `lib/workspace/lanes.ts`).
+- `lib/dataforseo/types.ts` defines the shared SEO types before stores/router: `SeoCapabilityId = "keyword_gap" | "keyword_volume" | "serp_snapshot" | "backlink_profile" | "referring_domain_pull"`, `SeoResearchRequest = { question: string; site: string; market: string; capability?: string }`, `SeoResearchPlan = { capabilities: SeoCapabilityId[]; estimateUsd: number; tier: 1|2|3|4; reason: string }`.
 - `MessageStore { list(workspaceId, limit?: number): Promise<StoredChatMessage[]>; append(workspaceId, messages): Promise<void>; reset?(): void }`; `StoredChatMessage = { id; workspaceId; lane: ChatLane; role: "user"|"assistant"|"system"; parts: unknown[]; createdAt: string }`; default limit 50, returned oldest→newest.
 - `ApprovalStore { create(workspaceId, input): Promise<ChatApproval>; findPending(workspaceId): Promise<ChatApproval | null>; decide(workspaceId, id, decision: "approve"|"deny"): Promise<ChatApproval>; markExecuted(workspaceId, id, result): Promise<ChatApproval>; markFailed(workspaceId, id): Promise<void>; reset?(): void }`.
-- `ChatApproval = { id; workspaceId; messageId; toolCallId; input: { request: SeoResearchRequest; plan: SeoResearchPlan }; estimateUsd: number; status: "pending"|"approved"|"denied"|"executed"|"failed"; createdAt; decidedAt?; result? }` (import router types from Task 4 — if implementing out of order, define/import types in Task 4 first; keep shared types in `lib/dataforseo/router.ts`).
+- `ChatApproval = { id; workspaceId; messageId; toolCallId; input: { request: SeoResearchRequest; plan: SeoResearchPlan }; estimateUsd: number; status: "pending"|"approved"|"denied"|"executed"|"failed"; createdAt; decidedAt?; result? }` (import the shared types from `lib/dataforseo/types.ts`).
 - `getMessageStore()` and `getApprovalStore()` choose memory when `memoryBackend()`, else Neon Drizzle stores against Task 1 tables; memory resets exported for tests.
 
 - [ ] **Step 1: Write the failing test**
@@ -166,10 +168,8 @@ Commit: `git add lib/chat/message-store.ts lib/chat/approval-store.ts test/chat-
 
 **Interfaces:**
 - `decideChoice({ modelId?, state, question: { instructions, criteria } }): Promise<string>` — calls `experimental_decide({ model: neon.decisionModel(modelId ?? process.env.VANTAGE_DECISION_MODEL ?? "typesafeai-jev-1-14-0"), state: [{ type:"json", value: state }], questions: { answer: { type:"choice", instructions, criteria } } })`; returns `answers.answer.choice`; throws on refusal/unknown choice.
-- `SeoCapabilityId = "keyword_gap" | "keyword_volume" | "serp_snapshot" | "backlink_profile" | "referring_domain_pull"`.
+- `SeoCapabilityId` and `SeoResearchRequest` / `SeoResearchPlan` imported from `lib/dataforseo/types.ts` (created in Task 3; re-export from router for convenience).
 - `SEO_CAPABILITIES: Record<SeoCapabilityId, { id; endpoint; description; estimateUsd: 0.05 }>` with exact paths from the spec ADR: `/v3/dataforseo_labs/google/domain_intersection/live`, `/v3/keywords_data/google_ads/search_volume/live`, `/v3/serp/google/organic/live/advanced`, `/v3/backlinks/backlinks/live`, `/v3/backlinks/referring_domains/live`; `estimateRouteUsd(ids)` sums estimates (minimum 0.05 for non-empty route).
-- `type SeoResearchRequest = { question: string; site: string; market: string; capability?: string }`
-- `type SeoResearchPlan = { capabilities: SeoCapabilityId[]; estimateUsd: number; tier: 1|2|3|4; reason: string }`
 - `class SeoResearchUnsupportedError extends Error`
 - `planSeoResearch(request, deps?): Promise<SeoResearchPlan>` with `deps = { embed?, decideChoice?, planNovel? }`, defaults `embedTexts` from `lib/rag/embed.ts`, `decideChoice` from `lib/ai/decision.ts`.
 
@@ -312,6 +312,7 @@ Commit: `git add lib/chat/approval.ts test/chat-approval.test.ts && git commit -
 ### Task 8: Chat prompt, streaming service, and API route
 
 **Files:**
+- Create: `lib/chat/messages.ts`
 - Create: `lib/chat/prompt.ts`
 - Create: `lib/chat/service.ts`
 - Create: `app/api/workspace/chat/route.ts`
@@ -319,7 +320,7 @@ Commit: `git add lib/chat/approval.ts test/chat-approval.test.ts && git commit -
 
 **Interfaces:**
 - `buildChatSystemPrompt({ lane, profile, hasPendingApproval? }): string` — includes `profilePromptBlock`, lane instructions, retrieval honesty rule, onboarding instruction when incomplete, and approval instruction when pending; SEO lane names `seo_research`; non-SEO lanes do not instruct calling `seo_research`.
-- `extractUIMessageText(message: UIMessage): string` — joins `type === "text"` parts.
+- `extractUIMessageText(message: UIMessage): string` in `lib/chat/messages.ts` — joins `type === "text"` parts (used by service and client).
 - `handleChatRequest(req: Request, deps?: { profileStore?; messageStore?; approvalStore?; retrieve?; routerDeps?; approvalDeps?; stream?: (args: { workspaceId; lane; system; messages; tools }) => Promise<Response> }): Promise<Response>`
 - `POST /api/workspace/chat` delegates to `handleChatRequest`.
 - Body schema: `{ workspaceId: z.uuid(), lane: z.enum(["gtm","seo","geo","content"]), messages: z.array(z.object({ id: z.string(), role: z.enum(["user","assistant","system"]), parts: z.array(z.unknown()) })) }`; 400 invalid; authorizeWorkspace 401/403; `dynamic = "force-dynamic"`.
@@ -348,7 +349,7 @@ Expected: FAIL modules not found.
 
 Run: `pnpm exec vitest run test/chat-prompt.test.ts test/chat-route.test.ts`
 Expected: PASS.
-Commit: `git add lib/chat/prompt.ts lib/chat/service.ts app/api/workspace/chat/route.ts test/chat-prompt.test.ts test/chat-route.test.ts && git commit -m "feat(chat): stream DeepSeek chat with onboarding, RAG, and approvals"`
+Commit: `git add lib/chat/messages.ts lib/chat/prompt.ts lib/chat/service.ts app/api/workspace/chat/route.ts test/chat-prompt.test.ts test/chat-route.test.ts && git commit -m "feat(chat): stream DeepSeek chat with onboarding, RAG, and approvals"`
 
 ---
 
@@ -369,7 +370,7 @@ Commit: `git add lib/chat/prompt.ts lib/chat/service.ts app/api/workspace/chat/r
 
 - [ ] **Step 1: Write the failing test**
 
-`test/workspace-chat-text.test.ts` imports `extractUIMessageText` (export it from `components/workspace-chat.tsx` or shared `lib/chat/ui-message.ts` — prefer `lib/chat/messages.ts` for server/client import) and asserts: multiple text parts joined in order; non-text parts ignored; empty parts → `""`; missing text → `""` (does not throw). Test also imports a pure `chatPlaceholder(lane)` or `messages` renderer helper if added; keep assertions on observable text only.
+`test/workspace-chat-text.test.ts` imports `extractUIMessageText` from `@/lib/chat/messages` (created in Task 8) and asserts: multiple text parts joined in order; non-text parts ignored; empty parts → `""`; missing text → `""` (does not throw). Keep assertions on observable text only.
 
 - [ ] **Step 2: Run test to verify it fails**
 
