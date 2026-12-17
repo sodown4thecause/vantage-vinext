@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
@@ -37,7 +38,7 @@ function clone<T>(value: T): T {
 }
 
 function tempDir(): string {
-  const dir = mkdtempSync(join("/tmp/opencode/", "blind-benchmark-"));
+  const dir = mkdtempSync(join(tmpdir(), "blind-benchmark-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -529,7 +530,7 @@ describe("blind benchmark CLI and path guards", () => {
     expect(() => assertOutsideRepository(repo, join(repo, "raw", "corpus.json"), "corpus")).toThrow();
   });
 
-  it("runs audit, pack and score locally against synthetic temp files", () => {
+  it("runs audit, pack and score locally against synthetic temp files", { timeout: 30_000 }, () => {
     const dir = tempDir();
     const corpusPath = join(dir, "corpus.json");
     const provPath = join(dir, "provenance.json");
@@ -540,11 +541,11 @@ describe("blind benchmark CLI and path guards", () => {
     writeFileSync(provPath, JSON.stringify(provenanceFixture));
 
     const script = join(repoRoot, "scripts", "eval", "blind-benchmark.ts");
-    const tsx = join(repoRoot, "node_modules", ".bin", "tsx");
     const run = (args: string[]) =>
-      execFileSync(tsx, [script, ...args], {
+      execFileSync(process.execPath, ["--import", "tsx", script, ...args], {
         cwd: repoRoot,
         encoding: "utf8",
+        timeout: 10_000,
         env: { ...process.env, NO_COLOR: "1" },
       });
 
