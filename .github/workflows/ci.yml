@@ -242,3 +242,27 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+
+  # Offline Promptfoo regressions against real Vantage modules (#145). Synthetic
+  # fixtures only; telemetry, sharing, caches, remote generation and provider
+  # network are disabled, and the job prints only the aggregate report.
+  offline-eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+        env:
+          PNPM_IGNORE_WARNING: "1"
+
+      - name: Run offline Promptfoo regressions
+        run: pnpm eval:offline

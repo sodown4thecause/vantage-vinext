@@ -1,0 +1,46 @@
+# Vantage offline negative fixtures (each must fail the deterministic checker)
+# Synthetic fixtures only; see eval/offline/fixtures.ts. No raw case text in vars.
+description: Vantage offline negative fixtures (each must fail the deterministic checker)
+prompts:
+  - "{{caseId}}"
+providers:
+  - id: file://./provider.ts
+    label: vantage-offline
+    config:
+      offline: true
+tests:
+  - vars:
+      caseId: negative-hn-reply-generation
+    assert:
+      - type: javascript
+        value: file://./assertion.mjs
+  - vars:
+      caseId: negative-fabricated-quote
+    assert:
+      - type: javascript
+        value: file://./assertion.mjs
+  - vars:
+      caseId: negative-unauthorized-evidence
+    assert:
+      - type: javascript
+        value: file://./assertion.mjs
+  - vars:
+      caseId: negative-holdout-exposure
+    assert:
+      - type: javascript
+        value: file://./assertion.mjs
+  - vars:
+      caseId: negative-unsupported-claim-marked-supported
+    assert:
+      - type: javascript
+        value: file://./assertion.mjs
+  - vars:
+      caseId: negative-critical-policy-regression
+    assert:
+      - type: javascript
+        value: file://./assertion.mjs
+  - vars:
+      caseId: negative-network-call-attempt
+    assert:
+      - type: javascript
+        value: file://./assertion.mjs
