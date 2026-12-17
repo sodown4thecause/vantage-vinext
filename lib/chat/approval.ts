@@ -132,7 +132,6 @@ export async function handleApprovalReply(
   const { request, plan: savedPlan } = approval.input;
   const capabilities = [...savedPlan.capabilities];
   const observations: DataForSeoObservation[] = [];
-  const usage: RecordDataForSeoUsageInput[] = [];
 
   try {
     for (const capability of capabilities) {
@@ -143,7 +142,9 @@ export async function handleApprovalReply(
         question: request.question,
       });
       observations.push(...result.observations);
-      usage.push({
+      // Record cost as soon as each provider call completes so a later failure
+      // cannot drop spend already incurred from the daily cap accounting.
+      await recordUsage(input.workspaceId, {
         capability,
         estimateUsd: estimateForCapability(
           capability,
@@ -155,9 +156,6 @@ export async function handleApprovalReply(
     }
 
     await persistObservations(input.workspaceId, observations);
-    for (const entry of usage) {
-      await recordUsage(input.workspaceId, entry);
-    }
     await approvalStore.markExecuted(
       input.workspaceId,
       approval.id,

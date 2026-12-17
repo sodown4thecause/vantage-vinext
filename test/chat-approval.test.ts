@@ -249,10 +249,16 @@ describe("handleApprovalReply", () => {
 
     expect(persistObservations).toHaveBeenCalledTimes(1);
     expect(persistObservations).toHaveBeenCalledWith(WS_A, [first, second]);
-    expect(persistObservations.mock.invocationCallOrder[0]).toBeLessThan(
-      recordUsage.mock.invocationCallOrder[0]!,
-    );
     expect(persistObservations.mock.invocationCallOrder[0]).toBeGreaterThan(
+      recordUsage.mock.invocationCallOrder[1]!,
+    );
+    expect(recordUsage.mock.invocationCallOrder[0]).toBeGreaterThan(
+      runCapability.mock.invocationCallOrder[0]!,
+    );
+    expect(recordUsage.mock.invocationCallOrder[0]).toBeLessThan(
+      runCapability.mock.invocationCallOrder[1]!,
+    );
+    expect(recordUsage.mock.invocationCallOrder[1]).toBeGreaterThan(
       runCapability.mock.invocationCallOrder[1]!,
     );
     expect(recordUsage).toHaveBeenCalledTimes(2);
@@ -356,7 +362,71 @@ describe("handleApprovalReply", () => {
     expect(assertBudget).toHaveBeenCalledTimes(1);
     expect(runCapability).toHaveBeenCalledTimes(2);
     expect(persistObservations).not.toHaveBeenCalled();
-    expect(recordUsage).not.toHaveBeenCalled();
+    expect(recordUsage).toHaveBeenCalledTimes(1);
+    expect(recordUsage).toHaveBeenCalledWith(
+      WS_A,
+      expect.objectContaining<Partial<RecordDataForSeoUsageInput>>({
+        capability: "keyword_volume",
+        estimateUsd: 0.05,
+        costUsd: 0.04,
+      }),
+    );
+    expect(markExecuted).not.toHaveBeenCalled();
+    expect(markFailed).toHaveBeenCalledWith(WS_A, approval.id);
+    expect(await memoryApprovalStore.findPending(WS_A)).toBeNull();
+  });
+
+  it("records usage for completed capabilities even when persistence fails", async () => {
+    const {
+      deps,
+      assertBudget,
+      runCapability,
+      persistObservations,
+      recordUsage,
+      markExecuted,
+      markFailed,
+    } = createDeps();
+    const approval = await createPending();
+    const first = observation("keyword_volume", 0.04);
+    const second = observation("serp_snapshot", 0.03);
+    runCapability
+      .mockResolvedValueOnce({ observations: [first], costUsd: 0.04 })
+      .mockResolvedValueOnce({ observations: [second], costUsd: 0.03 });
+    persistObservations.mockRejectedValueOnce(new Error("persist failed"));
+
+    const result = await handleApprovalReply({
+      workspaceId: WS_A,
+      text: "approve",
+      deps,
+    });
+
+    expect(result.handled).toBe(true);
+    if (!result.handled) throw new Error("expected handled result");
+    expect(result.status).toBe("failed");
+    expect(result.message.toLowerCase()).toContain("failed");
+    expect(result.observations).toBeUndefined();
+    expect(assertBudget).toHaveBeenCalledTimes(1);
+    expect(runCapability).toHaveBeenCalledTimes(2);
+    expect(persistObservations).toHaveBeenCalledTimes(1);
+    expect(recordUsage).toHaveBeenCalledTimes(2);
+    expect(recordUsage).toHaveBeenNthCalledWith(
+      1,
+      WS_A,
+      expect.objectContaining<Partial<RecordDataForSeoUsageInput>>({
+        capability: "keyword_volume",
+        estimateUsd: 0.05,
+        costUsd: 0.04,
+      }),
+    );
+    expect(recordUsage).toHaveBeenNthCalledWith(
+      2,
+      WS_A,
+      expect.objectContaining<Partial<RecordDataForSeoUsageInput>>({
+        capability: "serp_snapshot",
+        estimateUsd: 0.05,
+        costUsd: 0.03,
+      }),
+    );
     expect(markExecuted).not.toHaveBeenCalled();
     expect(markFailed).toHaveBeenCalledWith(WS_A, approval.id);
     expect(await memoryApprovalStore.findPending(WS_A)).toBeNull();
