@@ -2,6 +2,7 @@
 
 - [Product frame](product-frame.md): active SaaS decisions and what is deferred.
 - [Claim verification](claim-verification.md): evidence receipts, abstention and the learning evaluation contract.
+- [Developer benchmark validation](eval-benchmark.md): permissioned manifest, blank spot-check review, honest coverage, holdout freeze and candidate sources (#144).
 - [Cutover runbook](cutover.md): production migration gates, founder-owned switch and rollback.
 - [Delivery board and issue contracts](https://github.com/users/sodown4thecause/projects/4): dependencies and task ownership.
 
