@@ -59,6 +59,9 @@
     "deploy:staging": "tsx scripts/staging-target-preflight.mjs",
     "deploy": "tsx scripts/staging-target-preflight.mjs --generic-deploy",
     "test:smoke": "SMOKE=1 vitest run test/parity-live.smoke.test.ts",
-    "test:e2e": "pnpm build && playwright test"
+    "test:e2e": "pnpm build && playwright test",
+    "eval:blind:audit": "tsx scripts/eval/blind-benchmark.ts audit",
+    "eval:blind:pack": "tsx scripts/eval/blind-benchmark.ts pack",
+    "eval:blind:score": "tsx scripts/eval/blind-benchmark.ts score"
   }
 }
