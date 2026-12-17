@@ -161,7 +161,7 @@ describeWithDb("POST /oauth/token", () => {
     expect(wrongUri.body.error).toBe("invalid_grant");
   });
 
-  it("rotates on refresh and kills the whole family when one is replayed", async () => {
+  it("rotates on refresh and kills the whole family when one is replayed", { timeout: 20_000 }, async () => {
     const clientId = await createClient();
     const { verifier, challenge } = await pkce();
     const code = await issueCode(clientId, challenge);

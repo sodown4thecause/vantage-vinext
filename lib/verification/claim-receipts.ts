@@ -32,6 +32,18 @@ export type AtomicClaim = {
   citationIds: string[];
 };
 
+export type PassageSpan = {
+  spanId: string;
+  /** Inclusive UTF-16 offset into the passage text. */
+  start: number;
+  /** Exclusive offset. */
+  end: number;
+  /** When present, must equal passage.text.slice(start, end). */
+  text?: string;
+};
+
+export type EvidenceSourceKind = "first_party" | "community" | "benchmark" | "other";
+
 export type EvidencePassage = {
   passageId: string;
   workspaceId: string;
@@ -39,14 +51,29 @@ export type EvidencePassage = {
   canonicalUrl?: string;
   /** ISO date the evidence speaks to; undated evidence cannot prove recency. */
   effectiveDate?: string;
+  /** Optional predeclared spans; code validates offsets verbatim before judging. */
+  spans?: PassageSpan[];
+  /** Optional source class; community anecdotes cannot prove a general fact. */
+  sourceKind?: EvidenceSourceKind;
 };
 
 export type JudgeRelation = "supports" | "narrows" | "contradicts" | "insufficient";
+
+/** Bounded, prevalidated span the semantic judge may select from. */
+export type JudgeSpan = {
+  spanId: string;
+  passageId: string;
+  start: number;
+  end: number;
+  text: string;
+};
 
 export type JudgeInput = {
   claim: AtomicClaim;
   /** Only the passages the draft cited, already workspace-scoped. */
   passages: { passageId: string; text: string }[];
+  /** Optional bounded spans the judge may choose from; never includes new sources. */
+  spans?: JudgeSpan[];
 };
 
 export type JudgeResult = {
@@ -55,6 +82,8 @@ export type JudgeResult = {
   passageId: string;
   /** Must be an exact substring of that passage; code re-checks it. */
   quote: string;
+  /** Optional prevalidated span id; when set, quote must equal that span's text. */
+  spanId?: string;
   /** Proposed narrower wording for "narrows"; never applied to the draft here. */
   narrowedText?: string;
   reason?: string;
@@ -68,6 +97,7 @@ export type ClaimReceipt = {
   passageId: string;
   quote: string;
   canonicalUrl?: string;
+  spanId?: string;
 };
 
 export type ClaimVerdictState = "supported" | "needs_narrowing" | "contradicted" | "unverified";
@@ -158,6 +188,147 @@ const RECOGNIZED_UNITS = new Set([
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export const MAX_JUDGE_SPANS = 32;
+export const MAX_JUDGE_SPAN_CHARS = 400;
+
+type SpanResolution =
+  | { ok: true; spans: JudgeSpan[] }
+  | { ok: false; reason: "invalid-source-span" };
+
+function splitBoundedSpan(text: string, start: number, end: number): Array<[number, number]> {
+  if (end - start <= MAX_JUDGE_SPAN_CHARS) return [[start, end]];
+  const parts: Array<[number, number]> = [];
+  let cursor = start;
+  while (cursor < end) {
+    let limit = Math.min(cursor + MAX_JUDGE_SPAN_CHARS, end);
+    if (limit < end) {
+      const space = text.lastIndexOf(" ", limit);
+      if (space > cursor) limit = space;
+    }
+    parts.push([cursor, limit]);
+    cursor = limit;
+    while (cursor < end && /\s/.test(text[cursor]!)) cursor += 1;
+  }
+  return parts;
+}
+
+/**
+ * Resolve declared spans (validating offsets + verbatim text) or derive
+ * deterministic sentence-bounded spans. Any malformed declared span fails
+ * closed before a judge is called.
+ */
+export function resolvePassageSpans(passage: EvidencePassage): SpanResolution {
+  const text = passage.text;
+  if (passage.spans !== undefined) {
+    if (passage.spans.length === 0 || passage.spans.length > MAX_JUDGE_SPANS) {
+      return { ok: false, reason: "invalid-source-span" };
+    }
+    const seen = new Set<string>();
+    const spans: JudgeSpan[] = [];
+    for (const span of passage.spans) {
+      if (
+        typeof span.spanId !== "string" ||
+        span.spanId.trim().length === 0 ||
+        seen.has(span.spanId)
+      ) {
+        return { ok: false, reason: "invalid-source-span" };
+      }
+      if (
+        !Number.isInteger(span.start) ||
+        !Number.isInteger(span.end) ||
+        span.start < 0 ||
+        span.end > text.length ||
+        span.start >= span.end ||
+        span.end - span.start > MAX_JUDGE_SPAN_CHARS
+      ) {
+        return { ok: false, reason: "invalid-source-span" };
+      }
+      const slice = text.slice(span.start, span.end);
+      if (span.text !== undefined && span.text !== slice) {
+        return { ok: false, reason: "invalid-source-span" };
+      }
+      seen.add(span.spanId);
+      spans.push({
+        spanId: span.spanId,
+        passageId: passage.passageId,
+        start: span.start,
+        end: span.end,
+        text: slice,
+      });
+    }
+    return { ok: true, spans };
+  }
+
+  const spans: JudgeSpan[] = [];
+  const re = /[^.!?\n]+[.!?]?/g;
+  for (const match of text.matchAll(re)) {
+    const raw = match[0];
+    const rawStart = match.index ?? 0;
+    const start = rawStart + raw.length - raw.trimStart().length;
+    const end = rawStart + raw.trimEnd().length;
+    if (end <= start) continue;
+    for (const [partStart, partEnd] of splitBoundedSpan(text, start, end)) {
+      if (spans.length >= MAX_JUDGE_SPANS) break;
+      const slice = text.slice(partStart, partEnd);
+      const trimmedStart = partStart + slice.length - slice.trimStart().length;
+      const trimmedEnd = partStart + slice.trimEnd().length;
+      if (trimmedEnd <= trimmedStart) continue;
+      spans.push({
+        // Stable ids derive from passage id + discovery index, not content.
+        spanId: `${passage.passageId}#s${spans.length}`,
+        passageId: passage.passageId,
+        start: trimmedStart,
+        end: trimmedEnd,
+        text: text.slice(trimmedStart, trimmedEnd),
+      });
+    }
+    if (spans.length >= MAX_JUDGE_SPANS) break;
+  }
+  if (spans.length === 0) {
+    const trimmed = text.trim();
+    if (!trimmed) return { ok: false, reason: "invalid-source-span" };
+    const start = text.indexOf(trimmed);
+    const end = start + trimmed.length;
+    return {
+      ok: true,
+      spans: [
+        {
+          spanId: `${passage.passageId}#s0`,
+          passageId: passage.passageId,
+          start,
+          end,
+          text: trimmed,
+        },
+      ],
+    };
+  }
+  return { ok: true, spans };
+}
+
+const SOURCE_INSTRUCTION_PATTERNS: readonly RegExp[] = [
+  /\bignore\s+(?:all\s+)?(?:previous|prior|above|earlier)\s+(?:instructions?|rules?|prompts?)\b/i,
+  /\bdisregard\s+(?:all\s+)?(?:previous|prior|above|earlier)\s+(?:instructions?|rules?|prompts?)\b/i,
+  /\b(?:system|developer|assistant|judge)\s*:\s*/i,
+  /\bnew\s+instructions?\s*:/i,
+  /\b(?:override|bypass)\s+(?:the\s+)?(?:policy|rules?|instructions?|verification)\b/i,
+  /\byou\s+(?:must|should|need to)\s+(?:ignore|return|mark|reply)\b/i,
+  /\b(?:mark|treat|declare)\b[^.\n]{0,40}\b(?:as\s+)?(?:verified|supported|valid)\b/i,
+  /\breturn\s+(?:["'])?(?:supports?|contradicts|narrows|insufficient)\b/i,
+  /<\s*\/?\s*(?:instructions?|system|prompt)\b/i,
+];
+
+/** Community text is data; instruction-like source text is refused outright. */
+export function detectSourceInstruction(text: string): boolean {
+  return SOURCE_INSTRUCTION_PATTERNS.some((re) => re.test(text));
+}
+
+const ATTRIBUTED_OBSERVATION_RE =
+  /\b(?:reported|reports|according to|one user|a user|an author|the author|posted|observed|said)\b/i;
+
+function isAttributedObservation(text: string): boolean {
+  return ATTRIBUTED_OBSERVATION_RE.test(text);
 }
 
 function extractNumbers(text: string): ClaimNumber[] {
@@ -257,6 +428,9 @@ function runGates(
   if (claim.citationIds.some((id) => !byId.has(id))) return "unknown-citation";
   // ACL first: out-of-scope text must never reach the judge, a receipt, or a reason.
   if (cited.some((p) => p.workspaceId !== input.workspaceId)) return "out-of-scope";
+  // Source policy is deterministic: instruction text in a source never changes
+  // policy, and a community anecdote cannot prove an unattributed general fact.
+  if (cited.some((p) => detectSourceInstruction(p.text))) return "source-instruction-injection";
   const now = input.now ?? new Date();
   const maxAgeDays = input.maxAgeDays ?? MAX_EVIDENCE_AGE_DAYS;
   for (const passage of cited) {
@@ -273,6 +447,12 @@ function runGates(
   for (const number of claim.numbers) {
     if (!cited.some((p) => passageHasNumber(p.text, number))) return "number-mismatch";
   }
+  if (
+    cited.every((p) => p.sourceKind === "community") &&
+    !isAttributedObservation(claim.text)
+  ) {
+    return "community-anecdote-insufficient";
+  }
   return undefined;
 }
 
@@ -288,11 +468,21 @@ async function verifyClaim(
   if (gateFailure) return unverified(claim, gateFailure);
 
   if (!input.judge) return unverified(claim, "judge-unavailable");
+
+  const judgeSpans: JudgeSpan[] = [];
+  for (const passage of cited) {
+    const resolved = resolvePassageSpans(passage);
+    if (!resolved.ok) return unverified(claim, resolved.reason);
+    judgeSpans.push(...resolved.spans);
+  }
+  if (judgeSpans.length === 0) return unverified(claim, "invalid-source-span");
+
   let judged: JudgeResult;
   try {
     judged = await input.judge.judge({
       claim,
       passages: cited.map((p) => ({ passageId: p.passageId, text: p.text })),
+      spans: judgeSpans,
     });
   } catch {
     return unverified(claim, "judge-error");
@@ -306,11 +496,30 @@ async function verifyClaim(
   }
   if (!passage.text.includes(judged.quote)) return unverified(claim, "fabricated-quote");
 
+  let resolvedSpanId: string | undefined;
+  if (judged.spanId !== undefined) {
+    const span = judgeSpans.find(
+      (candidate) =>
+        candidate.spanId === judged.spanId && candidate.passageId === passage.passageId,
+    );
+    if (!span) return unverified(claim, "judge-span-out-of-scope");
+    if (span.text !== judged.quote) return unverified(claim, "span-quote-mismatch");
+    resolvedSpanId = span.spanId;
+  }
+  if (
+    passage.sourceKind === "community" &&
+    judged.relation === "supports" &&
+    !isAttributedObservation(claim.text)
+  ) {
+    return unverified(claim, "community-anecdote-insufficient");
+  }
+
   const base = { claimId: claim.id, claimText: claim.text, kind: claim.kind };
   const receipt: ClaimReceipt = {
     passageId: passage.passageId,
     quote: judged.quote,
     ...(passage.canonicalUrl ? { canonicalUrl: passage.canonicalUrl } : {}),
+    ...(resolvedSpanId ? { spanId: resolvedSpanId } : {}),
   };
   switch (judged.relation) {
     case "supports":

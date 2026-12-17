@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "split": {
+    "train": {
+      "ids": ["SRC_T1", "SRC_T2", "SRC_T3", "SRC_T4"]
+    },
+    "holdout": {
+      "ids": ["SRC_H1", "SRC_H2", "SRC_H3", "SRC_H4", "SRC_H5"]
+    }
+  }
+}
