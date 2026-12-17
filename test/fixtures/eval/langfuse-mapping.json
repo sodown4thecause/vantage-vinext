@@ -1,0 +1,126 @@
+{
+  "timestamp": "2026-12-01T00:00:00.000Z",
+  "events": [
+    {
+      "operationId": "op_fixture_00000001",
+      "stage": "discovery",
+      "surface": "worker",
+      "modelVersion": "model-2026-12",
+      "promptVersion": "prompt-v3",
+      "decisionCode": "surface",
+      "counts": {
+        "candidates": 12,
+        "retrieved": 4
+      },
+      "latencyMs": 120,
+      "costUsd": 0.001,
+      "reviewerOutcomes": {
+        "total": 4,
+        "scored": 4,
+        "supported": 3
+      },
+      "prompt": "SYSTEM-PROMPT-SENTINEL-6f90"
+    },
+    {
+      "operationId": "op_fixture_00000001",
+      "stage": "brief",
+      "surface": "worker",
+      "modelVersion": "model-2026-12",
+      "promptVersion": "prompt-v3",
+      "decisionCode": "timeout",
+      "latencyMs": 3000,
+      "costUsd": 0,
+      "error": {
+        "name": "TimeoutError",
+        "message": "ERROR-MESSAGE-SENTINEL-1c55",
+        "cause": {
+          "metadata": {
+            "url": "https://example.invalid/thread/secret"
+          }
+        }
+      },
+      "threadText": "THREAD-TEXT-SENTINEL-4a71"
+    }
+  ],
+  "expected": {
+    "batch": [
+      {
+        "id": "5ad9b5778e7c2db21c2d551f7271d468",
+        "timestamp": "2026-12-01T00:00:00.000Z",
+        "type": "trace-create",
+        "body": {
+          "id": "d013efa1eb25234c53f2e309e2cbc2ae",
+          "timestamp": "2026-12-01T00:00:00.000Z",
+          "name": "eval worker",
+          "metadata": {
+            "operationId": "op_fixture_00000001",
+            "surface": "worker",
+            "stages": [
+              "discovery",
+              "brief"
+            ],
+            "spanCount": 2,
+            "modelVersion": "model-2026-12",
+            "promptVersion": "prompt-v3"
+          }
+        }
+      },
+      {
+        "id": "410fb618216522efe945428008afb361",
+        "timestamp": "2026-12-01T00:00:00.000Z",
+        "type": "span-create",
+        "body": {
+          "id": "e86c13f63ac5f9e50c27a5fe7c61532b",
+          "traceId": "d013efa1eb25234c53f2e309e2cbc2ae",
+          "name": "discovery",
+          "startTime": "2026-12-01T00:00:00.000Z",
+          "endTime": "2026-12-01T00:00:00.120Z",
+          "level": "DEFAULT",
+          "metadata": {
+            "operationId": "op_fixture_00000001",
+            "stage": "discovery",
+            "surface": "worker",
+            "modelVersion": "model-2026-12",
+            "promptVersion": "prompt-v3",
+            "decisionCode": "surface",
+            "counts": {
+              "candidates": 12,
+              "retrieved": 4
+            },
+            "latencyMs": 120,
+            "costUsd": 0.001,
+            "reviewerOutcomes": {
+              "total": 4,
+              "scored": 4,
+              "supported": 3
+            }
+          }
+        }
+      },
+      {
+        "id": "a53465de48386fc970c57406e5d8b15b",
+        "timestamp": "2026-12-01T00:00:00.000Z",
+        "type": "span-create",
+        "body": {
+          "id": "88b1c61c13a2cc8fad7085040be1ae15",
+          "traceId": "d013efa1eb25234c53f2e309e2cbc2ae",
+          "name": "brief",
+          "startTime": "2026-12-01T00:00:00.000Z",
+          "endTime": "2026-12-01T00:00:03.000Z",
+          "level": "ERROR",
+          "metadata": {
+            "operationId": "op_fixture_00000001",
+            "stage": "brief",
+            "surface": "worker",
+            "modelVersion": "model-2026-12",
+            "promptVersion": "prompt-v3",
+            "decisionCode": "timeout",
+            "errorCode": "timeouterror",
+            "latencyMs": 3000,
+            "costUsd": 0
+          }
+        }
+      }
+    ]
+  }
+}
