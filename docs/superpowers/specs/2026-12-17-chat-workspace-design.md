@@ -221,19 +221,21 @@ freshness ranking.
     tool_call_id, input jsonb, estimate_usd, status, created_at, decided_at,
     result jsonb) for plan/estimate/audit, and returns a plain-text reason with
     route, endpoints, and estimated cost.
-  - The chat renders the approval reason as plain text. When the latest
-    assistant message has a manual `approval-requested` part, typing `approve`
-    or `deny` calls `addToolApprovalResponse` (auto-sending via
-    `lastAssistantMessageIsCompleteWithApprovalResponses`) instead of sending
-    normal chat text; without a pending approval request the same words remain
-    ordinary chat.
+  - The chat renders the approval reason as plain text. When the conversation
+    has an unanswered manual `approval-requested` part (searched across all
+    messages newest first, so intervening normal chat does not orphan it),
+    typing `approve` or `deny` calls `addToolApprovalResponse` (auto-sending
+    via `lastAssistantMessageIsCompleteWithApprovalResponses` plus an
+    outstanding-response fallback) instead of sending normal chat text;
+    without a pending approval request the same words remain ordinary chat.
   - On replay the AI SDK verifies the HMAC signature and revalidates the input
     and approval policy. Only then does `seo_research` claim the pending row
     and run per-capability budget checks, DataForSEO calls, evidence
     persistence, and usage recording. Denial marks the pending row denied and
     makes zero provider calls; duplicate approval replays cannot execute twice.
-    The tool claims its row by tool call id, so a stale pending row never
-    blocks later requests after a denial.
+    The tool claims its row by tool call id; a denial clears it, and a new
+    normal chat turn supersedes an unanswered approval, so a stale pending row
+    never blocks later requests.
   - Tool identity comes from the session via `authorizeWorkspace()` and is
     passed through each tool's zod `contextSchema` / `toolsContext`
     (`{ workspaceId, userId }`); tool input schemas never accept workspace or

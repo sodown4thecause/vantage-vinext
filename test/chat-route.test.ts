@@ -39,6 +39,26 @@ function userMessage(id: string, text: string): UIMessage {
   };
 }
 
+function humanApprovalRequestedMessage(id: string): UIMessage {
+  return {
+    id,
+    role: "assistant",
+    parts: [
+      {
+        type: "tool-seo_research",
+        toolCallId: "tool-call-1",
+        state: "approval-requested",
+        input: { question: seoRequest.question },
+        approval: {
+          id: "approval-1",
+          requestReason: "SEO research serp_snapshot; estimated $0.05.",
+          signature: "sig-1",
+        },
+      },
+    ],
+  } as UIMessage;
+}
+
 function approvalResponseMessage(
   id: string,
   approved: boolean,
@@ -367,6 +387,50 @@ describe("handleChatRequest", () => {
     ).toBe("denied");
   });
 
+  it("clears a pending approval denied after an intervening normal chat", async () => {
+    const { handleChatRequest } = await import("@/lib/chat/service");
+    await createPendingApproval();
+    const { calls, stream } = createStreamSpy();
+    const assertBudget = vi.fn(async () => {});
+    const runCapability = vi.fn();
+
+    await handleChatRequest(
+      post(
+        validBody({
+          lane: "seo",
+          messages: [
+            userMessage("msg-user-1", "Find a keyword gap"),
+            humanApprovalRequestedMessage("msg-assistant-old"),
+            userMessage("msg-user-2", "Actually, what is SEO?"),
+            {
+              id: "msg-assistant-new",
+              role: "assistant",
+              parts: [{ type: "text", text: "SEO is search optimization." }],
+            } as UIMessage,
+            approvalResponseMessage("msg-assistant-old", false),
+          ],
+        }),
+      ),
+      {
+        profileStore: memoryProfileStore,
+        messageStore: memoryMessageStore,
+        approvalStore: memoryApprovalStore,
+        approvalDeps: { assertBudget, runCapability },
+        stream,
+      },
+    );
+
+    expect(stream).toHaveBeenCalledTimes(1);
+    expect(calls[0].system).not.toContain("Approval pending");
+    expect(assertBudget).not.toHaveBeenCalled();
+    expect(runCapability).not.toHaveBeenCalled();
+    expect(await memoryApprovalStore.findPending(DEV_WORKSPACE_ID)).toBeNull();
+    expect(
+      (await memoryApprovalStore.findByToolCall(DEV_WORKSPACE_ID, "tool-call-1"))
+        ?.status,
+    ).toBe("denied");
+  });
+
   it("passes an approved response to the stream without pre-spending", async () => {
     const { handleChatRequest } = await import("@/lib/chat/service");
     await memoryMessageStore.append(DEV_WORKSPACE_ID, [
@@ -456,14 +520,12 @@ describe("handleChatRequest", () => {
     );
 
     expect(stream).toHaveBeenCalledTimes(1);
-    expect(calls[0].system).toContain("Approval pending");
-    expect(calls[0].system).toContain("approve");
-    expect(calls[0].system).toContain("deny");
+    expect(calls[0].system).not.toContain("Approval pending");
     expect(runCapability).not.toHaveBeenCalled();
-    expect(await memoryApprovalStore.findPending(DEV_WORKSPACE_ID)).not.toBeNull();
+    expect(await memoryApprovalStore.findPending(DEV_WORKSPACE_ID)).toBeNull();
   });
 
-  it("proceeds as normal chat when a pending approval exists but the user sends other text", async () => {
+  it("supersedes a pending approval when the user sends normal chat", async () => {
     const { handleChatRequest } = await import("@/lib/chat/service");
     await createPendingApproval();
     const { calls, stream } = createStreamSpy();
@@ -486,8 +548,12 @@ describe("handleChatRequest", () => {
     );
 
     expect(stream).toHaveBeenCalledTimes(1);
-    expect(calls[0].system).toContain("approve");
-    expect(calls[0].system).toContain("deny");
+    expect(calls[0].system).not.toContain("Approval pending");
     expect(runCapability).not.toHaveBeenCalled();
+    expect(await memoryApprovalStore.findPending(DEV_WORKSPACE_ID)).toBeNull();
+    expect(
+      (await memoryApprovalStore.findByToolCall(DEV_WORKSPACE_ID, "tool-call-1"))
+        ?.status,
+    ).toBe("denied");
   });
 });

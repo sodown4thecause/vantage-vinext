@@ -90,35 +90,71 @@ function isToolPart(part: unknown): part is ToolPartLike {
   );
 }
 
-/** Finds a manual, unanswered approval request on the latest assistant message. */
+/**
+ * Finds the newest manual, unanswered approval request anywhere in the
+ * conversation so an intervening normal chat cannot orphan a pending row.
+ */
 export function findPendingApprovalRequest(
   messages: UIMessage[],
 ): PendingApprovalRequest | null {
   const list = Array.isArray(messages) ? messages : [];
-  const latestAssistant = [...list]
-    .reverse()
-    .find((message) => message?.role === "assistant");
-  if (!latestAssistant || !Array.isArray(latestAssistant.parts)) return null;
-  for (const part of latestAssistant.parts) {
-    if (!isToolPart(part)) continue;
-    if (part.state !== "approval-requested") continue;
-    if (typeof part.toolCallId !== "string") continue;
-    const approval = part.approval as
-      | { id?: unknown; approved?: unknown; isAutomatic?: unknown; requestReason?: unknown }
-      | undefined;
-    if (!approval || typeof approval !== "object") continue;
-    if (typeof approval.id !== "string" || approval.id.length === 0) continue;
-    if (approval.approved != null || approval.isAutomatic === true) continue;
-    return {
-      id: approval.id,
-      toolCallId: part.toolCallId,
-      ...(typeof approval.requestReason === "string" &&
-      approval.requestReason.trim().length > 0
-        ? { requestReason: approval.requestReason }
-        : {}),
-    };
+  for (let index = list.length - 1; index >= 0; index -= 1) {
+    const message = list[index];
+    if (message?.role !== "assistant" || !Array.isArray(message.parts)) continue;
+    for (let partIndex = message.parts.length - 1; partIndex >= 0; partIndex -= 1) {
+      const part = message.parts[partIndex];
+      if (!isToolPart(part)) continue;
+      if (part.state !== "approval-requested") continue;
+      if (typeof part.toolCallId !== "string") continue;
+      const approval = part.approval as
+        | { id?: unknown; approved?: unknown; isAutomatic?: unknown; requestReason?: unknown }
+        | undefined;
+      if (!approval || typeof approval !== "object") continue;
+      if (typeof approval.id !== "string" || approval.id.length === 0) continue;
+      if (approval.approved != null || approval.isAutomatic === true) continue;
+      return {
+        id: approval.id,
+        toolCallId: part.toolCallId,
+        ...(typeof approval.requestReason === "string" &&
+        approval.requestReason.trim().length > 0
+          ? { requestReason: approval.requestReason }
+          : {}),
+      };
+    }
   }
   return null;
+}
+
+/**
+ * True while an approval response has no tool result yet. Used as the
+ * auto-send predicate when the answered approval part lives in an older
+ * assistant message than the latest message.
+ */
+export function hasOutstandingApprovalResponse(
+  messages: UIMessage[],
+): boolean {
+  const responded = new Set<string>();
+  const completed = new Set<string>();
+  for (const message of Array.isArray(messages) ? messages : []) {
+    if (message?.role !== "assistant" || !Array.isArray(message.parts)) continue;
+    for (const part of message.parts) {
+      if (!isToolPart(part)) continue;
+      if (typeof part.toolCallId !== "string") continue;
+      if (part.state === "approval-responded") {
+        responded.add(part.toolCallId);
+      } else if (
+        part.state === "output-available" ||
+        part.state === "output-error" ||
+        part.state === "output-denied"
+      ) {
+        completed.add(part.toolCallId);
+      }
+    }
+  }
+  for (const toolCallId of responded) {
+    if (!completed.has(toolCallId)) return true;
+  }
+  return false;
 }
 
 export type ComposerAction =

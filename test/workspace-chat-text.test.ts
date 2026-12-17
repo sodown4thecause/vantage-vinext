@@ -5,6 +5,7 @@ import {
   collectToolApprovalResponses,
   extractUIMessageText,
   findPendingApprovalRequest,
+  hasOutstandingApprovalResponse,
   mergeChatMessages,
   parseApprovalCommand,
   planComposerSubmit,
@@ -247,6 +248,53 @@ describe("approval composer helpers", () => {
       { toolCallId: "call-1", approved: false },
       { toolCallId: "call-2", approved: true },
     ]);
+  });
+
+  it("finds an unanswered approval request in an older message after normal chat", () => {
+    const oldApproval = message([approvalPart]);
+    const latestAssistant = message([
+      { type: "text", text: "Here is the answer to your question." },
+    ]);
+    const messages = [oldApproval, latestAssistant];
+    expect(findPendingApprovalRequest(messages)).toEqual({
+      id: "approval-1",
+      toolCallId: "call-1",
+      requestReason: "SEO research: keyword_gap; estimated $0.05.",
+    });
+    expect(planComposerSubmit("deny", messages)).toEqual({
+      type: "approval",
+      id: "approval-1",
+      approved: false,
+    });
+  });
+
+  it("detects an approval response awaiting send even outside the latest message", () => {
+    const responded = {
+      ...approvalPart,
+      state: "approval-responded",
+      approval: { ...approvalPart.approval, approved: false },
+    };
+    expect(
+      hasOutstandingApprovalResponse([
+        message([responded]),
+        message([{ type: "text", text: "later reply" }]),
+      ]),
+    ).toBe(true);
+    expect(
+      hasOutstandingApprovalResponse([
+        message([responded]),
+        message([
+          {
+            type: "tool-seo_research",
+            toolCallId: "call-1",
+            state: "output-denied",
+          },
+        ]),
+      ]),
+    ).toBe(false);
+    expect(hasOutstandingApprovalResponse([message([approvalPart])])).toBe(
+      false,
+    );
   });
 
   it("renders approval request reasons as plain text status lines", () => {

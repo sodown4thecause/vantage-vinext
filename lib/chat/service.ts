@@ -195,12 +195,23 @@ export async function handleChatRequest(
         // A concurrent decision already cleared the row; execution still fails closed.
       }
     }
-    const pending = await approvalStore.findPending(workspace);
+    let pending = await approvalStore.findPending(workspace);
     const pendingAnswered =
       pending !== null &&
       approvalResponses.some(
-        (response) => response.toolCallId === pending.toolCallId,
+        (response) => response.toolCallId === pending?.toolCallId,
       );
+    // A new normal chat turn supersedes an unanswered approval so it cannot
+    // become an unreachable pending row that blocks later SEO research.
+    if (pending && !pendingAnswered && lastUserMessage && !lastUserStored) {
+      try {
+        await approvalStore.decide(workspace, pending.id, "deny");
+        pending = null;
+      } catch {
+        // If another request already resolved the row, re-read below.
+        pending = await approvalStore.findPending(workspace);
+      }
+    }
     const messageId = lastUserMessage?.id ?? crypto.randomUUID();
     const approvalDeps = deps.approvalDeps ?? {};
     const tools = await createChatTools({

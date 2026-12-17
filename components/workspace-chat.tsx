@@ -10,6 +10,7 @@ import { useId, useState, type FormEvent } from "react";
 
 import {
   extractUIMessageText,
+  hasOutstandingApprovalResponse,
   planComposerSubmit,
   toolStatusLines,
 } from "@/lib/chat/messages";
@@ -39,8 +40,9 @@ export function WorkspaceChat({
         api: "/api/workspace/chat",
         body: { workspaceId, lane },
       }),
-      sendAutomaticallyWhen:
-        lastAssistantMessageIsCompleteWithApprovalResponses,
+      sendAutomaticallyWhen: (options) =>
+        lastAssistantMessageIsCompleteWithApprovalResponses(options) ||
+        hasOutstandingApprovalResponse(options.messages),
     });
   const isStreaming = status === "submitted" || status === "streaming";
 
