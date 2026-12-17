@@ -4,6 +4,8 @@ import {
   stepCountIs,
   streamText,
   toUIMessageStream,
+  tokenUsage,
+  type TokenUsageTotals,
   type ToolSet,
   type UIMessage,
 } from "ai";
@@ -13,6 +15,7 @@ import type { SeoRouterDeps } from "@/lib/dataforseo/router";
 import { authorizeWorkspace } from "@/lib/workspace/access";
 import type { SeoApprovalDeps } from "./approval";
 import { getApprovalStore, type ApprovalStore } from "./approval-store";
+import { compactModelMessages } from "./compaction";
 import {
   collectToolApprovalResponses,
   MAX_CHAT_CONTEXT_MESSAGES,
@@ -28,6 +31,12 @@ import {
   type ChatToolContext,
   type RetrieveWorkspaceKnowledge,
 } from "./tools";
+import {
+  buildChatStreamReliabilityOptions,
+  logChatStepError,
+  logChatTokenUsage,
+  type ChatStepErrorEventLike,
+} from "./stream-reliability";
 import { resolveToolApprovalSecret } from "./tool-approval-secret";
 
 const MAX_BODY_MESSAGES = 50;
@@ -77,21 +86,42 @@ export type HandleChatRequestDeps = {
   stream?: ChatStream;
 };
 
-function defaultChatStream(messageStore: MessageStore): ChatStream {
+export type DefaultChatStreamDeps = {
+  model?: () => ReturnType<typeof neonChatModel>;
+  streamText?: typeof streamText;
+  onTokenUsage?: (totals: TokenUsageTotals) => void;
+  logStepError?: (event: ChatStepErrorEventLike) => void;
+};
+
+export function defaultChatStream(
+  messageStore: MessageStore,
+  deps: DefaultChatStreamDeps = {},
+): ChatStream {
   return async ({ workspaceId, lane, system, messages, tools, toolsContext, toolApproval }) => {
     const toolApprovalSecret = resolveToolApprovalSecret();
+    const usage = tokenUsage();
+    const modelMessages = compactModelMessages(
+      await convertToModelMessages(messages, { tools }),
+    );
+    const streamTextFn = deps.streamText ?? streamText;
     // The broad ToolSet return type erases per-tool context inference, so AI
     // SDK's generic context gate narrows to an empty map. Runtime still
     // validates each tool's context against its contextSchema.
-    const result = streamText({
-      model: neonChatModel(),
+    const result = streamTextFn({
+      model: (deps.model ?? neonChatModel)(),
       system,
-      messages: await convertToModelMessages(messages, { tools }),
+      messages: modelMessages,
       tools,
       toolsContext,
       toolApproval,
       experimental_toolApprovalSecret: toolApprovalSecret,
       stopWhen: stepCountIs(5),
+      ...buildChatStreamReliabilityOptions(deps.logStepError ?? logChatStepError),
+      onStepEnd: usage.onStepEnd,
+      onEnd: () => {
+        deps.onTokenUsage?.(usage.totals);
+        logChatTokenUsage(usage.totals);
+      },
     } as unknown as Parameters<typeof streamText>[0]);
     return createUIMessageStreamResponse({
       stream: toUIMessageStream({
