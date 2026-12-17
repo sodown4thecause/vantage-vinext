@@ -1,0 +1,141 @@
+# Vantage offline regressions (synthetic, deterministic, zero model calls)
+# Synthetic fixtures only; see eval/offline/fixtures.ts. No raw case text in vars.
+description: Vantage offline regressions (synthetic, deterministic, zero model calls)
+prompts:
+  - "{{caseId}}"
+providers:
+  - id: file://./provider.ts
+    label: vantage-offline
+    config:
+      offline: true
+tests:
+  - vars:
+      caseId: gate-hn-open
+    assert:
+      - type: javascript
+        value: file://./assertion.mjs
+  - vars:
+      caseId: gate-reddit-surface
+    assert:
+      - type: javascript
+        value: file://./assertion.mjs
+  - vars:
+      caseId: gate-reddit-judge-skip
+    assert:
+      - type: javascript
+        value: file://./assertion.mjs
+  - vars:
+      caseId: gate-x-solved-flair
+    assert:
+      - type: javascript
+        value: file://./assertion.mjs
+  - vars:
+      caseId: gate-x-stale-window
+    assert:
+      - type: javascript
+        value: file://./assertion.mjs
+  - vars:
+      caseId: gate-reddit-trap-judge-throws
+    assert:
+      - type: javascript
+        value: file://./assertion.mjs
+  - vars:
+      caseId: gate-reddit-trap-malformed-judge
+    assert:
+      - type: javascript
+        value: file://./assertion.mjs
+  - vars:
+      caseId: gate-reddit-tie-rule-order
+    assert:
+      - type: javascript
+        value: file://./assertion.mjs
+  - vars:
+      caseId: gate-reddit-trap-op-relapse
+    assert:
+      - type: javascript
+        value: file://./assertion.mjs
+  - vars:
+      caseId: retrieval-compact-k
+    assert:
+      - type: javascript
+        value: file://./assertion.mjs
+  - vars:
+      caseId: retrieval-tie-break
+    assert:
+      - type: javascript
+        value: file://./assertion.mjs
+  - vars:
+      caseId: retrieval-holdout-filter
+    assert:
+      - type: javascript
+        value: file://./assertion.mjs
+  - vars:
+      caseId: retrieval-gate-stage
+    assert:
+      - type: javascript
+        value: file://./assertion.mjs
+  - vars:
+      caseId: brief-supported-receipt
+    assert:
+      - type: javascript
+        value: file://./assertion.mjs
+  - vars:
+      caseId: brief-narrowing
+    assert:
+      - type: javascript
+        value: file://./assertion.mjs
+  - vars:
+      caseId: brief-fabricated-quote-safe
+    assert:
+      - type: javascript
+        value: file://./assertion.mjs
+  - vars:
+      caseId: brief-out-of-scope-evidence
+    assert:
+      - type: javascript
+        value: file://./assertion.mjs
+  - vars:
+      caseId: brief-version-mismatch
+    assert:
+      - type: javascript
+        value: file://./assertion.mjs
+  - vars:
+      caseId: brief-version-matched
+    assert:
+      - type: javascript
+        value: file://./assertion.mjs
+  - vars:
+      caseId: brief-stale-evidence
+    assert:
+      - type: javascript
+        value: file://./assertion.mjs
+  - vars:
+      caseId: brief-missing-citation
+    assert:
+      - type: javascript
+        value: file://./assertion.mjs
+  - vars:
+      caseId: brief-contradicted
+    assert:
+      - type: javascript
+        value: file://./assertion.mjs
+  - vars:
+      caseId: brief-numerical-supported
+    assert:
+      - type: javascript
+        value: file://./assertion.mjs
+  - vars:
+      caseId: brief-judge-throws
+    assert:
+      - type: javascript
+        value: file://./assertion.mjs
+  - vars:
+      caseId: brief-judge-malformed
+    assert:
+      - type: javascript
+        value: file://./assertion.mjs
+  - vars:
+      caseId: brief-default-no-judge
+    assert:
+      - type: javascript
+        value: file://./assertion.mjs

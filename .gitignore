@@ -19,3 +19,7 @@ skills-lock.json
 # Playwright artifacts
 playwright-report/
 test-results/
+
+# Offline eval outputs/caches (aggregate-only stdout is the report)
+.promptfoo/
+eval/offline/.results/

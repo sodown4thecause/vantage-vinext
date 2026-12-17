@@ -38,6 +38,7 @@
     "@vitejs/plugin-rsc": "0.5.39",
     "cf": "1.0.0-beta.28",
     "drizzle-kit": "^0.31.11",
+    "promptfoo": "0.128.0",
     "tailwindcss": "4.3.4",
     "tsx": "^4.23.15",
     "typescript": "7.0.2",
@@ -59,6 +60,7 @@
     "deploy:staging": "tsx scripts/staging-target-preflight.mjs",
     "deploy": "tsx scripts/staging-target-preflight.mjs --generic-deploy",
     "test:smoke": "SMOKE=1 vitest run test/parity-live.smoke.test.ts",
-    "test:e2e": "pnpm build && playwright test"
+    "test:e2e": "pnpm build && playwright test",
+    "eval:offline": "tsx scripts/eval/offline.ts"
   }
 }
