@@ -178,6 +178,9 @@ export const workspaceContext = pgTable("workspace_context", {
   audience: text("audience"),
   competitors: text("competitors").array(),
   topics: text("topics").array(),
+  website: text("website"),
+  communities: text("communities").array(),
+  market: text("market"),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
@@ -668,5 +671,49 @@ export const followupWatches = pgTable(
   (table) => [
     uniqueIndex("followup_watches_workspace_permalink_uidx").on(table.workspaceId, table.permalink),
     index("followup_watches_workspace_status_idx").on(table.workspaceId, table.status, table.expiresAt),
+  ],
+);
+
+/** Chat-first workspace transcript messages. SQL stays in drizzle/pending until migration approval. */
+export const workspaceMessages = pgTable(
+  "workspace_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    lane: text("lane").notNull(),
+    role: text("role").notNull(),
+    parts: jsonb("parts").$type<unknown[]>().notNull().default([]),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("workspace_messages_workspace_created_idx").on(table.workspaceId, table.createdAt),
+  ],
+);
+
+/** Paid-call approvals requested from chat. SQL stays in drizzle/pending until migration approval. */
+export const workspaceChatApprovals = pgTable(
+  "workspace_chat_approvals",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    messageId: text("message_id").notNull(),
+    toolCallId: text("tool_call_id").notNull(),
+    input: jsonb("input").notNull(),
+    estimateUsd: real("estimate_usd").notNull(),
+    status: text("status").notNull().default("pending"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    result: jsonb("result"),
+  },
+  (table) => [
+    index("workspace_chat_approvals_workspace_status_idx").on(
+      table.workspaceId,
+      table.status,
+      table.createdAt,
+    ),
   ],
 );
