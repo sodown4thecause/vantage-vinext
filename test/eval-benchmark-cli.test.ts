@@ -15,14 +15,14 @@ afterAll(() => {
 });
 
 function runCli(args: string[]) {
-  return spawnSync("pnpm", ["exec", "tsx", CLI, ...args], {
+  return spawnSync(process.execPath, ["--import", "tsx", CLI, ...args], {
     cwd: ROOT,
     encoding: "utf8",
-    timeout: 60_000,
+    timeout: 15_000,
   });
 }
 
-describe("offline benchmark manifest CLI", () => {
+describe("offline benchmark manifest CLI", { timeout: 30_000 }, () => {
   it("validates a synthetic manifest offline and exits 0", () => {
     const file = join(dir, "manifest.json");
     writeFileSync(file, JSON.stringify(makeManifest()));
@@ -59,9 +59,9 @@ describe("offline benchmark manifest CLI", () => {
       }),
     );
     const coverOut = JSON.parse(execFileSync(
-      "pnpm",
-      ["exec", "tsx", CLI, "coverage", coverFile],
-      { cwd: ROOT, encoding: "utf8" },
+      process.execPath,
+      ["--import", "tsx", CLI, "coverage", coverFile],
+      { cwd: ROOT, encoding: "utf8", timeout: 15_000 },
     ));
     expect(coverOut.total).toEqual(
       expect.objectContaining({ target: 200, actual: 200, shortfall: 0 }),
@@ -70,9 +70,9 @@ describe("offline benchmark manifest CLI", () => {
     const freezeFile = join(dir, "freeze.json");
     writeFileSync(freezeFile, JSON.stringify({ cases: makeTargetCases() }));
     const freezeOut = JSON.parse(execFileSync(
-      "pnpm",
-      ["exec", "tsx", CLI, "freeze", freezeFile],
-      { cwd: ROOT, encoding: "utf8" },
+      process.execPath,
+      ["--import", "tsx", CLI, "freeze", freezeFile],
+      { cwd: ROOT, encoding: "utf8", timeout: 15_000 },
     ));
     expect(freezeOut.target).toBe(80);
     expect(freezeOut.achieved).toBeGreaterThanOrEqual(80);
