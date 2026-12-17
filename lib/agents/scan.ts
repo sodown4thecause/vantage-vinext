@@ -3,7 +3,13 @@ import type { RankedConversation, ScanRequest, ScanResult } from "@/lib/agents/t
 import { getCollector } from "@/lib/collectors/registry";
 import type { CollectorDeps } from "@/lib/collectors/types";
 import { isPaidCallDenied } from "@/lib/providers/paid-call";
-import { compareRanked, scoreConversation, SCORER_VERSION, type ProductProfile } from "@/lib/scoring/five-signals";
+import {
+  compareRanked,
+  scoreConversation,
+  SCORER_VERSION,
+  type ConversationScorer,
+  type ProductProfile,
+} from "@/lib/scoring/five-signals";
 
 /**
  * Scan-agent core (issue #7) — the deterministic body of `GtmCollectorAgent`
@@ -31,6 +37,11 @@ export type ScanDeps = {
   collectorDeps?: CollectorDeps;
   /** Injectable clock (tests). */
   now?: () => Date;
+  /**
+   * Optional scorer seam (e.g. createTypedDecisionScorer). Omitted by default:
+   * scans use the deterministic heuristic scorer and make no live calls.
+   */
+  scorer?: ConversationScorer;
 };
 
 function isoNow(deps: ScanDeps): string {
@@ -76,7 +87,8 @@ export async function runScan(request: ScanRequest, deps: ScanDeps): Promise<Sca
   let skipped = 0;
   const seen = new Set<string>();
   // Rescore skip set, loaded once and maintained as batches are stored.
-  const alreadyRanked = conversations.rankedUrls(SCORER_VERSION);
+  const scorerVersion = deps.scorer?.version ?? SCORER_VERSION;
+  const alreadyRanked = conversations.rankedUrls(scorerVersion);
 
   try {
     for (const source of request.sources) {
@@ -112,10 +124,12 @@ export async function runScan(request: ScanRequest, deps: ScanDeps): Promise<Sca
             continue;
           }
           alreadyRanked.add(conversation.url);
-          const score = scoreConversation(conversation, profile, {
-            now: Date.parse(isoNow(deps)),
-            cost: { workspaceId: request.workspaceId, sourceKey: source.sourceId },
-          });
+          const score = deps.scorer
+            ? await deps.scorer.score(conversation, profile)
+            : scoreConversation(conversation, profile, {
+                now: Date.parse(isoNow(deps)),
+                cost: { workspaceId: request.workspaceId, sourceKey: source.sourceId },
+              });
           batch.push({ conversation, score, operationId: request.operationId, rankedAt: isoNow(deps) });
         }
         for (const row of batch) conversations.upsertRanked(row);

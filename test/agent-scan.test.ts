@@ -104,6 +104,35 @@ describe("runScan", () => {
     expect(d.conversations.listRanked()).toHaveLength(1);
   });
 
+  it("uses an injected scorer seam and its version for idempotency", async () => {
+    const score = vi.fn(async (_conversation: CollectedConversation) => ({
+      signals: {
+        fit: { score: 0.5, rationale: "stub" },
+        intent: { score: 0.5, rationale: "stub" },
+        evidence: { score: 0.5, rationale: "stub" },
+        momentum: { score: 0.5, rationale: "stub" },
+        timing: { score: 0.5, rationale: "stub" },
+      },
+      overall: 0.5,
+      draftable: true,
+      scorerVersion: "five-signals/decision-1.0.0",
+    }));
+    const d = deps({
+      scorer: { version: "five-signals/decision-1.0.0", score },
+    });
+    mockCollector({ conversations: [conversation("https://a.example")] });
+
+    const first = await runScan(request(), d);
+    expect(first.scored).toBe(1);
+    expect(first.ranked[0]!.score.scorerVersion).toBe("five-signals/decision-1.0.0");
+    expect(score).toHaveBeenCalledTimes(1);
+
+    const second = await runScan(request({ operationId: "op-2" }), d);
+    expect(second.skipped).toBe(1);
+    expect(second.scored).toBe(0);
+    expect(score).toHaveBeenCalledTimes(1);
+  });
+
   it("resumes from milestones: completed sources are not re-collected", async () => {
     const d = deps();
     mockCollector({ conversations: [conversation("https://a.example")] });
