@@ -20,6 +20,7 @@ import {
   collectToolApprovalResponses,
   MAX_CHAT_CONTEXT_MESSAGES,
   mergeChatMessages,
+  stripSupersededApprovalParts,
 } from "./messages";
 import { getMessageStore, type ChatLane, type MessageStore } from "./message-store";
 import { getProfileStore, type ProfileStore } from "./profile-store";
@@ -101,7 +102,9 @@ export function defaultChatStream(
     const toolApprovalSecret = resolveToolApprovalSecret();
     const usage = tokenUsage();
     const modelMessages = compactModelMessages(
-      await convertToModelMessages(messages, { tools }),
+      await convertToModelMessages(stripSupersededApprovalParts(messages), {
+        tools,
+      }),
     );
     const streamTextFn = deps.streamText ?? streamText;
     // The broad ToolSet return type erases per-tool context inference, so AI

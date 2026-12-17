@@ -386,6 +386,29 @@ describe("createChatToolApproval", () => {
     return { tools, approval };
   }
 
+  function approvalReplayMessages(toolCallId: string, approvalId: string) {
+    return [
+      {
+        role: "assistant",
+        content: [
+          {
+            type: "tool-call",
+            toolCallId,
+            toolName: "seo_research",
+            input: { question: "keyword gap for example.com" },
+          },
+          { type: "tool-approval-request", approvalId, toolCallId },
+        ],
+      },
+      {
+        role: "tool",
+        content: [
+          { type: "tool-approval-response", approvalId, approved: true },
+        ],
+      },
+    ];
+  }
+
   it("plans seo_research before approval and requires user approval with route/endpoints/estimate", async () => {
     await memoryProfileStore.merge(WS_A, {
       website: "https://example.com",
@@ -463,6 +486,67 @@ describe("createChatToolApproval", () => {
     );
     expect(second).toEqual(first);
     expect(planSeoResearchMock).not.toHaveBeenCalled();
+  });
+
+  it("denies a replayed approval response with no matching pending row without planning or creating", async () => {
+    await memoryProfileStore.merge(WS_A, {
+      website: "https://example.com",
+      market: "us",
+    });
+    planSeoResearchMock.mockResolvedValue(plan);
+    const { approval } = await buildApprovalConfig();
+    const seoApproval = approval.seo_research;
+    if (!seoApproval) throw new Error("missing approval function");
+    const createSpy = vi.spyOn(memoryApprovalStore, "create");
+
+    const result = await seoApproval(
+      { question: "keyword gap for example.com" },
+      {
+        toolCallId: "call-replayed",
+        toolContext: CONTEXT_A,
+        messages: approvalReplayMessages("call-replayed", "approval-other-ws"),
+      },
+    );
+
+    expect(result).toMatchObject({ type: "denied" });
+    expect((result as { reason: string }).reason).toMatch(/approval/i);
+    expect(planSeoResearchMock).not.toHaveBeenCalled();
+    expect(createSpy).not.toHaveBeenCalled();
+    expect(await memoryApprovalStore.findPending(WS_A)).toBeNull();
+    expect(
+      await memoryApprovalStore.findByToolCall(WS_A, "call-replayed"),
+    ).toBeNull();
+  });
+
+  it("reuses a matching pending row on a replay without replanning", async () => {
+    await memoryProfileStore.merge(WS_A, {
+      website: "https://example.com",
+      market: "us",
+    });
+    planSeoResearchMock.mockResolvedValue(plan);
+    const { approval } = await buildApprovalConfig();
+    const seoApproval = approval.seo_research;
+    if (!seoApproval) throw new Error("missing approval function");
+    await seoApproval(
+      { question: "keyword gap for example.com" },
+      { toolCallId: "call-same", toolContext: CONTEXT_A, messages: [] },
+    );
+    planSeoResearchMock.mockClear();
+
+    const replay = await seoApproval(
+      { question: "keyword gap for example.com" },
+      {
+        toolCallId: "call-same",
+        toolContext: CONTEXT_A,
+        messages: approvalReplayMessages("call-same", "approval-same"),
+      },
+    );
+
+    expect(replay).toMatchObject({ type: "user-approval" });
+    expect(planSeoResearchMock).not.toHaveBeenCalled();
+    expect(await memoryApprovalStore.findPending(WS_A)).toMatchObject({
+      toolCallId: "call-same",
+    });
   });
 
   it("denies a second request while one approval is already pending", async () => {

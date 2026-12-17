@@ -10,6 +10,7 @@ import {
   parseApprovalCommand,
   planComposerSubmit,
   storedMessagesToUIMessages,
+  stripSupersededApprovalParts,
   toolStatusLines,
 } from "@/lib/chat/messages";
 
@@ -250,12 +251,50 @@ describe("approval composer helpers", () => {
     ]);
   });
 
-  it("finds an unanswered approval request in an older message after normal chat", () => {
+  it("ignores an approval response superseded by a later user message", () => {
+    const responded = {
+      ...approvalPart,
+      state: "approval-responded",
+      approval: { ...approvalPart.approval, approved: false },
+    };
+    const messages = [
+      message([responded]),
+      {
+        id: "user-2",
+        role: "user",
+        parts: [{ type: "text", text: "what else?" }],
+      } as UIMessage,
+    ];
+    expect(collectToolApprovalResponses(messages)).toEqual([]);
+  });
+
+  it("does not offer approval actions for a request superseded by a later user message", () => {
     const oldApproval = message([approvalPart]);
+    const normalChat = {
+      id: "user-2",
+      role: "user",
+      parts: [{ type: "text", text: "what else?" }],
+    } as UIMessage;
     const latestAssistant = message([
       { type: "text", text: "Here is the answer to your question." },
     ]);
-    const messages = [oldApproval, latestAssistant];
+    const messages = [oldApproval, normalChat, latestAssistant];
+    expect(findPendingApprovalRequest(messages)).toBeNull();
+    expect(planComposerSubmit("deny", messages)).toEqual({
+      type: "message",
+      text: "deny",
+    });
+  });
+
+  it("still finds a pending approval request after the latest user message", () => {
+    const messages = [
+      {
+        id: "user-1",
+        role: "user",
+        parts: [{ type: "text", text: "Find a keyword gap" }],
+      } as UIMessage,
+      message([approvalPart]),
+    ];
     expect(findPendingApprovalRequest(messages)).toEqual({
       id: "approval-1",
       toolCallId: "call-1",
@@ -268,7 +307,7 @@ describe("approval composer helpers", () => {
     });
   });
 
-  it("detects an approval response awaiting send even outside the latest message", () => {
+  it("detects an approval response awaiting send in the current turn", () => {
     const responded = {
       ...approvalPart,
       state: "approval-responded",
@@ -276,8 +315,12 @@ describe("approval composer helpers", () => {
     };
     expect(
       hasOutstandingApprovalResponse([
+        {
+          id: "user-1",
+          role: "user",
+          parts: [{ type: "text", text: "Find a keyword gap" }],
+        } as UIMessage,
         message([responded]),
-        message([{ type: "text", text: "later reply" }]),
       ]),
     ).toBe(true);
     expect(
@@ -295,6 +338,61 @@ describe("approval composer helpers", () => {
     expect(hasOutstandingApprovalResponse([message([approvalPart])])).toBe(
       false,
     );
+  });
+
+  it("strips superseded approval parts before model conversion but keeps current-turn approvals", () => {
+    const responded = {
+      ...approvalPart,
+      state: "approval-responded",
+      approval: { ...approvalPart.approval, approved: true },
+    };
+    const oldAssistant = message([responded]);
+    const user = {
+      id: "user-2",
+      role: "user",
+      parts: [{ type: "text", text: "what else?" }],
+    } as UIMessage;
+    const currentAssistant = {
+      id: "msg-current",
+      role: "assistant",
+      parts: [approvalPart],
+    } as UIMessage;
+    const normalized = stripSupersededApprovalParts([
+      oldAssistant,
+      user,
+      currentAssistant,
+    ]);
+    expect(normalized[0].parts).toEqual([]);
+    expect(normalized[1]).toBe(user);
+    expect(normalized[2].parts).toEqual([approvalPart]);
+    expect(stripSupersededApprovalParts([user, currentAssistant])).toEqual([
+      user,
+      currentAssistant,
+    ]);
+  });
+
+  it("does not auto-send for an approval response superseded by a later user message", () => {
+    const responded = {
+      ...approvalPart,
+      state: "approval-responded",
+      approval: { ...approvalPart.approval, approved: false },
+    };
+    expect(
+      hasOutstandingApprovalResponse([
+        {
+          id: "user-1",
+          role: "user",
+          parts: [{ type: "text", text: "Find a keyword gap" }],
+        } as UIMessage,
+        message([responded]),
+        {
+          id: "user-2",
+          role: "user",
+          parts: [{ type: "text", text: "later reply" }],
+        } as UIMessage,
+        message([{ type: "text", text: "answer" }]),
+      ]),
+    ).toBe(false);
   });
 
   it("renders approval request reasons as plain text status lines", () => {

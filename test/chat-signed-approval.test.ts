@@ -33,7 +33,11 @@ import {
   memoryProfileStore,
   resetMemoryProfileStore,
 } from "@/lib/chat/profile-store";
-import { storedMessagesToUIMessages } from "@/lib/chat/messages";
+import {
+  findPendingApprovalRequest,
+  hasOutstandingApprovalResponse,
+  storedMessagesToUIMessages,
+} from "@/lib/chat/messages";
 import type { SeoResearchPlan } from "@/lib/dataforseo/types";
 
 const DEV_WORKSPACE_ID = "00000000-0000-4000-8000-000000000001";
@@ -285,6 +289,136 @@ describe("signed tool approval flow", () => {
       baseDeps(exec.approvalDeps),
     ).then((response) => response.text());
     expect(exec.runCapability).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not execute or loop on an old approval response after intervening normal chat", async () => {
+    for (const approved of [true, false]) {
+      resetMemoryProfileStore();
+      resetMemoryMessageStore();
+      resetMemoryApprovalStore();
+      await memoryProfileStore.merge(DEV_WORKSPACE_ID, {
+        product: "Tracker",
+        audience: "Ops leads",
+        website: "https://tracker.example",
+        market: "us",
+      });
+      installModel(toolCallStream());
+      const { exec, stored } = await firstRequest();
+      mocks.planSeoResearch.mockClear();
+      const oldResponded = replayMessages(stored.messages, stored.part, {
+        approved,
+      });
+      const messages = [
+        ...oldResponded,
+        {
+          id: "user-2",
+          role: "user",
+          parts: [{ type: "text", text: "Actually, what is SEO?" }],
+        } as UIMessage,
+      ];
+      expect(findPendingApprovalRequest(messages)).toBeNull();
+      expect(hasOutstandingApprovalResponse(messages)).toBe(false);
+      const model = installModel(textStream("SEO is search optimization."));
+      const { handleChatRequest } = await import("@/lib/chat/service");
+      const res = await handleChatRequest(
+        post(chatBody(messages)),
+        baseDeps(exec.approvalDeps),
+      );
+      expect(res.status).toBe(200);
+      const body = await res.text();
+      expect(body).toContain("SEO is search optimization.");
+      expect(model.doStreamCalls).toHaveLength(1);
+      expect(exec.assertBudget).not.toHaveBeenCalled();
+      expect(exec.runCapability).not.toHaveBeenCalled();
+      expect(exec.persistObservations).not.toHaveBeenCalled();
+      expect(exec.recordUsage).not.toHaveBeenCalled();
+      expect(mocks.planSeoResearch).not.toHaveBeenCalled();
+      expect(await memoryApprovalStore.findPending(DEV_WORKSPACE_ID)).toBeNull();
+      expect(
+        (await memoryApprovalStore.findByToolCall(DEV_WORKSPACE_ID, "call-1"))
+          ?.status,
+      ).toBe("denied");
+    }
+  });
+
+  it("denies workspace B's signed approval replayed into workspace A without planning or provider calls", async () => {
+    const WORKSPACE_A = "00000000-0000-4000-8000-000000000002";
+    installModel(toolCallStream());
+    const { stored } = await firstRequest();
+    expect(await memoryApprovalStore.findPending(DEV_WORKSPACE_ID)).not.toBeNull();
+    await memoryProfileStore.merge(WORKSPACE_A, {
+      product: "Other",
+      audience: "Ops leads",
+      website: "https://other.example",
+      market: "us",
+    });
+    mocks.planSeoResearch.mockClear();
+    const createSpy = vi.spyOn(memoryApprovalStore, "create");
+    const execA = createExecutionDeps();
+    const { createChatTools, createChatToolApproval } = await import(
+      "@/lib/chat/tools"
+    );
+    const { defaultChatStream } = await import("@/lib/chat/service");
+    const tools = await createChatTools({
+      lane: "seo",
+      profileStore: memoryProfileStore,
+      approvalStore: memoryApprovalStore,
+      seoDeps: {
+        ...execA.approvalDeps,
+        approvalStore: memoryApprovalStore,
+        profileStore: memoryProfileStore,
+      },
+    });
+    const toolApproval = createChatToolApproval({
+      tools,
+      messageId: "msg-replay-a",
+      profileStore: memoryProfileStore,
+      approvalStore: memoryApprovalStore,
+    });
+    const toolsContext = Object.fromEntries(
+      Object.keys(tools).map((name) => [
+        name,
+        { workspaceId: WORKSPACE_A, userId: "user-a" },
+      ]),
+    );
+    const model = installModel(textStream("Replay denied safely."));
+    const replay = replayMessages(stored.messages, stored.part, {
+      approved: true,
+    });
+    const stream = defaultChatStream(memoryMessageStore, {
+      model: () => model as never,
+    });
+    const response = await stream({
+      workspaceId: WORKSPACE_A,
+      lane: "seo",
+      system: "SEO lane",
+      messages: replay,
+      tools,
+      toolsContext,
+      toolApproval,
+    });
+
+    expect(response.status).toBe(200);
+    const body = await response.text();
+    expect(body).toContain("Replay denied safely.");
+    expect(body).toContain("output-denied");
+    expect(model.doStreamCalls).toHaveLength(1);
+    const promptSentToModel = JSON.stringify(model.doStreamCalls[0]?.prompt);
+    expect(promptSentToModel).toContain("execution-denied");
+    expect(promptSentToModel).toContain(
+      "No pending SEO research approval matches this request",
+    );
+    expect(execA.assertBudget).not.toHaveBeenCalled();
+    expect(execA.runCapability).not.toHaveBeenCalled();
+    expect(execA.persistObservations).not.toHaveBeenCalled();
+    expect(execA.recordUsage).not.toHaveBeenCalled();
+    expect(mocks.planSeoResearch).not.toHaveBeenCalled();
+    expect(createSpy).not.toHaveBeenCalled();
+    expect(await memoryApprovalStore.findPending(WORKSPACE_A)).toBeNull();
+    expect(
+      await memoryApprovalStore.findByToolCall(WORKSPACE_A, "call-1"),
+    ).toBeNull();
+    expect(await memoryApprovalStore.findPending(DEV_WORKSPACE_ID)).not.toBeNull();
   });
 
   it("does not execute on a tampered or missing signature", async () => {

@@ -35,6 +35,8 @@ const NOT_PENDING_MESSAGE = "This SEO research approval is no longer pending.";
 const ALREADY_PENDING_MESSAGE =
   "An SEO research approval is already pending. Reply approve or deny to the pending request.";
 const PLANNING_FAILED_MESSAGE = "Could not plan SEO research.";
+const NO_MATCHING_APPROVAL_MESSAGE =
+  "No pending SEO research approval matches this request in this workspace.";
 
 export type SeoApprovalDeps = {
   approvalStore?: ApprovalStore;
@@ -60,6 +62,12 @@ export type PrepareSeoResearchApprovalInput = {
   messageId: string;
   toolCallId: string;
   args: { question: string; site?: string; market?: string };
+  /**
+   * True when the SDK is revalidating a client-replayed approval response.
+   * Replay may only reuse an existing pending row in this workspace and must
+   * never plan or create one.
+   */
+  approvalReplay?: boolean;
   deps?: Pick<SeoApprovalDeps, "approvalStore" | "profileStore" | "routerDeps">;
 };
 
@@ -126,6 +134,9 @@ export async function prepareSeoResearchApproval(
         approval: existing,
         reason: seoApprovalReason(existing),
       };
+    }
+    if (input.approvalReplay) {
+      return { status: "denied", reason: NO_MATCHING_APPROVAL_MESSAGE };
     }
     const pending = await approvalStore.findPending(input.workspaceId);
     if (pending) {

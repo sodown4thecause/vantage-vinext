@@ -40,8 +40,65 @@ export type CreateChatToolsInput = {
 
 export type SeoResearchApprovalFunction = (
   input: { question: string; site?: string; market?: string },
-  options: { toolCallId: string; toolContext: ChatToolContext },
+  options: {
+    toolCallId: string;
+    toolContext: ChatToolContext;
+    messages?: readonly unknown[];
+  },
 ) => Promise<ToolApprovalStatus>;
+
+/**
+ * True when model history already carries an approval response for this tool
+ * call, meaning the SDK is revalidating a client-replayed approval rather than
+ * evaluating a fresh model tool call.
+ */
+export function isToolApprovalReplay(
+  messages: readonly unknown[] | undefined,
+  toolCallId: string,
+): boolean {
+  if (!Array.isArray(messages)) return false;
+  const approvalIds = new Set<string>();
+  for (const candidate of messages) {
+    if (!candidate || typeof candidate !== "object") continue;
+    const message = candidate as { role?: unknown; content?: unknown };
+    if (message.role !== "assistant" || !Array.isArray(message.content)) {
+      continue;
+    }
+    for (const part of message.content) {
+      if (!part || typeof part !== "object") continue;
+      const request = part as {
+        type?: unknown;
+        toolCallId?: unknown;
+        approvalId?: unknown;
+      };
+      if (
+        request.type === "tool-approval-request" &&
+        request.toolCallId === toolCallId &&
+        typeof request.approvalId === "string"
+      ) {
+        approvalIds.add(request.approvalId);
+      }
+    }
+  }
+  if (approvalIds.size === 0) return false;
+  for (const candidate of messages) {
+    if (!candidate || typeof candidate !== "object") continue;
+    const message = candidate as { content?: unknown };
+    if (!Array.isArray(message.content)) continue;
+    for (const part of message.content) {
+      if (!part || typeof part !== "object") continue;
+      const response = part as { type?: unknown; approvalId?: unknown };
+      if (
+        response.type === "tool-approval-response" &&
+        typeof response.approvalId === "string" &&
+        approvalIds.has(response.approvalId)
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
 
 export type ChatToolApproval = {
   save_workspace_profile?: ToolApprovalStatus;
@@ -76,6 +133,7 @@ export function createChatToolApproval(
       messageId: input.messageId,
       toolCallId: options.toolCallId,
       args,
+      approvalReplay: isToolApprovalReplay(options.messages, options.toolCallId),
       deps: {
         approvalStore,
         profileStore,

@@ -91,14 +91,27 @@ function isToolPart(part: unknown): part is ToolPartLike {
 }
 
 /**
- * Finds the newest manual, unanswered approval request anywhere in the
- * conversation so an intervening normal chat cannot orphan a pending row.
+ * A later normal user message supersedes any approval request or response
+ * before it, matching server-side pending-row supersession and the AI SDK's
+ * "collect approvals from the last message only" rule.
+ */
+function lastUserMessageIndex(messages: UIMessage[]): number {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (messages[index]?.role === "user") return index;
+  }
+  return -1;
+}
+
+/**
+ * Finds the newest manual, unanswered approval request after the latest user
+ * message, so a superseded request cannot offer an unexecutable action.
  */
 export function findPendingApprovalRequest(
   messages: UIMessage[],
 ): PendingApprovalRequest | null {
   const list = Array.isArray(messages) ? messages : [];
-  for (let index = list.length - 1; index >= 0; index -= 1) {
+  const lastUserIndex = lastUserMessageIndex(list);
+  for (let index = list.length - 1; index > lastUserIndex; index -= 1) {
     const message = list[index];
     if (message?.role !== "assistant" || !Array.isArray(message.parts)) continue;
     for (let partIndex = message.parts.length - 1; partIndex >= 0; partIndex -= 1) {
@@ -128,14 +141,21 @@ export function findPendingApprovalRequest(
 /**
  * True while an approval response has no tool result yet. Used as the
  * auto-send predicate when the answered approval part lives in an older
- * assistant message than the latest message.
+ * assistant message than the latest message. Responses before a later user
+ * message are superseded and must not trigger an auto-send loop.
  */
 export function hasOutstandingApprovalResponse(
   messages: UIMessage[],
 ): boolean {
+  const list = Array.isArray(messages) ? messages : [];
   const responded = new Set<string>();
   const completed = new Set<string>();
-  for (const message of Array.isArray(messages) ? messages : []) {
+  for (
+    let index = lastUserMessageIndex(list) + 1;
+    index < list.length;
+    index += 1
+  ) {
+    const message = list[index];
     if (message?.role !== "assistant" || !Array.isArray(message.parts)) continue;
     for (const part of message.parts) {
       if (!isToolPart(part)) continue;
@@ -155,6 +175,40 @@ export function hasOutstandingApprovalResponse(
     if (!completed.has(toolCallId)) return true;
   }
   return false;
+}
+
+/**
+ * Removes unresolved approval tool parts that precede a later user message
+ * before converting to model messages. The AI SDK only executes approvals from
+ * the last message, so leaving superseded approval exchanges in history would
+ * send a dangling tool call/approval response to the model provider.
+ */
+export function stripSupersededApprovalParts(
+  messages: UIMessage[],
+): UIMessage[] {
+  const list = Array.isArray(messages) ? messages : [];
+  const lastUserIndex = lastUserMessageIndex(list);
+  if (lastUserIndex <= 0) return list;
+  let changed = false;
+  const normalized = list.map((message, index) => {
+    if (
+      index >= lastUserIndex ||
+      message?.role !== "assistant" ||
+      !Array.isArray(message.parts)
+    ) {
+      return message;
+    }
+    const parts = message.parts.filter((part) => {
+      if (!isToolPart(part)) return true;
+      return (
+        part.state !== "approval-requested" && part.state !== "approval-responded"
+      );
+    });
+    if (parts.length === message.parts.length) return message;
+    changed = true;
+    return { ...message, parts } as UIMessage;
+  });
+  return changed ? normalized : list;
 }
 
 export type ComposerAction =
@@ -179,12 +233,21 @@ export type ToolApprovalResponseDecision = {
   approved: boolean;
 };
 
-/** Latest approval response per tool call id from UI message history. */
+/**
+ * Latest approval response per tool call id from UI message history. Responses
+ * before a later user message are superseded and ignored.
+ */
 export function collectToolApprovalResponses(
   messages: UIMessage[],
 ): ToolApprovalResponseDecision[] {
+  const list = Array.isArray(messages) ? messages : [];
   const byToolCall = new Map<string, boolean>();
-  for (const message of Array.isArray(messages) ? messages : []) {
+  for (
+    let index = lastUserMessageIndex(list) + 1;
+    index < list.length;
+    index += 1
+  ) {
+    const message = list[index];
     if (message?.role !== "assistant" || !Array.isArray(message.parts)) continue;
     for (const part of message.parts) {
       if (!isToolPart(part)) continue;
