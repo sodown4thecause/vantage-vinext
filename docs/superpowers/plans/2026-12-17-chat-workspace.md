@@ -4,7 +4,7 @@
 
 **Goal:** Turn `/workspace` into a text-only streaming chat with onboarding/profile memory, a RAG retrieval tool, and an SEO lane backed by a reviewed DataForSEO router, decision model, durable text approvals, and a capped live adapter.
 
-**Architecture:** Keep the existing vinext Worker routes. Add workspace-scoped chat stores (memory for tests/local, Neon behind a pending migration), pure profile/prompt helpers, AI SDK 7 chat tools, and a tiered DataForSEO module (templates → embedding shortlist → Jev/OpenJev decision → optional DeepSeek planner). A thin API route authenticates, handles plain-text approve/deny replies, and streams DeepSeek through the Neon AI Gateway. Replace the workspace dashboard UI with one client `useChat` surface shared by all lane routes.
+**Architecture:** Keep the existing vinext Worker routes. Add workspace-scoped chat stores (memory for tests/local, Neon behind a pending migration), pure profile/prompt helpers, AI SDK 7 chat tools, and a tiered DataForSEO module (templates → embedding shortlist → Jev/OpenJev decision → bounded default DeepSeek planner through the Neon AI Gateway). A thin API route authenticates, handles plain-text approve/deny replies, and streams DeepSeek through the Neon AI Gateway. Replace the workspace dashboard UI with one client `useChat` surface shared by all lane routes.
 
 **Tech Stack:** AI SDK `ai@7.1.10`, `@neon/ai-sdk-provider@1.9.2`, add `@ai-sdk/react@4.0.206`, DeepSeek `deepseek-v4-1-flash-1017`, decision model `typesafeai-jev-1-14-0` (alternate `openjev-qwen35-4b`), Neon Postgres via Drizzle HTTP driver, existing `lib/rag`, vitest, vinext/Vite 8.
 
@@ -16,6 +16,7 @@
 - Chat model is DeepSeek `deepseek-v4-1-flash-1017` through the existing `lib/ai/neon-gateway.ts` provider; no new provider SDKs or keys.
 - Decision model default `typesafeai-jev-1-14-0`, alternate `openjev-qwen35-4b`, via `neon.decisionModel` + `experimental_decide`; optional env `VANTAGE_DECISION_MODEL`.
 - New schema SQL lives only in `drizzle/pending/0008_chat.sql`; `drizzle/meta/_journal.json` stays untouched. No production deploy, secret change, or applied migration.
+- **Blocking deploy order:** `drizzle/pending/0008_chat.sql` must be separately approved and applied to the target database **before** this branch is merged or deployed. Once `DATABASE_URL` is set, every chat request reads the new `workspace_context` columns and page/chat reads and writes `workspace_messages` and `workspace_chat_approvals`; without migration 0008, `/workspace` chat fails (HTTP 500). Applying the migration (moving it to `drizzle/0008_chat.sql` and adding its journal entry) is a separate approved step; do not apply it as part of this branch.
 - `VANTAGE_DATAFORSEO_DAILY_CAP_USD` must be a positive finite number; unset, zero, negative, or invalid fails closed before any DataForSEO request.
 - Only the `seo` lane registers `seo_research`; GEO/Content/GTM get chat + profile + `retrieve_workspace_knowledge` only.
 - DataForSEO live adapter follows the official v3 MCP server's `api_request` contract (`dataforseo/mcp-server-typescript`, `dataforseo-mcp-server`): JSON `data` array body, Basic auth from `DATAFORSEO_USERNAME`/`DATAFORSEO_PASSWORD`, standard `/v3/...` paths (noAiMode), bounded response shaping. Use `npx -y dataforseo-mcp-server@latest docs search <path>` during implementation to verify endpoint fields from docs only; never spawn stdio MCP in the Worker or make live paid requests in tests.
@@ -190,7 +191,7 @@ Expected: FAIL modules not found.
 
 - [ ] **Step 3: Implement decision adapter, capability table, router tiers**
 
-Template matching normalizes lower-case question/alias tokens; tier 2 computes cosine similarity of question vs capability descriptions with injected `embed`; tier 3 passes top 3 shortlist criteria to `decideChoice`; tier 4 calls `planNovel` only when provided, validates returned ids against the table, dedupes, and rejects empty. Estimates come only from the table.
+Template matching normalizes lower-case question/alias tokens; tier 2 computes cosine similarity of question vs capability descriptions with injected `embed`; tier 3 passes top 3 shortlist criteria to `decideChoice`; tier 4 uses an injected `planNovel` or a bounded default DeepSeek structured-output planner through the Neon AI Gateway, validates returned ids against the table, dedupes, and rejects empty. Estimates come only from the table.
 
 - [ ] **Step 4: Run test to verify it passes, then commit**
 

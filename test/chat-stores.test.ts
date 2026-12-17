@@ -16,6 +16,7 @@ import type {
   SeoResearchPlan,
   SeoResearchRequest,
 } from "@/lib/dataforseo/types";
+import { hasDatabaseUrl } from "@/lib/db/client";
 
 const WS_A = "11111111-1111-4111-8111-111111111111";
 const WS_B = "22222222-2222-4222-8222-222222222222";
@@ -278,6 +279,36 @@ describe("memory approval store", () => {
 
     expect(await memoryApprovalStore.findPending(WS_A)).toBeNull();
   });
+
+  it("breaks createdAt ties by highest id deterministically", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-17T12:00:00.000Z"));
+      const first = await memoryApprovalStore.create(WS_A, approvalInput());
+      const second = await memoryApprovalStore.create(WS_A, approvalInput());
+      const expected = [first.id, second.id].sort().at(-1);
+
+      expect((await memoryApprovalStore.findPending(WS_A))?.id).toBe(expected);
+      expect((await memoryApprovalStore.findPending(WS_A))?.id).toBe(expected);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("prefers the newest pending approval over an older one", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-17T12:00:00.000Z"));
+      const older = await memoryApprovalStore.create(WS_A, approvalInput());
+      vi.setSystemTime(new Date("2026-12-17T12:00:01.000Z"));
+      const newer = await memoryApprovalStore.create(WS_A, approvalInput());
+
+      expect((await memoryApprovalStore.findPending(WS_A))?.id).toBe(newer.id);
+      expect(newer.id).not.toBe(older.id);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("store selection", () => {
@@ -304,9 +335,25 @@ describe("store selection", () => {
 
   it("selects the Neon stores when a database URL is configured", () => {
     vi.stubEnv("VANTAGE_BACKEND", "");
-    vi.stubEnv("DATABASE_URL", "postgres://user:pass@localhost:5432/test");
+    vi.stubEnv("DATABASE_URL", "");
+    vi.stubEnv("POSTGRES_URL", "");
+    vi.stubEnv("TEST_DATABASE_URL", "postgres://user:pass@localhost:5432/test");
 
     expect(getMessageStore()).not.toBe(memoryMessageStore);
     expect(getApprovalStore()).not.toBe(memoryApprovalStore);
+  });
+
+  it("resolves database configuration the same way as getDb", () => {
+    expect(hasDatabaseUrl({ DATABASE_URL: "postgres://x" })).toBe(true);
+    expect(hasDatabaseUrl({ POSTGRES_URL: "postgres://x" })).toBe(true);
+    expect(hasDatabaseUrl({ TEST_DATABASE_URL: "postgres://x" })).toBe(true);
+    expect(hasDatabaseUrl({ VITEST: "true", DATABASE_URL: "postgres://x" })).toBe(
+      false,
+    );
+    expect(
+      hasDatabaseUrl({ VITEST: "true", TEST_DATABASE_URL: "postgres://x" }),
+    ).toBe(true);
+    expect(hasDatabaseUrl({ DATABASE_URL: "  " })).toBe(false);
+    expect(hasDatabaseUrl({})).toBe(false);
   });
 });

@@ -21,6 +21,7 @@ vi.mock("@/lib/dataforseo/client", () => ({
     runDataForSeoCapabilityMock(...args),
 }));
 
+import { SeoResearchUnsupportedError } from "@/lib/dataforseo/router";
 import { createChatTools } from "@/lib/chat/tools";
 import {
   memoryApprovalStore,
@@ -212,6 +213,28 @@ describe("retrieve_workspace_knowledge tool", () => {
     });
   });
 
+  it("maps retrieval errors to a safe message without raw provider details", async () => {
+    const retrieve = vi.fn(async (): Promise<RetrievalResult> => {
+      throw new Error("raw retrieval provider error");
+    });
+    const tools = await createChatTools({
+      workspaceId: WS_A,
+      lane: "seo",
+      retrieve,
+    });
+
+    const result = await runTool(tools, "retrieve_workspace_knowledge", {
+      query: "pricing",
+    });
+
+    expect(result).toEqual({
+      passages: [],
+      refused: true,
+      reason: "retrieval_error",
+      error: "Could not retrieve workspace knowledge.",
+    });
+  });
+
   it("always uses the session workspace, not a caller-supplied id", async () => {
     const retrieve = vi.fn(async () => retrievalOk);
     const tools = await createChatTools({
@@ -288,6 +311,8 @@ describe("seo_research tool", () => {
       approvalId: pending?.id,
       estimateUsd: 0.05,
       capabilities: ["keyword_gap"],
+      endpoints: ["/v3/dataforseo_labs/google/domain_intersection/live"],
+      reason: "template match for keyword gap",
       message: "Reply approve or deny to run this SEO research.",
     });
     expect(createSpy).toHaveBeenCalledTimes(1);
@@ -422,13 +447,56 @@ describe("seo_research tool", () => {
     );
   });
 
+  it("returns the existing pending approval instead of creating another", async () => {
+    await memoryProfileStore.merge(WS_A, {
+      website: "https://example.com",
+      market: "us",
+    });
+    planSeoResearchMock.mockResolvedValue(plan);
+    const createSpy = vi.spyOn(memoryApprovalStore, "create");
+    const tools = await createChatTools({
+      workspaceId: WS_A,
+      lane: "seo",
+      profileStore: memoryProfileStore,
+      approvalStore: memoryApprovalStore,
+      messageId: "msg-single-1",
+    });
+
+    const first = await runTool(tools, "seo_research", {
+      question: "keyword gap for example.com",
+    });
+    planSeoResearchMock.mockClear();
+    const second = await runTool(tools, "seo_research", {
+      question: "backlink profile",
+    });
+
+    expect(first).toMatchObject({ status: "pending_approval" });
+    expect(second).toMatchObject({
+      status: "pending_approval",
+      approvalId: (first as { approvalId: string }).approvalId,
+      capabilities: ["keyword_gap"],
+      endpoints: ["/v3/dataforseo_labs/google/domain_intersection/live"],
+    });
+    expect((second as { message: string }).message.toLowerCase()).toContain(
+      "already",
+    );
+    expect(planSeoResearchMock).not.toHaveBeenCalled();
+    expect(createSpy).toHaveBeenCalledTimes(1);
+    expect((await memoryApprovalStore.findPending(WS_A))?.id).toBe(
+      (first as { approvalId: string }).approvalId,
+    );
+    createSpy.mockRestore();
+  });
+
   it("returns a plain error object when planning is unsupported", async () => {
     await memoryProfileStore.merge(WS_A, {
       website: "https://example.com",
       market: "us",
     });
     planSeoResearchMock.mockRejectedValue(
-      new Error("No reviewed SEO capability matches this request."),
+      new SeoResearchUnsupportedError(
+        "No reviewed SEO capability matches this request.",
+      ),
     );
     const tools = await createChatTools({
       workspaceId: WS_A,
@@ -446,6 +514,30 @@ describe("seo_research tool", () => {
       error: "No reviewed SEO capability matches this request.",
     });
     expect(await memoryApprovalStore.findPending(WS_A)).toBeNull();
+  });
+
+  it("maps unknown planning errors to a safe message without provider details", async () => {
+    await memoryProfileStore.merge(WS_A, {
+      website: "https://example.com",
+      market: "us",
+    });
+    planSeoResearchMock.mockRejectedValue(
+      new Error("raw provider body with secret token"),
+    );
+    const tools = await createChatTools({
+      workspaceId: WS_A,
+      lane: "seo",
+      profileStore: memoryProfileStore,
+      approvalStore: memoryApprovalStore,
+      messageId: "msg-7",
+    });
+
+    const result = await runTool(tools, "seo_research", {
+      question: "unclassified question",
+    });
+
+    expect(result).toEqual({ error: "Could not plan SEO research." });
+    expect(JSON.stringify(result)).not.toContain("secret");
   });
 });
 

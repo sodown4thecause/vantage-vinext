@@ -21,6 +21,7 @@ describe("buildChatSystemPrompt", () => {
     expect(prompt).toContain("Ops leads");
     expect(prompt).toContain("Acme, Globex");
     expect(prompt).toContain("https://tracker.example");
+    expect(prompt).toContain("2026-12-17T12:00:00.000Z");
   });
 
   it("includes onboarding guidance for a null or incomplete profile", () => {

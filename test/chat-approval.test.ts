@@ -44,7 +44,9 @@ function observation(
 }
 
 function createDeps() {
-  const assertBudget = vi.fn(async () => {});
+  const assertBudget = vi.fn(
+    async (_workspaceId: string, _estimateUsd: number) => {},
+  );
   const runCapability = vi.fn(
     async (
       input: DataForSeoCapabilityInput,
@@ -53,8 +55,12 @@ function createDeps() {
       costUsd: 0.04,
     }),
   );
-  const persistObservations = vi.fn(async () => {});
-  const recordUsage = vi.fn(async () => {});
+  const persistObservations = vi.fn(
+    async (_workspaceId: string, _observations: DataForSeoObservation[]) => {},
+  );
+  const recordUsage = vi.fn(
+    async (_workspaceId: string, _input: RecordDataForSeoUsageInput) => {},
+  );
   const markExecuted = vi.fn(async (...args: Parameters<ApprovalStore["markExecuted"]>) =>
     memoryApprovalStore.markExecuted(...args),
   );
@@ -195,7 +201,7 @@ describe("handleApprovalReply", () => {
     expect(await memoryApprovalStore.findPending(WS_A)).toBeNull();
   });
 
-  it("approves, checks the aggregate budget first, runs capabilities in order, persists, records usage, and executes once", async () => {
+  it("approves, checks the cap before every capability, runs them in order, persists, records usage, and executes once", async () => {
     const {
       deps,
       assertBudget,
@@ -223,10 +229,17 @@ describe("handleApprovalReply", () => {
     expect(result.observations).toEqual([first, second]);
     expect(result.message.toLowerCase()).toContain("seo");
 
-    expect(assertBudget).toHaveBeenCalledTimes(1);
-    expect(assertBudget).toHaveBeenCalledWith(WS_A, approval.estimateUsd);
+    expect(assertBudget).toHaveBeenCalledTimes(2);
+    expect(assertBudget).toHaveBeenNthCalledWith(1, WS_A, 0.05);
+    expect(assertBudget).toHaveBeenNthCalledWith(2, WS_A, 0.05);
     expect(assertBudget.mock.invocationCallOrder[0]).toBeLessThan(
       runCapability.mock.invocationCallOrder[0]!,
+    );
+    expect(assertBudget.mock.invocationCallOrder[1]).toBeGreaterThan(
+      recordUsage.mock.invocationCallOrder[0]!,
+    );
+    expect(assertBudget.mock.invocationCallOrder[1]).toBeLessThan(
+      runCapability.mock.invocationCallOrder[1]!,
     );
     expect(runCapability).toHaveBeenCalledTimes(2);
     expect(
@@ -289,7 +302,7 @@ describe("handleApprovalReply", () => {
       deps,
     });
     expect(secondReply).toEqual({ handled: false });
-    expect(assertBudget).toHaveBeenCalledTimes(1);
+    expect(assertBudget).toHaveBeenCalledTimes(2);
     expect(runCapability).toHaveBeenCalledTimes(2);
     expect(persistObservations).toHaveBeenCalledTimes(1);
     expect(recordUsage).toHaveBeenCalledTimes(2);
@@ -323,13 +336,74 @@ describe("handleApprovalReply", () => {
     expect(result.message.toLowerCase()).toMatch(/budget|cap/);
     expect(result.message.toLowerCase()).toContain("no dataforseo request");
     expect(result.observations).toBeUndefined();
-    expect(assertBudget).toHaveBeenCalledWith(WS_A, approval.estimateUsd);
+    expect(assertBudget).toHaveBeenCalledWith(WS_A, 0.05);
     expect(runCapability).not.toHaveBeenCalled();
     expect(persistObservations).not.toHaveBeenCalled();
     expect(recordUsage).not.toHaveBeenCalled();
     expect(markExecuted).not.toHaveBeenCalled();
     expect(markFailed).toHaveBeenCalledWith(WS_A, approval.id);
     expect(await memoryApprovalStore.findPending(WS_A)).toBeNull();
+  });
+
+  it("stops before a later capability when rechecking the cap would exceed it", async () => {
+    const {
+      deps,
+      assertBudget,
+      runCapability,
+      persistObservations,
+      recordUsage,
+      markExecuted,
+      markFailed,
+    } = createDeps();
+    const approval = await createPending();
+    let spent = 0.95;
+    assertBudget.mockImplementation(async (_workspaceId, estimateUsd) => {
+      if (spent + estimateUsd > 1) throw new Error("DataForSEO daily cap exceeded");
+    });
+    recordUsage.mockImplementation(async (_workspaceId, input) => {
+      spent += input.costUsd;
+    });
+    runCapability.mockImplementation(async (input) => ({
+      observations: [observation(input.capability, 0.04)],
+      costUsd: 0.04,
+    }));
+
+    const result = await handleApprovalReply({
+      workspaceId: WS_A,
+      text: "approve",
+      deps,
+    });
+
+    expect(result.handled).toBe(true);
+    if (!result.handled) throw new Error("expected handled result");
+    expect(result.status).toBe("failed");
+    expect(result.message.toLowerCase()).toMatch(/budget|cap/);
+    expect(result.observations).toBeUndefined();
+    expect(assertBudget).toHaveBeenCalledTimes(2);
+    expect(runCapability).toHaveBeenCalledTimes(1);
+    expect(recordUsage).toHaveBeenCalledTimes(1);
+    expect(persistObservations).not.toHaveBeenCalled();
+    expect(markExecuted).not.toHaveBeenCalled();
+    expect(markFailed).toHaveBeenCalledWith(WS_A, approval.id);
+    expect(await memoryApprovalStore.findPending(WS_A)).toBeNull();
+  });
+
+  it("keeps the honest failed result when markFailed itself fails", async () => {
+    const { deps, runCapability, markFailed } = createDeps();
+    await createPending();
+    runCapability.mockRejectedValueOnce(new Error("DataForSEO request failed"));
+    markFailed.mockRejectedValueOnce(new Error("store unavailable"));
+
+    const result = await handleApprovalReply({
+      workspaceId: WS_A,
+      text: "approve",
+      deps,
+    });
+
+    expect(result.handled).toBe(true);
+    if (!result.handled) throw new Error("expected handled result");
+    expect(result.status).toBe("failed");
+    expect(result.message.toLowerCase()).toContain("failed");
   });
 
   it("marks failed with an honest message and no invented observations when a provider call fails", async () => {
@@ -359,7 +433,7 @@ describe("handleApprovalReply", () => {
     expect(result.status).toBe("failed");
     expect(result.message.toLowerCase()).toContain("failed");
     expect(result.observations).toBeUndefined();
-    expect(assertBudget).toHaveBeenCalledTimes(1);
+    expect(assertBudget).toHaveBeenCalledTimes(2);
     expect(runCapability).toHaveBeenCalledTimes(2);
     expect(persistObservations).not.toHaveBeenCalled();
     expect(recordUsage).toHaveBeenCalledTimes(1);
@@ -405,7 +479,7 @@ describe("handleApprovalReply", () => {
     expect(result.status).toBe("failed");
     expect(result.message.toLowerCase()).toContain("failed");
     expect(result.observations).toBeUndefined();
-    expect(assertBudget).toHaveBeenCalledTimes(1);
+    expect(assertBudget).toHaveBeenCalledTimes(2);
     expect(runCapability).toHaveBeenCalledTimes(2);
     expect(persistObservations).toHaveBeenCalledTimes(1);
     expect(recordUsage).toHaveBeenCalledTimes(2);

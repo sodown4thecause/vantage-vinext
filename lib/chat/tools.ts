@@ -3,15 +3,21 @@ import { z } from "zod";
 
 import {
   planSeoResearch,
+  SeoResearchUnsupportedError,
   type SeoRouterDeps,
 } from "@/lib/dataforseo/router";
+import { SEO_CAPABILITIES } from "@/lib/dataforseo/capabilities";
 import type { SeoResearchRequest } from "@/lib/dataforseo/types";
 import {
   retrieve as defaultRetrieve,
   type RetrievalResult,
 } from "@/lib/rag/retrieve";
 
-import { getApprovalStore, type ApprovalStore } from "./approval-store";
+import {
+  getApprovalStore,
+  type ApprovalStore,
+  type ChatApproval,
+} from "./approval-store";
 import type { ChatLane } from "./message-store";
 import { cleanProfilePatch, seoDefaults } from "./profile";
 import { getProfileStore, type ProfileStore } from "./profile-store";
@@ -32,17 +38,25 @@ export type CreateChatToolsInput = {
   messageId?: string;
 };
 
-function errorMessage(error: unknown, fallback: string): string {
-  if (error instanceof Error && error.message.trim().length > 0) {
-    return error.message;
-  }
-  return fallback;
-}
-
 function cleanArg(value: string | undefined): string | undefined {
   if (typeof value !== "string") return undefined;
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function pendingApprovalResult(approval: ChatApproval, message: string) {
+  const plan = approval.input.plan;
+  return {
+    status: "pending_approval" as const,
+    approvalId: approval.id,
+    estimateUsd: approval.estimateUsd,
+    capabilities: plan.capabilities,
+    endpoints: plan.capabilities
+      .map((id) => SEO_CAPABILITIES[id]?.endpoint)
+      .filter((endpoint): endpoint is string => typeof endpoint === "string"),
+    reason: plan.reason,
+    message,
+  };
 }
 
 export async function createChatTools(
@@ -71,9 +85,9 @@ export async function createChatTools(
             input.workspaceId,
             cleanProfilePatch(patch),
           );
-        } catch (error) {
+        } catch {
           return {
-            error: errorMessage(error, "Could not save the workspace profile."),
+            error: "Could not save the workspace profile.",
           };
         }
       },
@@ -98,12 +112,12 @@ export async function createChatTools(
             refused: result.refused,
             reason: result.reason,
           };
-        } catch (error) {
+        } catch {
           return {
             passages: [],
             refused: true,
             reason: "retrieval_error",
-            error: errorMessage(error, "Could not retrieve workspace knowledge."),
+            error: "Could not retrieve workspace knowledge.",
           };
         }
       },
@@ -111,7 +125,6 @@ export async function createChatTools(
   };
 
   if (input.lane === "seo") {
-    const approvalStore = input.approvalStore ?? getApprovalStore();
     tools.seo_research = tool({
       description:
         "Request SEO research (keyword gap, keyword volume, SERP snapshot, backlink profile, referring domains). Creates a pending approval with an estimated cost; it does not run research until the user approves.",
@@ -122,6 +135,14 @@ export async function createChatTools(
       }),
       execute: async (args, options) => {
         try {
+          const approvalStore = input.approvalStore ?? getApprovalStore();
+          const existing = await approvalStore.findPending(input.workspaceId);
+          if (existing) {
+            return pendingApprovalResult(
+              existing,
+              "An SEO research approval is already pending. Reply approve or deny to the pending request.",
+            );
+          }
           const explicitSite = cleanArg(args.site);
           const explicitMarket = cleanArg(args.market);
           let defaults: { site?: string; market?: string } = {};
@@ -153,17 +174,15 @@ export async function createChatTools(
             estimateUsd: plan.estimateUsd,
           });
 
-          return {
-            status: "pending_approval" as const,
-            approvalId: approval.id,
-            estimateUsd: plan.estimateUsd,
-            capabilities: plan.capabilities,
-            message: "Reply approve or deny to run this SEO research.",
-          };
+          return pendingApprovalResult(
+            approval,
+            "Reply approve or deny to run this SEO research.",
+          );
         } catch (error) {
-          return {
-            error: errorMessage(error, "Could not plan SEO research."),
-          };
+          if (error instanceof SeoResearchUnsupportedError) {
+            return { error: error.message };
+          }
+          return { error: "Could not plan SEO research." };
         }
       },
     });

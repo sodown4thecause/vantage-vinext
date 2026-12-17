@@ -4,6 +4,7 @@ import { SEO_CAPABILITIES } from "./capabilities";
 import type { SeoCapabilityId } from "./types";
 
 const DATAFORSEO_BASE_URL = "https://api.dataforseo.com";
+const DATAFORSEO_TIMEOUT_MS = 15_000;
 const MAX_OBSERVATIONS = 8;
 const MAX_SUMMARY_CHARS = 400;
 const FALLBACK_SOURCE_URL = "https://dataforseo.com/";
@@ -51,6 +52,7 @@ export type DataForSeoClientDeps = {
   fetchImpl?: (input: string, init?: RequestInit) => Promise<Response>;
   env?: AdapterEnv;
   now?: () => Date;
+  timeoutMs?: number;
 };
 
 export type DataForSeoCapabilityResult = {
@@ -360,6 +362,14 @@ export async function runDataForSeoCapability(
   const fetchImpl = deps.fetchImpl ?? fetch;
   const url = `${DATAFORSEO_BASE_URL}${capability.endpoint}`;
 
+  const timeoutMs =
+    typeof deps.timeoutMs === "number" &&
+    Number.isFinite(deps.timeoutMs) &&
+    deps.timeoutMs > 0
+      ? deps.timeoutMs
+      : DATAFORSEO_TIMEOUT_MS;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   let response: Response;
   try {
     response = await fetchImpl(url, {
@@ -369,11 +379,17 @@ export async function runDataForSeoCapability(
         "Content-Type": "application/json",
       },
       body: JSON.stringify(requestBody),
+      signal: controller.signal,
     });
   } catch (error) {
+    if (controller.signal.aborted) {
+      throw new Error("DataForSEO request timed out");
+    }
     const detail =
       error instanceof Error && error.message ? `: ${error.message}` : "";
     throw new Error(`DataForSEO request failed${detail}`);
+  } finally {
+    clearTimeout(timeout);
   }
 
   if (!response.ok) {

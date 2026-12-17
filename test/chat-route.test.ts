@@ -132,6 +132,17 @@ describe("POST /api/workspace/chat validation and auth", () => {
       validBody({ messages: [{ id: "m1", role: "user" }] }),
       validBody({ messages: [{ id: "m1", role: "user", parts: "nope" }] }),
       validBody({ messages: [{ id: "m1", role: "tool", parts: [] }] }),
+      validBody({ messages: [{ id: "m1", role: "system", parts: [] }] }),
+      validBody({
+        messages: Array.from({ length: 51 }, (_, index) =>
+          userMessage(`too-many-${index}`, "hello"),
+        ),
+      }),
+      validBody({
+        messages: [
+          userMessage("too-large", "x".repeat(20000)),
+        ],
+      }),
     ];
     for (const body of invalid) {
       const res = await POST(post(body));
@@ -205,6 +216,56 @@ describe("handleChatRequest", () => {
     });
   });
 
+  it("loads stored history and merges it with posted messages by id for model context", async () => {
+    await memoryMessageStore.append(DEV_WORKSPACE_ID, [
+      {
+        id: "stored-user-1",
+        lane: "gtm",
+        role: "user",
+        parts: [{ type: "text", text: "Old question" }],
+        createdAt: "2026-12-17T00:00:01.000Z",
+      },
+      {
+        id: "stored-assistant-1",
+        lane: "gtm",
+        role: "assistant",
+        parts: [{ type: "text", text: "Old answer" }],
+        createdAt: "2026-12-17T00:00:02.000Z",
+      },
+    ]);
+    const { handleChatRequest } = await import("@/lib/chat/service");
+    const { calls, stream } = createStreamSpy();
+
+    await handleChatRequest(
+      post(
+        validBody({
+          messages: [
+            userMessage("stored-user-1", "Old question"),
+            userMessage("msg-user-1", "New question"),
+          ],
+        }),
+      ),
+      {
+        profileStore: memoryProfileStore,
+        messageStore: memoryMessageStore,
+        approvalStore: memoryApprovalStore,
+        stream,
+      },
+    );
+
+    expect(calls[0].messages.map((message) => message.id)).toEqual([
+      "stored-user-1",
+      "stored-assistant-1",
+      "msg-user-1",
+    ]);
+    const rows = await memoryMessageStore.list(DEV_WORKSPACE_ID);
+    expect(rows.map((row) => row.id)).toEqual([
+      "stored-user-1",
+      "stored-assistant-1",
+      "msg-user-1",
+    ]);
+  });
+
   it("omits seo_research from non-SEO lane tools", async () => {
     const { handleChatRequest } = await import("@/lib/chat/service");
     const { calls, stream } = createStreamSpy();
@@ -268,7 +329,46 @@ describe("handleChatRequest", () => {
     expect(recordUsage).not.toHaveBeenCalled();
     const text = await res.text();
     expect(text.toLowerCase()).toContain("denied");
+    const rows = await memoryMessageStore.list(DEV_WORKSPACE_ID);
+    expect(rows.map((row) => row.id)).toContain("msg-user-2");
+    const assistant = rows.find((row) => row.role === "assistant");
+    expect(assistant).toBeDefined();
+    expect(text).toContain(assistant?.id ?? "missing-assistant-id");
     expect(await memoryApprovalStore.findPending(DEV_WORKSPACE_ID)).toBeNull();
+  });
+
+  it("persists the approve reply before spending and keeps a single user row", async () => {
+    const { handleChatRequest } = await import("@/lib/chat/service");
+    await createPendingApproval();
+    const { stream } = createStreamSpy();
+    let persistedBeforeRun = false;
+    const runCapability = vi.fn(
+      async (): Promise<DataForSeoCapabilityResult> => {
+        const rows = await memoryMessageStore.list(DEV_WORKSPACE_ID);
+        persistedBeforeRun = rows.some((row) => row.id === "msg-user-2");
+        return { observations: [observation()], costUsd: 0.05 };
+      },
+    );
+
+    await handleChatRequest(
+      post(validBody({ lane: "seo", messages: [userMessage("msg-user-2", "approve")] })),
+      {
+        profileStore: memoryProfileStore,
+        messageStore: memoryMessageStore,
+        approvalStore: memoryApprovalStore,
+        approvalDeps: {
+          assertBudget: vi.fn(async () => {}),
+          runCapability,
+          persistObservations: vi.fn(async () => {}),
+          recordUsage: vi.fn(async () => {}),
+        },
+        stream,
+      },
+    );
+
+    expect(persistedBeforeRun).toBe(true);
+    const rows = await memoryMessageStore.list(DEV_WORKSPACE_ID);
+    expect(rows.filter((row) => row.id === "msg-user-2")).toHaveLength(1);
   });
 
   it("executes an approved pending plan once and streams with observation context", async () => {

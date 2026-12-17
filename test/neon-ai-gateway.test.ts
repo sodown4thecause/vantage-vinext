@@ -10,8 +10,10 @@ vi.mock("@neon/ai-sdk-provider", () => ({ neon: providerMocks.neon }));
 
 import {
   DEFAULT_NEON_GATEWAY_MODEL,
+  chatModelId,
   generateNeonReply,
   listNeonGatewayModels,
+  neonChatModel,
   neonGatewayModel,
 } from "@/lib/ai/neon-gateway";
 
@@ -36,6 +38,30 @@ describe("neonGatewayModel", () => {
     expect(neonGatewayModel({ NEON_AI_GATEWAY_MODEL: " deepseek-v4-1-flash-1017-fast " })).toBe(
       "deepseek-v4-1-flash-1017-fast",
     );
+  });
+});
+
+describe("chatModelId", () => {
+  it("prefers VANTAGE_CHAT_MODEL, then the gateway override, then the default", () => {
+    expect(
+      chatModelId({
+        VANTAGE_CHAT_MODEL: " deepseek-chat-custom ",
+        NEON_AI_GATEWAY_MODEL: "gateway-override",
+      }),
+    ).toBe("deepseek-chat-custom");
+    expect(chatModelId({ NEON_AI_GATEWAY_MODEL: "gateway-override" })).toBe(
+      "gateway-override",
+    );
+    expect(chatModelId({})).toBe(DEFAULT_NEON_GATEWAY_MODEL);
+  });
+
+  it("creates a neon model for the resolved chat model id", () => {
+    providerMocks.neon.mockReturnValue("model-instance");
+
+    expect(neonChatModel({ VANTAGE_CHAT_MODEL: "deepseek-chat-custom" })).toBe(
+      "model-instance",
+    );
+    expect(providerMocks.neon).toHaveBeenCalledWith("deepseek-chat-custom");
   });
 });
 

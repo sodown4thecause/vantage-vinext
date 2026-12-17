@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DecideChoiceInput } from "@/lib/ai/decision";
 import {
   SEO_CAPABILITIES,
@@ -10,6 +10,28 @@ import {
   type SeoCapabilityId,
   type SeoResearchRequest,
 } from "@/lib/dataforseo/router";
+
+const mocks = vi.hoisted(() => ({
+  generateText: vi.fn(),
+  neon: vi.fn(),
+}));
+
+vi.mock("ai", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("ai")>();
+  return { ...actual, generateText: mocks.generateText };
+});
+
+vi.mock("@neon/ai-sdk-provider", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@neon/ai-sdk-provider")>();
+  Object.assign(mocks.neon, actual.neon);
+  mocks.neon.mockImplementation((modelId: string) => `model:${modelId}`);
+  return { ...actual, neon: mocks.neon };
+});
+
+beforeEach(() => {
+  mocks.generateText.mockReset();
+  mocks.neon.mockClear();
+});
 
 function capabilityIds(): SeoCapabilityId[] {
   return Object.keys(SEO_CAPABILITIES) as SeoCapabilityId[];
@@ -201,6 +223,94 @@ describe("planSeoResearch", () => {
     expect(plan.reason.length).toBeGreaterThan(0);
   });
 
+  it("uses the default tier-4 DeepSeek planner and validates/dedupes returned ids", async () => {
+    mocks.generateText.mockResolvedValue({
+      output: {
+        capabilities: [
+          "keyword_gap",
+          "serp_snapshot",
+          "keyword_gap",
+          "not_a_capability",
+        ],
+      },
+    });
+
+    const plan = await planSeoResearch(request(), {
+      embed: embedForSerp(),
+      decideChoice: vi.fn(async () => {
+        throw new Error("decision model unavailable");
+      }),
+    });
+
+    expect(plan.tier).toBe(4);
+    expect(plan.capabilities).toEqual(["keyword_gap", "serp_snapshot"]);
+    expect(plan.estimateUsd).toBe(0.1);
+    expect(mocks.neon).toHaveBeenCalledWith("deepseek-v4-1-flash-1017");
+    expect(mocks.generateText).toHaveBeenCalledTimes(1);
+    const call = mocks.generateText.mock.calls[0][0] as {
+      model: string;
+      maxOutputTokens?: number;
+      output?: unknown;
+      prompt: string;
+      system: string;
+    };
+    expect(call.model).toBe("model:deepseek-v4-1-flash-1017");
+    expect(typeof call.maxOutputTokens).toBe("number");
+    expect(call.maxOutputTokens).toBeLessThanOrEqual(400);
+    expect(call.output).toBeDefined();
+    expect(call.system).toContain("keyword_gap");
+  });
+
+  it("honors VANTAGE_CHAT_MODEL for the default tier-4 planner", async () => {
+    mocks.generateText.mockResolvedValue({
+      output: { capabilities: ["serp_snapshot"] },
+    });
+
+    const plan = await planSeoResearch(request(), {
+      embed: embedForSerp(),
+      decideChoice: vi.fn(async () => {
+        throw new Error("decision model unavailable");
+      }),
+      env: { VANTAGE_CHAT_MODEL: "deepseek-custom" },
+    });
+
+    expect(plan.tier).toBe(4);
+    expect(plan.capabilities).toEqual(["serp_snapshot"]);
+    expect(mocks.neon).toHaveBeenCalledWith("deepseek-custom");
+  });
+
+  it("rejects empty or invalid planner ids and hides provider error details", async () => {
+    mocks.generateText.mockResolvedValueOnce({
+      output: { capabilities: ["not_a_capability"] },
+    });
+    await expect(
+      planSeoResearch(request(), {
+        embed: embedForSerp(),
+        decideChoice: vi.fn(async () => {
+          throw new Error("decision model unavailable");
+        }),
+      }),
+    ).rejects.toBeInstanceOf(SeoResearchUnsupportedError);
+
+    mocks.generateText.mockRejectedValueOnce(
+      new Error("provider body with secret details"),
+    );
+    let caught: unknown;
+    try {
+      await planSeoResearch(request(), {
+        embed: embedForSerp(),
+        decideChoice: vi.fn(async () => {
+          throw new Error("decision model unavailable");
+        }),
+      });
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(SeoResearchUnsupportedError);
+    expect((caught as Error).message).not.toContain("secret");
+    expect((caught as Error).message).not.toContain("provider body");
+  });
+
   it("throws SeoResearchUnsupportedError when the novel planner returns no usable ids", async () => {
     await expect(
       planSeoResearch(request(), {
@@ -212,6 +322,7 @@ describe("planSeoResearch", () => {
       }),
     ).rejects.toBeInstanceOf(SeoResearchUnsupportedError);
 
+    mocks.generateText.mockResolvedValueOnce({ output: { capabilities: [] } });
     await expect(
       planSeoResearch(request(), {
         embed: embedForSerp(),

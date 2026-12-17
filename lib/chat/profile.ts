@@ -94,6 +94,7 @@ export function profilePromptBlock(profile: WorkspaceProfile | null): string {
     `Topics: ${formatField(profile?.topics)}`,
     `Website: ${formatField(profile?.website)}`,
     `Market: ${formatField(profile?.market)}`,
+    `Updated at: ${formatField(profile?.updatedAt)}`,
   ];
   const block = lines.join("\n");
   if (!profile) {

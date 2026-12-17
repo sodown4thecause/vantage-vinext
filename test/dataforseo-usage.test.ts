@@ -86,6 +86,24 @@ describe("assertDataForSeoBudget", () => {
     expect(spentTodayUsd).toHaveBeenCalledWith(WS);
   });
 
+  it("fails closed when the stored spent sum is non-finite", async () => {
+    query.mockResolvedValueOnce({ rows: [["NaN"]] });
+    await expect(
+      assertDataForSeoBudget(WS, 0.05, {
+        env: { VANTAGE_DATAFORSEO_DAILY_CAP_USD: "1" },
+        now: () => new Date("2026-12-17T12:00:00.000Z"),
+      }),
+    ).rejects.toThrow("DataForSEO daily cap exceeded");
+
+    query.mockResolvedValueOnce({ rows: [["Infinity"]] });
+    await expect(
+      assertDataForSeoBudget(WS, 0.05, {
+        env: { VANTAGE_DATAFORSEO_DAILY_CAP_USD: "1" },
+        now: () => new Date("2026-12-17T12:00:00.000Z"),
+      }),
+    ).rejects.toThrow("DataForSEO daily cap exceeded");
+  });
+
   it("sums today's workspace usage_events costUsd by default", async () => {
     query.mockResolvedValueOnce({ rows: [["0.12"]] });
 

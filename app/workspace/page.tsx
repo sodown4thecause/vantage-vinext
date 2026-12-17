@@ -7,6 +7,8 @@ import { requestAnalytics } from "@/lib/analytics/posthog";
 import { WorkspaceAccessDenied } from "@/components/workspace-access-denied";
 import { WorkspaceChat } from "@/components/workspace-chat";
 import { WorkspaceFrame } from "@/components/workspace-frame";
+import { storedMessagesToUIMessages } from "@/lib/chat/messages";
+import { getMessageStore } from "@/lib/chat/message-store";
 import { authorizeWorkspace } from "@/lib/workspace/access";
 import { workspaceIdParam } from "@/lib/workspace/query";
 
@@ -52,9 +54,17 @@ export default async function WorkspacePage({
     context,
   );
 
+  const initialMessages = storedMessagesToUIMessages(
+    await getMessageStore().list(workspaceId),
+  );
+
   return (
     <WorkspaceFrame workspaceId={workspaceId} active="gtm">
-      <WorkspaceChat workspaceId={workspaceId} lane="gtm" />
+      <WorkspaceChat
+        workspaceId={workspaceId}
+        lane="gtm"
+        initialMessages={initialMessages}
+      />
     </WorkspaceFrame>
   );
 }

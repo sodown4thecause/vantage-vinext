@@ -1,4 +1,3 @@
-import { neon } from "@neon/ai-sdk-provider";
 import {
   convertToModelMessages,
   createUIMessageStream,
@@ -11,6 +10,7 @@ import {
 } from "ai";
 import { z } from "zod";
 
+import { neonChatModel } from "@/lib/ai/neon-gateway";
 import type { SeoRouterDeps } from "@/lib/dataforseo/router";
 import type { DataForSeoObservation } from "@/lib/dataforseo/client";
 import { authorizeWorkspace } from "@/lib/workspace/access";
@@ -21,7 +21,11 @@ import {
   type ApprovalReplyDeps,
 } from "./approval";
 import { getApprovalStore, type ApprovalStore } from "./approval-store";
-import { extractUIMessageText } from "./messages";
+import {
+  extractUIMessageText,
+  MAX_CHAT_CONTEXT_MESSAGES,
+  mergeChatMessages,
+} from "./messages";
 import { getMessageStore, type ChatLane, type MessageStore } from "./message-store";
 import { getProfileStore, type ProfileStore } from "./profile-store";
 import { buildChatSystemPrompt } from "./prompt";
@@ -30,17 +34,34 @@ import {
   type RetrieveWorkspaceKnowledge,
 } from "./tools";
 
-const bodySchema = z.object({
-  workspaceId: z.uuid(),
-  lane: z.enum(["gtm", "seo", "geo", "content"]),
-  messages: z.array(
-    z.object({
-      id: z.string(),
-      role: z.enum(["user", "assistant", "system"]),
-      parts: z.array(z.unknown()),
-    }),
-  ),
-});
+const MAX_BODY_MESSAGES = 50;
+const MAX_MESSAGE_PARTS = 50;
+const MAX_MESSAGE_SERIALIZED_CHARS = 20_000;
+const MAX_BODY_SERIALIZED_CHARS = 200_000;
+
+const bodyMessageSchema = z
+  .object({
+    id: z.string().min(1).max(200),
+    role: z.enum(["user", "assistant"]),
+    parts: z.array(z.unknown()).max(MAX_MESSAGE_PARTS),
+  })
+  .refine(
+    (message) =>
+      JSON.stringify(message.parts).length <= MAX_MESSAGE_SERIALIZED_CHARS,
+    { message: "message_too_large" },
+  );
+
+const bodySchema = z
+  .object({
+    workspaceId: z.uuid(),
+    lane: z.enum(["gtm", "seo", "geo", "content"]),
+    messages: z.array(bodyMessageSchema).max(MAX_BODY_MESSAGES),
+  })
+  .refine(
+    (body) =>
+      JSON.stringify(body.messages).length <= MAX_BODY_SERIALIZED_CHARS,
+    { message: "messages_too_large" },
+  );
 
 export type ChatStream = (args: {
   workspaceId: string;
@@ -60,7 +81,6 @@ export type HandleChatRequestDeps = {
   stream?: ChatStream;
 };
 
-const DEFAULT_CHAT_MODEL = "deepseek-v4-1-flash-1017";
 const MAX_OBSERVATION_LINES = 20;
 const MAX_OBSERVATION_LENGTH = 2000;
 
@@ -82,10 +102,8 @@ function formatApprovalObservations(
 
 function defaultChatStream(messageStore: MessageStore): ChatStream {
   return async ({ workspaceId, lane, system, messages, tools }) => {
-    const modelId =
-      process.env.VANTAGE_CHAT_MODEL?.trim() || DEFAULT_CHAT_MODEL;
     const result = streamText({
-      model: neon(modelId),
+      model: neonChatModel(),
       system,
       messages: await convertToModelMessages(messages),
       tools,
@@ -125,8 +143,9 @@ function defaultChatStream(messageStore: MessageStore): ChatStream {
 function plainTextUIMessageResponse(input: {
   text: string;
   originalMessages: UIMessage[];
+  assistantId?: string;
 }): Response {
-  const assistantId = crypto.randomUUID();
+  const assistantId = input.assistantId ?? crypto.randomUUID();
   const textId = crypto.randomUUID();
   const stream = createUIMessageStream<UIMessage>({
     originalMessages: input.originalMessages,
@@ -174,16 +193,23 @@ export async function handleChatRequest(
 
     const profile = await profileStore.get(workspace);
     const pending = await approvalStore.findPending(workspace);
-    const uiMessages = messages as UIMessage[];
-    const lastUserMessage = [...uiMessages]
+    const postedMessages = messages as UIMessage[];
+    const storedMessages = await messageStore.list(
+      workspace,
+      MAX_CHAT_CONTEXT_MESSAGES,
+    );
+    const uiMessages = mergeChatMessages(storedMessages, postedMessages);
+    const lastUserMessage = [...postedMessages]
       .reverse()
       .find((message) => message.role === "user");
     const lastUserText = lastUserMessage
       ? extractUIMessageText(lastUserMessage)
       : "";
 
-    const appendUserMessage = async () => {
-      if (!lastUserMessage) return;
+    let userMessagePersisted = false;
+    const persistUserMessageOnce = async () => {
+      if (userMessagePersisted || !lastUserMessage) return;
+      userMessagePersisted = true;
       await messageStore.append(workspace, [
         {
           id: lastUserMessage.id,
@@ -195,6 +221,9 @@ export async function handleChatRequest(
     };
 
     if (pending && parseApprovalReply(lastUserText)) {
+      // Persist before any approval decision/spend so a crash cannot lose the
+      // user's reply and a single row is written for the whole request.
+      await persistUserMessageOnce();
       const approvalResult = await handleApprovalReply({
         workspaceId: workspace,
         text: lastUserText,
@@ -202,14 +231,14 @@ export async function handleChatRequest(
       });
 
       if (approvalResult.handled) {
-        await appendUserMessage();
         if (approvalResult.status !== "approved") {
+          const assistantId = crypto.randomUUID();
           const assistantParts = [
             { type: "text", text: approvalResult.message },
           ];
           await messageStore.append(workspace, [
             {
-              id: crypto.randomUUID(),
+              id: assistantId,
               lane,
               role: "assistant",
               parts: assistantParts,
@@ -218,6 +247,7 @@ export async function handleChatRequest(
           return plainTextUIMessageResponse({
             text: approvalResult.message,
             originalMessages: uiMessages,
+            assistantId,
           });
         }
 
@@ -262,7 +292,7 @@ export async function handleChatRequest(
       hasPendingApproval: pending !== null,
     });
 
-    await appendUserMessage();
+    await persistUserMessageOnce();
 
     const stream = deps.stream ?? defaultChatStream(messageStore);
     return await stream({

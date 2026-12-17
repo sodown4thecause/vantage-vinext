@@ -247,6 +247,43 @@ describe("runDataForSeoCapability", () => {
     }
   });
 
+  it("passes a bounded abort signal to fetch and times out a hanging request", async () => {
+    const okFetch = vi.fn(async (_url: string, init?: RequestInit) => {
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      return jsonResponse(serpPayload([]));
+    });
+    await runDataForSeoCapability(input(), {
+      fetchImpl: okFetch,
+      env: ENV,
+      now: () => FIXED_NOW,
+      timeoutMs: 1000,
+    });
+
+    vi.useFakeTimers();
+    try {
+      const hangingFetch = vi.fn(
+        (_url: string, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () =>
+              reject(new Error("aborted")),
+            );
+          }),
+      );
+      const pending = runDataForSeoCapability(input(), {
+        fetchImpl: hangingFetch,
+        env: ENV,
+        now: () => FIXED_NOW,
+        timeoutMs: 100,
+      });
+      const assertion = expect(pending).rejects.toThrow(/timed out/i);
+      await vi.advanceTimersByTimeAsync(101);
+      await assertion;
+      expect(hangingFetch).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("rejects non-2xx responses without leaking credentials", async () => {
     const fetchImpl = vi.fn(async (_url: string, _init?: RequestInit) =>
       new Response(`provider body ${PASS}`, { status: 401 }),

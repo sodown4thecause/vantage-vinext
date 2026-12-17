@@ -4,7 +4,7 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
 import { useId, useState, type FormEvent } from "react";
 
-import { extractUIMessageText } from "@/lib/chat/messages";
+import { extractUIMessageText, toolStatusLines } from "@/lib/chat/messages";
 import type { ChatLane } from "@/lib/chat/message-store";
 
 const ROLE_LABELS: Record<UIMessage["role"], string> = {
@@ -13,58 +13,19 @@ const ROLE_LABELS: Record<UIMessage["role"], string> = {
   system: "System",
 };
 
-const TOOL_STATE_LABELS: Record<string, string> = {
-  "input-streaming": "preparing",
-  "input-available": "running",
-  "approval-requested": "pending approval",
-  "approval-responded": "approval answered",
-  "output-available": "done",
-  "output-error": "failed",
-  "output-denied": "denied",
-};
-
-function toolStatusLines(parts: UIMessage["parts"]): string[] {
-  const lines: string[] = [];
-  for (const part of parts) {
-    if (!part || typeof part !== "object") continue;
-    const candidate = part as {
-      type?: unknown;
-      toolName?: unknown;
-      state?: unknown;
-      output?: unknown;
-    };
-    if (typeof candidate.type !== "string") continue;
-    let name: string | null = null;
-    if (candidate.type === "dynamic-tool") {
-      name = typeof candidate.toolName === "string" ? candidate.toolName : "tool";
-    } else if (candidate.type.startsWith("tool-")) {
-      name = candidate.type.slice("tool-".length);
-    }
-    if (!name) continue;
-    const outputStatus =
-      candidate.output && typeof candidate.output === "object"
-        ? (candidate.output as { status?: unknown }).status
-        : undefined;
-    const state = typeof candidate.state === "string" ? candidate.state : "";
-    const status =
-      outputStatus === "pending_approval"
-        ? "pending approval"
-        : (TOOL_STATE_LABELS[state] ?? (state || "pending"));
-    lines.push(`Tool ${name}: ${status}`);
-  }
-  return lines;
-}
-
 export function WorkspaceChat({
   workspaceId,
   lane,
+  initialMessages = [],
 }: {
   workspaceId: string;
   lane: ChatLane;
+  initialMessages?: UIMessage[];
 }) {
   const inputId = useId();
   const [input, setInput] = useState("");
   const { messages, sendMessage, status, error } = useChat({
+    messages: initialMessages,
     transport: new DefaultChatTransport({
       api: "/api/workspace/chat",
       body: { workspaceId, lane },
@@ -76,8 +37,11 @@ export function WorkspaceChat({
     event.preventDefault();
     const text = input.trim();
     if (!text || isStreaming) return;
-    setInput("");
-    void sendMessage({ text });
+    // Keep the draft until the send settles so a failed send can be retried.
+    void sendMessage({ text }).then(
+      () => setInput(""),
+      () => undefined,
+    );
   }
 
   return (
@@ -108,7 +72,10 @@ export function WorkspaceChat({
                   <p className="whitespace-pre-wrap text-slate-900">{text}</p>
                 ) : null}
                 {statuses.map((line, index) => (
-                  <p key={index} className="mt-1 text-xs text-slate-600">
+                  <p
+                    key={`${message.id}-tool-${index}-${line}`}
+                    className="mt-1 text-xs text-slate-600"
+                  >
                     {line}
                   </p>
                 ))}

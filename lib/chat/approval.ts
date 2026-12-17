@@ -18,6 +18,8 @@ import { getApprovalStore, type ApprovalStore } from "./approval-store";
 const DENIED_MESSAGE = "Denied. No DataForSEO request was made.";
 const BUDGET_FAILED_MESSAGE =
   "SEO research could not run because the DataForSEO budget check failed. No DataForSEO request was made.";
+const BUDGET_STOPPED_MESSAGE =
+  "SEO research stopped because the DataForSEO budget check failed before the next capability. No further DataForSEO request was made and completed results were not saved.";
 const EXECUTION_FAILED_MESSAGE =
   "SEO research failed while running the approved plan. The approval was marked failed; no results are available.";
 
@@ -122,19 +124,39 @@ export async function handleApprovalReply(
     ((workspaceId: string, usage: RecordDataForSeoUsageInput) =>
       recordDataForSeoUsage(workspaceId, usage));
 
-  try {
-    await assertBudget(input.workspaceId, approval.estimateUsd);
-  } catch {
-    await approvalStore.markFailed(input.workspaceId, approval.id);
-    return { handled: true, status: "failed", message: BUDGET_FAILED_MESSAGE };
-  }
+  const markFailedSafely = async () => {
+    try {
+      await approvalStore.markFailed(input.workspaceId, approval.id);
+    } catch {
+      // Keep the honest failed reply/500 even if the store write also fails.
+    }
+  };
 
   const { request, plan: savedPlan } = approval.input;
   const capabilities = [...savedPlan.capabilities];
   const observations: DataForSeoObservation[] = [];
 
-  try {
-    for (const capability of capabilities) {
+  for (const capability of capabilities) {
+    const capabilityEstimateUsd = estimateForCapability(
+      capability,
+      capabilities.length,
+      approval.estimateUsd,
+    );
+    try {
+      await assertBudget(input.workspaceId, capabilityEstimateUsd);
+    } catch {
+      await markFailedSafely();
+      return {
+        handled: true,
+        status: "failed",
+        message:
+          observations.length === 0
+            ? BUDGET_FAILED_MESSAGE
+            : BUDGET_STOPPED_MESSAGE,
+      };
+    }
+
+    try {
       const result = await runCapability({
         capability,
         site: request.site,
@@ -142,19 +164,20 @@ export async function handleApprovalReply(
         question: request.question,
       });
       observations.push(...result.observations);
-      // Record cost as soon as each provider call completes so a later failure
-      // cannot drop spend already incurred from the daily cap accounting.
+      // Record cost as soon as each provider call completes so the next cap
+      // check and any later failure both see spend already incurred.
       await recordUsage(input.workspaceId, {
         capability,
-        estimateUsd: estimateForCapability(
-          capability,
-          capabilities.length,
-          approval.estimateUsd,
-        ),
+        estimateUsd: capabilityEstimateUsd,
         costUsd: result.costUsd,
       });
+    } catch {
+      await markFailedSafely();
+      return { handled: true, status: "failed", message: EXECUTION_FAILED_MESSAGE };
     }
+  }
 
+  try {
     await persistObservations(input.workspaceId, observations);
     await approvalStore.markExecuted(
       input.workspaceId,
@@ -162,7 +185,7 @@ export async function handleApprovalReply(
       observations,
     );
   } catch {
-    await approvalStore.markFailed(input.workspaceId, approval.id);
+    await markFailedSafely();
     return { handled: true, status: "failed", message: EXECUTION_FAILED_MESSAGE };
   }
 

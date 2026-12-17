@@ -283,6 +283,17 @@ freshness ranking.
 - Any later move of the chat loop into Durable Objects: keep the tool
   interface and route contract stable.
 
+## Rollout order (blocking)
+
+- `drizzle/pending/0008_chat.sql` must be explicitly approved and applied to
+  the target database **before** this branch is merged or deployed. With
+  `DATABASE_URL` configured, every chat request reads the new
+  `workspace_context` columns (`website`, `communities`, `market`) and the
+  workspace page/chat read and write `workspace_messages` and
+  `workspace_chat_approvals`; without the migration `/workspace` chat returns
+  HTTP 500. Applying it (moving the SQL and adding the journal entry) is a
+  separate approved step; do not apply it automatically.
+
 ## Open items
 
 - Case studies/whitepapers will be uploaded by the user later; v1 ships without

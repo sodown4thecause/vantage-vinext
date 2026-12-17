@@ -16,6 +16,16 @@ export function neonGatewayModel(env: NeonGatewayEnv = process.env): string {
   return env.NEON_AI_GATEWAY_MODEL?.trim() || DEFAULT_NEON_GATEWAY_MODEL;
 }
 
+/** Resolves the chat/planner model id used by the workspace and SEO planner. */
+export function chatModelId(env: NeonGatewayEnv = process.env): string {
+  return env.VANTAGE_CHAT_MODEL?.trim() || neonGatewayModel(env);
+}
+
+/** Creates the Neon gateway chat model for the resolved workspace model id. */
+export function neonChatModel(env: NeonGatewayEnv = process.env) {
+  return neon(chatModelId(env));
+}
+
 function requireNeonGatewayEnv(env: NeonGatewayEnv): { baseUrl: string; token: string } {
   const baseUrl = env.NEON_AI_GATEWAY_BASE_URL?.trim().replace(/\/+$/, "");
   const token = env.NEON_AI_GATEWAY_TOKEN?.trim();

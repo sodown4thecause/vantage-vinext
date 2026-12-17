@@ -4,7 +4,7 @@ import type {
   SeoResearchPlan,
   SeoResearchRequest,
 } from "@/lib/dataforseo/types";
-import { getDb } from "@/lib/db/client";
+import { getDb, hasDatabaseUrl } from "@/lib/db/client";
 import { workspaceChatApprovals } from "@/lib/db/schema";
 import { memoryBackend } from "@/lib/workspace/access";
 
@@ -113,11 +113,17 @@ export const memoryApprovalStore: ApprovalStore = {
   },
 
   async findPending(workspaceId: string): Promise<ChatApproval | null> {
-    const rows = memoryApprovals.get(workspaceId) ?? [];
-    for (let index = rows.length - 1; index >= 0; index -= 1) {
-      if (rows[index].status === "pending") return copyApproval(rows[index]);
-    }
-    return null;
+    const rows = (memoryApprovals.get(workspaceId) ?? []).filter(
+      (approval) => approval.status === "pending",
+    );
+    rows.sort((left, right) => {
+      if (left.createdAt !== right.createdAt) {
+        return left.createdAt < right.createdAt ? 1 : -1;
+      }
+      if (left.id !== right.id) return left.id < right.id ? 1 : -1;
+      return 0;
+    });
+    return rows[0] ? copyApproval(rows[0]) : null;
   },
 
   async decide(
@@ -234,7 +240,10 @@ const neonApprovalStore: ApprovalStore = {
           eq(workspaceChatApprovals.status, "pending"),
         ),
       )
-      .orderBy(desc(workspaceChatApprovals.createdAt))
+      .orderBy(
+        desc(workspaceChatApprovals.createdAt),
+        desc(workspaceChatApprovals.id),
+      )
       .limit(1);
     return row ? rowToApproval(row) : null;
   },
@@ -302,7 +311,7 @@ const neonApprovalStore: ApprovalStore = {
 
 export function getApprovalStore(): ApprovalStore {
   if (memoryBackend()) return memoryApprovalStore;
-  if (process.env.DATABASE_URL || process.env.TEST_DATABASE_URL) {
+  if (hasDatabaseUrl()) {
     return neonApprovalStore;
   }
   throw new Error("Approval store is not configured");

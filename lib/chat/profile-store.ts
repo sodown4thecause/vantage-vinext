@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 
-import { getDb } from "@/lib/db/client";
+import { getDb, hasDatabaseUrl } from "@/lib/db/client";
 import { workspaceContext } from "@/lib/db/schema";
 import { memoryBackend } from "@/lib/workspace/access";
 import {
@@ -134,7 +134,7 @@ export function getProfileStore(): ProfileStore {
   if (memoryBackend() || process.env.VANTAGE_INTERVIEW_BACKEND === "memory") {
     return memoryProfileStore;
   }
-  if (process.env.DATABASE_URL || process.env.TEST_DATABASE_URL) {
+  if (hasDatabaseUrl()) {
     return neonProfileStore;
   }
   return unavailableProfileStore;

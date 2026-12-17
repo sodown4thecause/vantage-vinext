@@ -1,6 +1,6 @@
 import { asc, eq } from "drizzle-orm";
 
-import { getDb } from "@/lib/db/client";
+import { getDb, hasDatabaseUrl } from "@/lib/db/client";
 import { workspaceMessages } from "@/lib/db/schema";
 import { memoryBackend } from "@/lib/workspace/access";
 import type { SavedArtifactLane } from "@/lib/workspace/lanes";
@@ -136,7 +136,7 @@ const neonMessageStore: MessageStore = {
 
 export function getMessageStore(): MessageStore {
   if (memoryBackend()) return memoryMessageStore;
-  if (process.env.DATABASE_URL || process.env.TEST_DATABASE_URL) {
+  if (hasDatabaseUrl()) {
     return neonMessageStore;
   }
   throw new Error("Message store is not configured");

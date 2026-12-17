@@ -6,14 +6,29 @@ type VantageDb = ReturnType<typeof drizzle<typeof schema>>;
 
 let cached: VantageDb | undefined;
 
-function getConnectionString(): string {
+function resolveDatabaseUrl(
+  env: Record<string, string | undefined> = process.env,
+): string | undefined {
   // Tests must never touch the production branch, even though `.env.local` is
   // loaded into the process by the vitest setup.
-  const url = process.env.VITEST
-    ? process.env.TEST_DATABASE_URL
-    : process.env.DATABASE_URL ||
-      process.env.TEST_DATABASE_URL ||
-      process.env.POSTGRES_URL;
+  const url = env.VITEST
+    ? env.TEST_DATABASE_URL
+    : env.DATABASE_URL ||
+      env.TEST_DATABASE_URL ||
+      env.POSTGRES_URL;
+  const trimmed = url?.trim();
+  return trimmed ? trimmed : undefined;
+}
+
+/** True when the same database env getDb() would use is configured. */
+export function hasDatabaseUrl(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  return resolveDatabaseUrl(env) !== undefined;
+}
+
+function getConnectionString(): string {
+  const url = resolveDatabaseUrl();
   if (!url) {
     throw new Error(
       process.env.VITEST

@@ -72,8 +72,8 @@ async function defaultSpentTodayUsd(
         gte(usageEvents.createdAt, dayStart),
       ),
     );
-  const total = Number(row?.total ?? 0);
-  return Number.isFinite(total) ? total : 0;
+  // NON-finite sums are passed through so assertDataForSeoBudget fails closed.
+  return Number(row?.total ?? 0);
 }
 
 export async function assertDataForSeoBudget(

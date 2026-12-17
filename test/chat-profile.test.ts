@@ -67,9 +67,11 @@ describe("profile helpers", () => {
       "monitoring",
       "https://example.com",
       "us",
+      "2026-12-17T00:00:00.000Z",
     ]) {
       expect(block).toContain(value);
     }
+    expect(block).toContain("Updated at");
   });
 
   it("renders a not-set prompt block with onboarding instruction for null", () => {

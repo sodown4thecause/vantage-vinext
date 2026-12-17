@@ -20,6 +20,24 @@ describe("workspace console page", () => {
     expect(html).toContain("Send");
   });
 
+  it("loads stored chat history as initial messages on reload", async () => {
+    const { memoryMessageStore } = await import("@/lib/chat/message-store");
+    await memoryMessageStore.append(DEV_WORKSPACE_ID, [
+      {
+        id: "11111111-1111-4111-8111-111111111111",
+        lane: "gtm",
+        role: "user",
+        parts: [{ type: "text", text: "Remember this thread" }],
+      },
+    ]);
+    const { default: WorkspacePage } = await import("@/app/workspace/page");
+    const element = await WorkspacePage({
+      searchParams: Promise.resolve({ workspaceId: DEV_WORKSPACE_ID }),
+    });
+    const html = renderToStaticMarkup(element);
+    expect(html).toContain("Remember this thread");
+  });
+
   it("does not render the old dashboard cards", async () => {
     const { default: WorkspacePage } = await import("@/app/workspace/page");
     const element = await WorkspacePage({
