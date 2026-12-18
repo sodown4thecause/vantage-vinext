@@ -11,10 +11,11 @@ describe("workspace loading skeleton", () => {
     expect(html).toContain("md:flex-row");
     expect(html).toContain("md:w-[230px]");
     expect(html).toContain("md:h-screen");
-    expect(html).toContain("bg-[#f7f7f8]");
-    expect(html).toContain("bg-[#fafafa]");
+    expect(html).toContain("bg-[#08090b]");
+    expect(html).toContain("bg-[#0c0d10]");
     expect(html).toContain("max-w-3xl");
     expect(html).not.toContain("md:w-56");
+    expect(html).not.toContain("bg-[#f7f7f8]");
     expect(html).not.toContain("bg-slate-50");
   });
 

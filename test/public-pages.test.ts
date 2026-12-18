@@ -43,24 +43,21 @@ describe("site header", () => {
   });
 });
 
-describe("accent text contrast on the page background", () => {
-  const PAGE_BACKGROUND = "#f8fafc"; // slate-50
+describe("accent text contrast on the dark page background", () => {
+  const PAGE_BACKGROUND = "#08090b";
 
-  it("orange-700 clears AA for normal-size text", () => {
-    expect(contrast("#c2410c", PAGE_BACKGROUND)).toBeGreaterThanOrEqual(4.5);
+  it("orange-400 clears AA for normal-size text", () => {
+    expect(contrast("#fb923c", PAGE_BACKGROUND)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it("documents why orange-600 may not be used for small text", () => {
-    expect(contrast("#ea580c", PAGE_BACKGROUND)).toBeLessThan(4.5);
-  });
-
-  it("no public page uses orange-600 outside a hover state", () => {
+  it("every public page uses the dark surface and the bright accent", () => {
     for (const [name, html] of [
       ["home", renderToStaticMarkup(createElement(Home))],
       ["blog", renderToStaticMarkup(createElement(BlogIndex))],
     ] as const) {
-      expect(html, name).not.toMatch(/(?<!hover:)text-orange-600/);
-      expect(html, name).toContain("text-orange-700");
+      expect(html, name).toContain("bg-[#08090b]");
+      expect(html, name).toContain("text-orange-400");
+      expect(html, name).not.toContain("text-orange-700");
     }
   });
 });

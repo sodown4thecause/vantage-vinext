@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { formatDate, getAllPosts, getAllTags, tagLabel } from "@/lib/blog";
 
@@ -20,17 +21,17 @@ export default function BlogIndex() {
   const tags = getAllTags();
 
   return (
-    <main className="min-h-screen bg-slate-50 px-6 py-10 text-slate-950">
-      <section className="mx-auto flex max-w-3xl flex-col gap-8">
-        <SiteHeader />
+    <div className="min-h-screen bg-[#08090b] text-neutral-100">
+      <SiteHeader />
+      <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-10 px-5 py-14 sm:px-8 sm:py-20">
         <header className="flex flex-col gap-3">
-          <p className="text-sm font-semibold uppercase tracking-wide text-orange-700">
+          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-orange-400">
             Notes from the field
           </p>
-          <h1 className="text-4xl font-semibold leading-tight">
+          <h1 className="text-4xl font-semibold leading-tight tracking-[-0.03em] text-white sm:text-5xl">
             Finding customers in public conversations
           </h1>
-          <p className="text-lg leading-8 text-slate-700">{DESCRIPTION}</p>
+          <p className="max-w-2xl text-lg leading-8 text-neutral-400">{DESCRIPTION}</p>
         </header>
 
         {tags.length > 0 && (
@@ -38,7 +39,7 @@ export default function BlogIndex() {
             {tags.map(({ tag, count }) => (
               <li
                 key={tag}
-                className="rounded-full border border-slate-300 bg-white px-3 py-1 text-sm text-slate-700"
+                className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-sm text-neutral-300"
               >
                 {tagLabel(tag)} ({count})
               </li>
@@ -47,35 +48,38 @@ export default function BlogIndex() {
         )}
 
         {posts.length === 0 ? (
-          <p className="rounded-lg border border-slate-200 bg-white p-5 text-slate-700">
+          <p className="rounded-2xl border border-white/10 bg-white/[0.03] p-6 text-neutral-400">
             No posts yet. The first story is being drafted — check back soon.
           </p>
         ) : (
-          <ol className="flex flex-col gap-6">
+          <ol className="flex flex-col gap-4">
             {posts.map((post) => (
               <li
                 key={post.slug}
-                className="rounded-lg border border-slate-200 bg-white p-5"
+                className="rounded-2xl border border-white/10 bg-white/[0.03] p-6 transition-colors hover:border-white/20 hover:bg-white/[0.05]"
               >
-                <div className="flex gap-3 text-sm text-slate-600">
+                <div className="flex gap-3 text-sm text-neutral-500">
                   <time dateTime={post.date}>{formatDate(post.date)}</time>
                   <span aria-hidden="true">·</span>
                   <span>{post.readingMinutes} min read</span>
                 </div>
-                <article className="mt-2 flex flex-col gap-2">
-                  <h2 className="text-2xl font-semibold leading-snug">
-                    <Link className="hover:text-orange-600" href={`/blog/${post.slug}`}>
+                <article className="mt-3 flex flex-col gap-2">
+                  <h2 className="text-2xl font-semibold leading-snug tracking-[-0.02em] text-white">
+                    <Link
+                      className="transition-colors hover:text-orange-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#08090b]"
+                      href={`/blog/${post.slug}`}
+                    >
                       {post.title}
                       <span aria-hidden="true"> ↗</span>
                     </Link>
                   </h2>
-                  <p className="leading-7 text-slate-700">{post.description}</p>
+                  <p className="leading-7 text-neutral-400">{post.description}</p>
                   {post.tags.length > 0 && (
                     <ul className="mt-1 flex flex-wrap gap-2" aria-label="Post tags">
                       {post.tags.map((tag) => (
                         <li
                           key={tag}
-                          className="rounded-full bg-slate-100 px-3 py-1 text-sm text-slate-700"
+                          className="rounded-full bg-white/5 px-3 py-1 text-sm text-neutral-400"
                         >
                           {tagLabel(tag)}
                         </li>
@@ -87,7 +91,8 @@ export default function BlogIndex() {
             ))}
           </ol>
         )}
-      </section>
-    </main>
+      </main>
+      <SiteFooter />
+    </div>
   );
 }

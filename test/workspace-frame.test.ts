@@ -51,7 +51,7 @@ describe("WorkspaceFrame", () => {
     }
   });
 
-  it("renders the Eve-style shell with brand, new session, lane nav and home links", async () => {
+  it("renders the dark Eve-style shell with logo, new session, lane nav and home links", async () => {
     const { WorkspaceFrame } = await import("@/components/workspace-frame");
     const html = renderToStaticMarkup(
       createElement(WorkspaceFrame, {
@@ -60,7 +60,9 @@ describe("WorkspaceFrame", () => {
         children: null,
       }),
     );
-    expect(html).toContain("contextfor.dev");
+    expect(html).toContain("bg-[#08090b]");
+    expect(html).toContain("ContextForDev");
+    expect(html).toContain('aria-label="ContextForDev home"');
     expect(html).toContain("New session");
     expect(html).toContain('aria-label="Workspace lanes"');
     expect(html).toContain("<svg");

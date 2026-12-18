@@ -15,7 +15,7 @@ import {
   toolStatusLines,
 } from "@/lib/chat/messages";
 import type { ChatLane } from "@/lib/chat/message-store";
-import { WorkspaceMark } from "@/components/workspace-mark";
+import { BrandMark } from "@/components/brand-logo";
 
 const ROLE_LABELS: Record<UIMessage["role"], string> = {
   user: "You",
@@ -75,14 +75,14 @@ export function WorkspaceChat({
       ) : null}
 
       {error ? (
-        <p role="alert" className="px-1 text-sm text-red-600">
+        <p role="alert" className="px-1 text-sm text-red-400">
           Message failed to send. Please try again.
         </p>
       ) : null}
 
       <form
         onSubmit={handleSubmit}
-        className="relative rounded-2xl border border-neutral-200 bg-white shadow-[0_2px_16px_rgba(0,0,0,0.05)] transition-colors focus-within:border-neutral-300"
+        className="relative rounded-2xl border border-white/10 bg-[#141518] shadow-[0_18px_60px_rgba(0,0,0,0.35)] transition-colors focus-within:border-white/20"
       >
         <label htmlFor={inputId} className="sr-only">
           Message the {lane.toUpperCase()} workspace
@@ -94,12 +94,12 @@ export function WorkspaceChat({
           rows={3}
           disabled={isStreaming}
           placeholder="Ask anything..."
-          className="min-h-[96px] w-full resize-none rounded-2xl bg-transparent px-4 py-3.5 pr-14 text-[15px] leading-6 text-neutral-950 placeholder:text-neutral-400 focus:outline-none disabled:text-neutral-400 sm:px-5"
+          className="min-h-[96px] w-full resize-none rounded-2xl bg-transparent px-4 py-3.5 pr-14 text-[15px] leading-6 text-neutral-100 placeholder:text-neutral-500 focus:outline-none disabled:text-neutral-600 sm:px-5"
         />
         <button
           type="submit"
           disabled={isStreaming || input.trim().length === 0}
-          className="absolute bottom-3 right-3 flex h-9 w-9 items-center justify-center rounded-full bg-neutral-900 text-white transition-colors hover:bg-neutral-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-offset-2 disabled:bg-neutral-200 disabled:text-neutral-400"
+          className="absolute bottom-3 right-3 flex h-9 w-9 items-center justify-center rounded-full bg-orange-400 text-neutral-950 transition-colors hover:bg-orange-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#141518] disabled:bg-white/10 disabled:text-neutral-600"
         >
           <span className="sr-only">Send</span>
           <svg
@@ -125,8 +125,8 @@ export function WorkspaceChat({
     <section className="flex flex-1 flex-col" aria-label="Workspace chat">
       {messages.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-8 py-8">
-          <WorkspaceMark className="h-12 w-12 text-neutral-950" />
-          <div className="w-full max-w-2xl">{composer}</div>
+          <BrandMark className="h-12 w-12 shadow-[0_0_50px_rgba(251,146,60,0.22)]" />
+          <div className="w-full max-w-3xl">{composer}</div>
         </div>
       ) : (
         <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4">
@@ -140,8 +140,8 @@ export function WorkspaceChat({
                   key={message.id}
                   className={
                     isUser
-                      ? "ml-auto max-w-[85%] rounded-2xl bg-white px-4 py-2.5 text-sm leading-6 text-neutral-950 shadow-sm ring-1 ring-neutral-200/70"
-                      : "max-w-full text-sm leading-7 text-neutral-800"
+                      ? "ml-auto max-w-[85%] rounded-2xl bg-white/10 px-4 py-2.5 text-sm leading-6 text-neutral-100 shadow-sm ring-1 ring-white/10"
+                      : "max-w-full text-sm leading-7 text-neutral-300"
                   }
                 >
                   {text ? (
@@ -164,7 +164,7 @@ export function WorkspaceChat({
               );
             })}
           </ol>
-          <div className="sticky bottom-0 mt-auto bg-[#f7f7f8] pt-2">{composer}</div>
+          <div className="sticky bottom-0 mt-auto bg-[#08090b] pt-2">{composer}</div>
         </div>
       )}
     </section>
