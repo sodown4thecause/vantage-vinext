@@ -1,5 +1,9 @@
 import type { CollectedConversation } from "@/lib/collectors/types";
 import type { CostContext } from "@/lib/costs/meter";
+import type {
+  ProblemPipelineGroupResult,
+  ProblemPipelinePlan,
+} from "@/lib/queue/problem-pipeline";
 import type { FiveSignalScore } from "@/lib/scoring/five-signals";
 
 /**
@@ -98,6 +102,12 @@ export type ScanResult = {
   cursors: Record<string, string | null>;
   /** True when this result was replayed from an already-completed run. */
   replayed: boolean;
+  /** Consolidated recurring-problem plan computed from this scan's ranked conversations. */
+  problemPlan?: ProblemPipelinePlan;
+  /** Per-group findings, synthesis/coherence/opportunity when injected. */
+  problemGroups?: ProblemPipelineGroupResult[];
+  /** Bounded text summary rendered from `problemPlan`. */
+  problemFindings?: string;
 };
 
 /** Queue envelope for the first-scan handoff (issue #7): producers enqueue

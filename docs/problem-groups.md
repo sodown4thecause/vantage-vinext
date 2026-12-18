@@ -42,9 +42,10 @@ workspace rows are only counted.
 ## Problem-clustering pipeline (additive pure modules)
 
 These modules extend grouping without changing the deterministic contract; all
-three are pure TypeScript, workspace-scoped where applicable, and make no
-network, model, clock or persistence calls. Synthesis (LLM calls) is Task 2 and
-lives behind its own approval/spend gate.
+are pure TypeScript, workspace-scoped where applicable, and make no network,
+model, clock or persistence calls. Model-backed synthesis/decisions are opt-in
+through injected dependencies; enabling a live provider in production still
+requires the runtime approval/spend gate.
 
 1. **Post filter** — `lib/queue/post-filter.ts`. `tidyPost` /
    `tidyConversation` trim and bound titles to 500 chars and text/body to
@@ -133,6 +134,61 @@ lives behind its own approval/spend gate.
 All model-assisted modules accept injected `synthesize`/`decide` functions and
 make no live model calls in tests or by default in the offline suite.
 
+## Wiring and experiment/eval seam
+
+- **Pipeline orchestrator** — `lib/queue/problem-pipeline.ts`.
+  `analyzeProblemThreads(inputs, options, deps?)` composes the modules in
+  order: optional `filter` rules (`filterProblemInputs`, workspace id supplied
+  from `options.workspaceId`) → `groupProblemThreads`, or
+  `groupProblemThreadsSemantically` when `deps.embed` is supplied → optional
+  per-group `synthesizeProblemCluster` (`deps.synthesize`) and
+  `assessClusterCoherence` / `assessClusterOpportunity` (`deps.decide`, with
+  `coherenceThreshold` / `opportunityThreshold`) → `formatProblemFinding(s)`.
+  It returns `{ plan, groups: [{ group, synthesis?, synthesisError?,
+  coherence?, coherenceError?, opportunity?, opportunityError?, finding }],
+  findings, filtered? }`. When `embed` is supplied, `plan.semanticStatus`
+  exposes the semantic status, including `degraded`/`degradedReason` fallback
+  to the deterministic groups. With no injected deps it makes no network or
+  model calls; model/embed failures are recorded as the modules' fixed safe
+  errors without aborting other groups. Model state stays bounded through the
+  existing module projections.
+- **Scan pipeline** — `runScan` (`lib/agents/scan.ts`) builds
+  `ProblemThreadInput`s from its ranked conversations (`workspaceId`,
+  resolution `"unknown"`, stored score) and attaches `problemPlan`,
+  `problemGroups` and `problemFindings` to `ScanResult`, including on replay.
+  `ScanDeps.problemAnalysis` accepts `ProblemPipelineDeps`; `executeScan`
+  (`lib/jobs/scan.ts`) forwards it and mirrors the fields into
+  `ScanExecution.detail`. Default scans stay deterministic with no live calls.
+- **Workspace findings service** — `lib/workspace/problem-findings.ts`.
+  `loadProblemConversations(workspaceId, deps?)` uses an injected loader when
+  provided, a small relative-dated fixture in memory mode (only for
+  `DEV_WORKSPACE_ID`), or up to `MAX_PROBLEM_EVIDENCE_ROWS = 100` recent
+  `evidence` rows filtered by `workspace_id`, mapped to
+  `CollectedConversation` with safe provenance (`provider` from `source`,
+  `sourceType` heuristic for reddit/x/normal web, no metrics).
+  `getProblemFindingSummary(workspaceId, options?, deps?)` runs the pipeline
+  and returns `{ findings, groups, stats }`, handling empty data with
+  `No recurring problems found.`.
+- **Chat tool** — `problem_findings` is registered on every lane with
+  `chatToolContextSchema`, input `{ maxGroups?: 1..10 }` (no workspace/user
+  arguments), executes
+  `getProblemFindingSummary(options.context.workspaceId, { maxGroups })`, and
+  returns `{ findings, groups, stats }` or a fixed safe error. Its approval
+  status is `not-applicable`. The system prompt directs recurring-problem
+  questions to it.
+- **Eval/experiment seam** — all modules (and `lib/queue/index.ts`) export
+  their types and functions for offline experiment runners. A runner can call
+  `analyzeProblemThreads(threads, options, { embed, synthesize, decide,
+  semanticThreshold, coherenceThreshold, opportunityThreshold, modelId, env })`
+  or `getProblemFindingSummary(workspaceId, options, deps)` with injected
+  deterministic fakes or a runner-owned provider callable to compare
+  thresholds, embedders or models without changing app code. The existing
+  offline regression path is `eval/offline/promptfooconfig.yaml` via
+  `pnpm eval:offline` (`docs/offline-eval.md`); aggregate privacy-safe traces
+  are built with `lib/eval/traces.ts` (`createTraceRecorder`,
+  `aggregateTraceEvents`, `toLangfuseBatch`). No Langfuse SDK, live keys or new
+  dependencies are added, and tests/offline runs inject fakes only.
+
 ## Tests
 
 `test/problem-groups.test.ts` covers syndicated launches vs independent
@@ -157,13 +213,22 @@ no-source short-circuit, no-lead research/skip, HN research-only, metric
 exclusion and single decide call; `test/developer-burden.test.ts` covers exact
 rubric metadata, seven-criteria choice call, mapping/confidence/evidence
 bounds/rationale, none/unknown, safe errors, no authorship field and input
-bounds/trim. Tests inject fake `embed`/`synthesize`/`decide` functions and make
-no live model calls.
+bounds/trim. `test/problem-pipeline.test.ts` covers the deterministic path,
+optional filter, injected embed/synthesis/decide (per-group counts), bounded
+URL-free projections, safe errors, semantic fallback and empty input;
+`test/problem-scan-wiring.test.ts` covers scan attachment, replay, injection
+and empty scans; `test/problem-findings-service.test.ts` covers the memory
+fixture/workspace scope, injected loader, empty results, evidence mapping and
+injected deps; `test/chat-tools.test.ts` and `test/chat-prompt.test.ts` cover
+the `problem_findings` tool and prompt guidance. Tests inject fake
+`embed`/`synthesize`/`decide` functions and make no live model calls.
 
 ```bash
 pnpm exec vitest run test/problem-groups.test.ts test/five-signal-scorer.test.ts \
   test/post-filter.test.ts test/semantic-clusters.test.ts test/problem-finding.test.ts \
-  test/cluster-synthesis.test.ts test/cluster-opportunity.test.ts test/developer-burden.test.ts
+  test/cluster-synthesis.test.ts test/cluster-opportunity.test.ts test/developer-burden.test.ts \
+  test/problem-pipeline.test.ts test/problem-scan-wiring.test.ts \
+  test/problem-findings-service.test.ts test/chat-tools.test.ts test/chat-prompt.test.ts
 ```
 
 Unverified: #146 shadow results are not present in this worktree, so the

@@ -108,6 +108,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 describe("chat tool context schema", () => {
@@ -363,6 +364,158 @@ describe("retrieve_workspace_knowledge tool", () => {
   });
 });
 
+describe("problem_findings tool", () => {
+  const summary = {
+    findings: "Recurring problem: Stripe webhook failures",
+    groups: [
+      {
+        id: "group-1",
+        title: "Stripe webhook failures",
+        outcome: "lead" as const,
+        finding: "Recurring problem: Stripe webhook failures",
+      },
+    ],
+    stats: {
+      read: 2,
+      permitted: 2,
+      foreignWorkspace: 0,
+      deleted: 0,
+      excluded: 0,
+      invalidUrl: 0,
+      duplicateCopies: 0,
+      independentSources: 1,
+      groups: 1,
+      leadGroups: 1,
+      researchGroups: 0,
+      emptyGroups: 0,
+    },
+  };
+
+  it("is registered on every lane and uses the context workspace with maxGroups", async () => {
+    for (const lane of ["gtm", "seo", "geo", "content"] as const) {
+      const problemFindings = vi.fn(async () => summary);
+      const tools = await createChatTools({
+        lane,
+        profileStore: memoryProfileStore,
+        approvalStore: memoryApprovalStore,
+        problemFindings,
+      });
+
+      const result = await runTool(
+        tools,
+        "problem_findings",
+        { maxGroups: 3, workspaceId: WS_B, userId: "attacker" },
+        { toolCallId: "call-pf", messages: [], context: CONTEXT_A },
+      );
+
+      expect(problemFindings, lane).toHaveBeenCalledWith(WS_A, {
+        maxGroups: 3,
+      });
+      expect(result).toEqual({
+        findings: summary.findings,
+        groups: summary.groups,
+        stats: summary.stats,
+      });
+    }
+  });
+
+  it("validates maxGroups bounds and exposes no workspace or user input", async () => {
+    const tools = await createChatTools({
+      lane: "gtm",
+      profileStore: memoryProfileStore,
+      problemFindings: vi.fn(async () => summary),
+    });
+    const selected = tools.problem_findings as unknown as {
+      inputSchema?: {
+        shape?: Record<string, unknown>;
+        safeParse: (value: unknown) => { success: boolean };
+      };
+    };
+    expect(Object.keys(selected.inputSchema?.shape ?? {})).toEqual([
+      "maxGroups",
+    ]);
+    expect(selected.inputSchema?.safeParse({}).success).toBe(true);
+    expect(selected.inputSchema?.safeParse({ maxGroups: 1 }).success).toBe(true);
+    expect(selected.inputSchema?.safeParse({ maxGroups: 10 }).success).toBe(
+      true,
+    );
+    expect(selected.inputSchema?.safeParse({ maxGroups: 0 }).success).toBe(
+      false,
+    );
+    expect(selected.inputSchema?.safeParse({ maxGroups: 11 }).success).toBe(
+      false,
+    );
+    expect(selected.inputSchema?.safeParse({ maxGroups: 1.5 }).success).toBe(
+      false,
+    );
+  });
+
+  it("uses the default workspace findings service in memory mode", async () => {
+    vi.stubEnv("VANTAGE_BACKEND", "memory");
+    const tools = await createChatTools({
+      lane: "gtm",
+      profileStore: memoryProfileStore,
+      approvalStore: memoryApprovalStore,
+    });
+    const devContext = {
+      workspaceId: "00000000-0000-4000-8000-000000000001",
+      userId: "dev-user",
+    };
+
+    const result = await runTool(
+      tools,
+      "problem_findings",
+      {},
+      { toolCallId: "call-pf", messages: [], context: devContext },
+    );
+
+    expect(result).toMatchObject({
+      findings: expect.any(String),
+      groups: expect.any(Array),
+      stats: expect.any(Object),
+    });
+    expect((result as { findings: string }).findings).toContain(
+      "Recurring problem:",
+    );
+    vi.unstubAllEnvs();
+  });
+
+  it("maps failures to a safe fixed error without leaking details", async () => {
+    const problemFindings = vi.fn(async () => {
+      throw new Error("raw database details and secret");
+    });
+    const tools = await createChatTools({
+      lane: "gtm",
+      profileStore: memoryProfileStore,
+      problemFindings,
+    });
+
+    const result = await runTool(tools, "problem_findings", {});
+
+    expect(result).toEqual({ error: "Could not load problem findings." });
+    expect(JSON.stringify(result)).not.toContain("raw database");
+  });
+
+  it("fails safely without a tool context and never calls the loader", async () => {
+    const problemFindings = vi.fn(async () => summary);
+    const tools = await createChatTools({
+      lane: "gtm",
+      profileStore: memoryProfileStore,
+      problemFindings,
+    });
+
+    const result = await runTool(
+      tools,
+      "problem_findings",
+      {},
+      { toolCallId: "call-pf", messages: [] },
+    );
+
+    expect(problemFindings).not.toHaveBeenCalled();
+    expect(result).toEqual({ error: "Could not load problem findings." });
+  });
+});
+
 describe("createChatToolApproval", () => {
   async function buildApprovalConfig(
     overrides: {
@@ -428,6 +581,7 @@ describe("createChatToolApproval", () => {
     );
     expect(approval.save_workspace_profile).toBe("not-applicable");
     expect(approval.retrieve_workspace_knowledge).toBe("not-applicable");
+    expect(approval.problem_findings).toBe("not-applicable");
 
     expect(planSeoResearchMock).toHaveBeenCalledWith(
       {
@@ -457,6 +611,7 @@ describe("createChatToolApproval", () => {
   it("marks non-billable tools not-applicable and omits seo_research on non-SEO lanes", async () => {
     const { approval } = await buildApprovalConfig({ lane: "gtm" });
     expect(approval).toEqual({
+      problem_findings: "not-applicable",
       save_workspace_profile: "not-applicable",
       retrieve_workspace_knowledge: "not-applicable",
     });
@@ -831,6 +986,7 @@ describe("tool registration by lane", () => {
         retrieve: vi.fn(async () => retrievalOk),
       });
       expect(Object.keys(tools).sort()).toEqual([
+        "problem_findings",
         "retrieve_workspace_knowledge",
         "save_workspace_profile",
       ]);
@@ -846,6 +1002,7 @@ describe("tool registration by lane", () => {
       retrieve: vi.fn(async () => retrievalOk),
     });
     expect(Object.keys(tools).sort()).toEqual([
+      "problem_findings",
       "retrieve_workspace_knowledge",
       "save_workspace_profile",
       "seo_research",

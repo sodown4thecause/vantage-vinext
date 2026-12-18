@@ -17,6 +17,10 @@ import {
 import type { ChatLane } from "./message-store";
 import { cleanProfilePatch } from "./profile";
 import { getProfileStore, type ProfileStore } from "./profile-store";
+import {
+  getProblemFindingSummary,
+  type ProblemFindingSummary,
+} from "@/lib/workspace/problem-findings";
 
 export const chatToolContextSchema = z.object({
   workspaceId: z.uuid(),
@@ -30,12 +34,18 @@ export type RetrieveWorkspaceKnowledge = (input: {
   limit?: number;
 }) => Promise<RetrievalResult>;
 
+export type LoadProblemFindingSummary = (
+  workspaceId: string,
+  options?: { maxGroups?: number },
+) => Promise<ProblemFindingSummary>;
+
 export type CreateChatToolsInput = {
   lane: ChatLane;
   profileStore?: ProfileStore;
   approvalStore?: ApprovalStore;
   retrieve?: RetrieveWorkspaceKnowledge;
   seoDeps?: SeoApprovalDeps;
+  problemFindings?: LoadProblemFindingSummary;
 };
 
 export type SeoResearchApprovalFunction = (
@@ -103,6 +113,7 @@ export function isToolApprovalReplay(
 export type ChatToolApproval = {
   save_workspace_profile?: ToolApprovalStatus;
   retrieve_workspace_knowledge?: ToolApprovalStatus;
+  problem_findings?: ToolApprovalStatus;
   seo_research?: SeoResearchApprovalFunction;
 };
 
@@ -123,6 +134,9 @@ export function createChatToolApproval(
   }
   if (input.tools.retrieve_workspace_knowledge) {
     rules.retrieve_workspace_knowledge = "not-applicable";
+  }
+  if (input.tools.problem_findings) {
+    rules.problem_findings = "not-applicable";
   }
   if (!input.tools.seo_research) return rules;
   const approvalStore = input.approvalStore ?? getApprovalStore();
@@ -153,6 +167,10 @@ export async function createChatTools(
 ): Promise<ToolSet> {
   const profileStore = input.profileStore ?? getProfileStore();
   const retrieve = input.retrieve ?? defaultRetrieve;
+  const loadProblemFindings: LoadProblemFindingSummary =
+    input.problemFindings ??
+    ((workspaceId, options) =>
+      getProblemFindingSummary(workspaceId, options ?? {}));
   const tools: ToolSet = {
     save_workspace_profile: tool({
       description:
@@ -207,6 +225,31 @@ export async function createChatTools(
             reason: "retrieval_error",
             error: "Could not retrieve workspace knowledge.",
           };
+        }
+      },
+    }),
+    problem_findings: tool({
+      description:
+        "Consolidate recurring problems from this workspace's collected conversations. Returns bounded findings, grouped summaries and counts; deterministic and workspace-scoped. Use when asked about recurring or consolidated problems across threads.",
+      contextSchema: chatToolContextSchema,
+      inputSchema: z.object({
+        maxGroups: z.number().int().min(1).max(10).optional(),
+      }),
+      execute: async (args, options) => {
+        try {
+          const summary = await loadProblemFindings(
+            options.context.workspaceId,
+            args.maxGroups !== undefined
+              ? { maxGroups: args.maxGroups }
+              : {},
+          );
+          return {
+            findings: summary.findings,
+            groups: summary.groups,
+            stats: summary.stats,
+          };
+        } catch {
+          return { error: "Could not load problem findings." };
         }
       },
     }),

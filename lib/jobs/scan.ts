@@ -7,6 +7,11 @@ import type { CollectorDeps } from "@/lib/collectors/types";
 import { getDb } from "@/lib/db/client";
 import { scanRuns, workspaces } from "@/lib/db/schema";
 import { planQueue, type QueuePlan } from "@/lib/jobs/queue";
+import type {
+  ProblemPipelineDeps,
+  ProblemPipelineGroupResult,
+  ProblemPipelinePlan,
+} from "@/lib/queue/problem-pipeline";
 import {
   isPaidCollector,
   loadWatchlist,
@@ -37,6 +42,9 @@ export type ScanExecution = {
     queue: QueuePlan["items"];
     isolated: QueuePlan["isolated"];
     failures: string[];
+    problemFindings?: string;
+    problemPlan?: ProblemPipelinePlan;
+    problemGroups?: ProblemPipelineGroupResult[];
   };
 };
 
@@ -60,6 +68,7 @@ export type ExecuteScanDeps = {
   runs?: RunStore;
   collectorDeps?: CollectorDeps;
   now?: () => Date;
+  problemAnalysis?: ProblemPipelineDeps;
 };
 
 export type ScanJobOutcome =
@@ -308,6 +317,9 @@ export async function executeScan(
       profile: watchlist.profile,
       now,
       ...(deps.collectorDeps ? { collectorDeps: deps.collectorDeps } : {}),
+      ...(deps.problemAnalysis
+        ? { problemAnalysis: deps.problemAnalysis }
+        : {}),
     },
   );
 
@@ -329,6 +341,11 @@ export async function executeScan(
       queue: plan.items,
       isolated: plan.isolated,
       failures: result.failures,
+      ...(result.problemFindings !== undefined
+        ? { problemFindings: result.problemFindings }
+        : {}),
+      ...(result.problemPlan ? { problemPlan: result.problemPlan } : {}),
+      ...(result.problemGroups ? { problemGroups: result.problemGroups } : {}),
     },
   };
 }

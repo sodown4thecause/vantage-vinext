@@ -65,4 +65,12 @@ describe("buildChatSystemPrompt", () => {
     expect(prompt).toContain("retrieve_workspace_knowledge");
     expect(prompt.toLowerCase()).toContain("evidence");
   });
+
+  it("names problem_findings on every lane for consolidated recurring-problem questions", () => {
+    for (const lane of ["gtm", "seo", "geo", "content"] as const) {
+      const prompt = buildChatSystemPrompt({ lane, profile });
+      expect(prompt, lane).toContain("problem_findings");
+      expect(prompt.toLowerCase(), lane).toContain("recurring");
+    }
+  });
 });

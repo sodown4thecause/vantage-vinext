@@ -101,6 +101,9 @@ describe("the executable scan path", () => {
     ]);
     expect(queue.every((item) => item.mocked && item.provider === "fixture")).toBe(true);
     expect(queue[0]?.postedAt).toBe(new Date(queue[0]!.postedAt).toISOString());
+    expect(result.detail?.problemPlan?.workspaceId).toBe(job.workspaceId);
+    expect(result.detail?.problemFindings).toEqual(expect.any(String));
+    expect(result.detail?.problemGroups).toEqual(expect.any(Array));
   });
 
   it("replays the same run without duplicating a thread", async () => {

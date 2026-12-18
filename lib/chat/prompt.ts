@@ -32,6 +32,8 @@ export function buildChatSystemPrompt(input: BuildChatSystemPromptInput): string
     LANE_INSTRUCTIONS[input.lane],
     "",
     "Retrieval and honesty: Use retrieve_workspace_knowledge when an answer depends on this workspace's knowledge base. Cite retrieved passages using their citations. If retrieval is refused or there is not enough evidence, say you do not have enough evidence instead of answering from memory; never invent facts, figures, or sources.",
+    "",
+    "Recurring problems: Use problem_findings when the user asks about consolidated recurring problems or repeated patterns across this workspace's collected conversations. Report only the counts, groups and links the tool returns, and say plainly when there are none.",
   ];
 
   if (!isProfileComplete(input.profile)) {
