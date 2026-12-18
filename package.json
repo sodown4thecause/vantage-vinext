@@ -68,6 +68,9 @@
     "test:smoke": "SMOKE=1 vitest run test/parity-live.smoke.test.ts",
     "test:e2e": "pnpm build && playwright test",
     "eval:offline": "tsx scripts/eval/offline.ts",
+    "eval:benchmark:validate": "tsx scripts/eval/benchmark-manifest.ts validate",
+    "eval:benchmark:coverage": "tsx scripts/eval/benchmark-manifest.ts coverage",
+    "eval:benchmark:freeze": "tsx scripts/eval/benchmark-manifest.ts freeze",
     "eval:blind:audit": "tsx scripts/eval/blind-benchmark.ts audit",
     "eval:blind:pack": "tsx scripts/eval/blind-benchmark.ts pack",
     "eval:blind:score": "tsx scripts/eval/blind-benchmark.ts score"

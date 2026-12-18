@@ -87,4 +87,17 @@ describe("pinned migration 0008 chat schema", () => {
       /FOREIGN KEY \("workspace_id"\) REFERENCES "public"\."workspaces" \("id"\) ON DELETE cascade/,
     );
   });
+
+  it("keeps numeric migration prefixes unique across drizzle/ and drizzle/pending/", () => {
+    const rootDir = path.join(process.cwd(), "drizzle");
+    const pendingDir = path.join(rootDir, "pending");
+    const sqlFiles = [
+      ...fs.readdirSync(rootDir).filter((file) => file.endsWith(".sql")),
+      ...fs.readdirSync(pendingDir).filter((file) => file.endsWith(".sql")),
+    ];
+    const prefixes = sqlFiles.map((file) => file.match(/^(\d+)_/)?.[1] ?? file);
+    expect(new Set(prefixes).size, `duplicate migration prefix in: ${sqlFiles.join(", ")}`).toBe(
+      prefixes.length,
+    );
+  });
 });

@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, notInArray, sql } from "drizzle-orm";
 
 import type {
   ClusterCoherence,
@@ -125,6 +125,41 @@ function isoPublishedAt(value: Date | string | null): string | undefined {
   return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 }
 
+const NON_CONVERSATION_SOURCE_PREFIXES = [
+  "dataforseo:",
+  "seo:",
+  "geo:",
+] as const;
+
+const NON_CONVERSATION_SOURCES = new Set<string>([
+  "docs",
+  "doc",
+  "documentation",
+  "product-docs",
+  "kb",
+  "knowledge",
+  "changelog",
+  "pricing",
+  "website",
+  "note",
+  "upload",
+]);
+
+const NON_CONVERSATION_SOURCE_LIST = [...NON_CONVERSATION_SOURCES];
+
+/**
+ * Exclude non-conversation evidence rows (such as DataForSEO observations or
+ * first-party docs) before clustering community threads into recurring problems.
+ */
+export function isConversationEvidenceSource(source: string): boolean {
+  const normalized = (source ?? "").trim().toLowerCase();
+  if (!normalized) return false;
+  if (NON_CONVERSATION_SOURCES.has(normalized)) return false;
+  return !NON_CONVERSATION_SOURCE_PREFIXES.some((prefix) =>
+    normalized.startsWith(prefix),
+  );
+}
+
 /** Map one retained evidence row to a conversation with safe provenance only. */
 export function mapEvidenceRowToConversation(
   row: ProblemEvidenceRow,
@@ -145,6 +180,15 @@ export function mapEvidenceRowToConversation(
       mocked: source.toLowerCase() === "fixture",
     },
   };
+}
+
+/** Filter and map evidence rows so only community conversations enter clustering. */
+export function mapEvidenceRowsToConversations(
+  rows: readonly ProblemEvidenceRow[],
+): CollectedConversation[] {
+  return rows
+    .filter((row) => isConversationEvidenceSource(row.source))
+    .map(mapEvidenceRowToConversation);
 }
 
 function memoryProblemConversations(nowMs: number): CollectedConversation[] {
@@ -224,6 +268,7 @@ export async function loadProblemConversations(
   }
   if (!hasDatabaseUrl()) return [];
 
+  const normalizedSource = sql`lower(trim(${evidence.source}))`;
   const rows = await getDb()
     .select({
       source: evidence.source,
@@ -234,10 +279,19 @@ export async function loadProblemConversations(
       publishedAt: evidence.publishedAt,
     })
     .from(evidence)
-    .where(eq(evidence.workspaceId, workspaceId))
+    .where(
+      and(
+        eq(evidence.workspaceId, workspaceId),
+        sql`${normalizedSource} <> ''`,
+        sql`${normalizedSource} NOT LIKE 'dataforseo:%'`,
+        sql`${normalizedSource} NOT LIKE 'seo:%'`,
+        sql`${normalizedSource} NOT LIKE 'geo:%'`,
+        notInArray(normalizedSource, NON_CONVERSATION_SOURCE_LIST),
+      ),
+    )
     .orderBy(desc(evidence.createdAt))
     .limit(MAX_PROBLEM_EVIDENCE_ROWS);
-  return rows.map(mapEvidenceRowToConversation);
+  return mapEvidenceRowsToConversations(rows);
 }
 
 /** Run the deterministic pipeline (plus any injected seams) for a workspace. */

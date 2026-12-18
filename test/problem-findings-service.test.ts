@@ -7,8 +7,10 @@ import { DEV_WORKSPACE_ID } from "@/lib/workspace/access";
 import {
   MAX_PROBLEM_GROUP_FINDING_CHARS,
   getProblemFindingSummary,
+  isConversationEvidenceSource,
   loadProblemConversations,
   mapEvidenceRowToConversation,
+  mapEvidenceRowsToConversations,
   sourceTypeFromEvidence,
 } from "@/lib/workspace/problem-findings";
 
@@ -142,6 +144,84 @@ describe("source mapping helpers", () => {
     expect(mapped.author).toBeUndefined();
     expect(mapped.postedAt).toBeUndefined();
     expect(mapped.provenance.sourceType).toBe("web_search");
+  });
+
+  it("excludes non-conversation evidence sources such as DataForSEO and docs", () => {
+    for (const nonConversation of [
+      "dataforseo:serp",
+      "dataforseo:keyword_gap",
+      "DATAFORSEO:domain_rank",
+      "seo:audit",
+      "geo:baseline",
+      "docs",
+      "documentation",
+      "product-docs",
+      "kb",
+      "knowledge",
+      "changelog",
+      "pricing",
+      "website",
+      "note",
+      "upload",
+      "   ",
+    ]) {
+      expect(
+        isConversationEvidenceSource(nonConversation),
+        nonConversation,
+      ).toBe(false);
+    }
+
+    for (const community of [
+      "reddit",
+      "reddit-tinyfish",
+      "x",
+      "twitter",
+      "hacker-news",
+      "devto",
+      "stackoverflow",
+      "github-discussions",
+      "firecrawl",
+      "firecrawl-forum-sweep",
+      "crawl4ai",
+      "web_search",
+      "crawler",
+      "fixture",
+    ]) {
+      expect(isConversationEvidenceSource(community), community).toBe(true);
+    }
+  });
+
+  it("drops non-conversation evidence rows before problem clustering", () => {
+    const conversations = mapEvidenceRowsToConversations([
+      {
+        source: "dataforseo:serp",
+        url: "https://contextfor.dev",
+        author: null,
+        title: "DataForSEO serp observation",
+        body: "Top 10 results for nextjs monitoring",
+        publishedAt: NOW,
+      },
+      {
+        source: "docs",
+        url: "https://contextfor.dev/docs/install",
+        author: null,
+        title: "Install guide",
+        body: "Run pnpm install",
+        publishedAt: NOW,
+      },
+      {
+        source: "reddit",
+        url: "https://reddit.com/r/nextjs/comments/1/oom",
+        author: "builder",
+        title: "Next.js build OOM on Node 20",
+        body: "Heap out of memory in Docker",
+        publishedAt: NOW,
+      },
+    ]);
+
+    expect(conversations).toHaveLength(1);
+    expect(conversations[0]?.url).toBe("https://reddit.com/r/nextjs/comments/1/oom");
+    expect(conversations[0]?.provenance.sourceType).toBe("reddit");
   });
 });
 

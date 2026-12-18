@@ -50,6 +50,26 @@ export function gtmSubredditPackage(subreddits: string[]): ForumPackage {
   return { id: "gtm-subreddits", label: "GTM tracked subreddits", includeDomains: ["reddit.com"], subreddits: tracked };
 }
 
+/** Prioritized developer subreddits for fresh Client Zero discovery sweeps. */
+export const CLIENT_ZERO_DEVELOPER_SUBREDDITS = [
+  "nextjs",
+  "webdev",
+  "devops",
+  "LocalLLaMA",
+  "selfhosted",
+  "CloudFlare",
+  "vibecoding",
+  "AI_Agents",
+] as const;
+
+/** Opt-in developer subreddit package; kept outside DEFAULT_FORUM_PACKAGES. */
+export const CLIENT_ZERO_SUBREDDIT_PACKAGE: ForumPackage = {
+  id: "client-zero-dev-subreddits",
+  label: "Client Zero prioritized developer subreddits",
+  includeDomains: ["reddit.com"],
+  subreddits: [...CLIENT_ZERO_DEVELOPER_SUBREDDITS],
+};
+
 /** Packages swept by default when a source does not narrow the set. */
 export const DEFAULT_FORUM_PACKAGES: ForumPackage[] = [DEV_FORUM_PACKAGE, AI_FORUM_PACKAGE];
 
