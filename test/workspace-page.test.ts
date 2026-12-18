@@ -16,7 +16,8 @@ describe("workspace console page", () => {
     });
     const html = renderToStaticMarkup(element);
     expect(html).toContain('aria-label="Workspace chat"');
-    expect(html).toContain("Ask the GTM workspace");
+    expect(html).toContain('placeholder="Ask anything..."');
+    expect(html).toContain("Message the GTM workspace");
     expect(html).toContain("Send");
   });
 

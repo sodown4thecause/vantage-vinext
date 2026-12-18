@@ -15,6 +15,7 @@ import {
   toolStatusLines,
 } from "@/lib/chat/messages";
 import type { ChatLane } from "@/lib/chat/message-store";
+import { WorkspaceMark } from "@/components/workspace-mark";
 
 const ROLE_LABELS: Record<UIMessage["role"], string> = {
   user: "You",
@@ -65,62 +66,26 @@ export function WorkspaceChat({
     );
   }
 
-  return (
-    <section className="flex flex-col gap-4" aria-label="Workspace chat">
-      {messages.length === 0 ? (
-        <p className="text-sm text-slate-600">
-          Ask about this workspace to get started.
-        </p>
-      ) : (
-        <ol className="flex flex-col gap-3" aria-label="Chat messages">
-          {messages.map((message) => {
-            const text = extractUIMessageText(message);
-            const statuses = toolStatusLines(message.parts);
-            return (
-              <li
-                key={message.id}
-                className={[
-                  "rounded-lg border p-4 text-sm",
-                  message.role === "user"
-                    ? "border-slate-300 bg-white"
-                    : "border-slate-200 bg-slate-100",
-                ].join(" ")}
-              >
-                <p className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">
-                  {ROLE_LABELS[message.role] ?? message.role}
-                </p>
-                {text ? (
-                  <p className="whitespace-pre-wrap text-slate-900">{text}</p>
-                ) : null}
-                {statuses.map((line, index) => (
-                  <p
-                    key={`${message.id}-tool-${index}-${line}`}
-                    className="mt-1 text-xs text-slate-600"
-                  >
-                    {line}
-                  </p>
-                ))}
-              </li>
-            );
-          })}
-        </ol>
-      )}
-
+  const composer = (
+    <div className="flex w-full flex-col gap-2">
       {status === "submitted" ? (
-        <p className="text-xs text-slate-500" aria-live="polite">
+        <p className="px-1 text-xs text-neutral-500" aria-live="polite">
           Sending…
         </p>
       ) : null}
 
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="px-1 text-sm text-red-600">
           Message failed to send. Please try again.
         </p>
       ) : null}
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-2">
-        <label htmlFor={inputId} className="text-sm font-medium text-slate-700">
-          Message
+      <form
+        onSubmit={handleSubmit}
+        className="relative rounded-2xl border border-neutral-200 bg-white shadow-[0_2px_16px_rgba(0,0,0,0.05)] transition-colors focus-within:border-neutral-300"
+      >
+        <label htmlFor={inputId} className="sr-only">
+          Message the {lane.toUpperCase()} workspace
         </label>
         <textarea
           id={inputId}
@@ -128,19 +93,80 @@ export function WorkspaceChat({
           onChange={(event) => setInput(event.target.value)}
           rows={3}
           disabled={isStreaming}
-          placeholder={`Ask the ${lane.toUpperCase()} workspace`}
-          className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 disabled:bg-slate-100"
+          placeholder="Ask anything..."
+          className="min-h-[96px] w-full resize-none rounded-2xl bg-transparent px-4 py-3.5 pr-14 text-[15px] leading-6 text-neutral-950 placeholder:text-neutral-400 focus:outline-none disabled:text-neutral-400 sm:px-5"
         />
-        <div className="flex justify-end">
-          <button
-            type="submit"
-            disabled={isStreaming || input.trim().length === 0}
-            className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 disabled:bg-slate-400"
+        <button
+          type="submit"
+          disabled={isStreaming || input.trim().length === 0}
+          className="absolute bottom-3 right-3 flex h-9 w-9 items-center justify-center rounded-full bg-neutral-900 text-white transition-colors hover:bg-neutral-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-offset-2 disabled:bg-neutral-200 disabled:text-neutral-400"
+        >
+          <span className="sr-only">Send</span>
+          <svg
+            viewBox="0 0 16 16"
+            fill="none"
+            aria-hidden="true"
+            className="h-4 w-4"
           >
-            Send
-          </button>
-        </div>
+            <path
+              d="M8 13V3M8 3 4 7M8 3l4 4"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
       </form>
+    </div>
+  );
+
+  return (
+    <section className="flex flex-1 flex-col" aria-label="Workspace chat">
+      {messages.length === 0 ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-8 py-8">
+          <WorkspaceMark className="h-12 w-12 text-neutral-950" />
+          <div className="w-full max-w-2xl">{composer}</div>
+        </div>
+      ) : (
+        <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4">
+          <ol className="flex flex-col gap-4" aria-label="Chat messages">
+            {messages.map((message) => {
+              const text = extractUIMessageText(message);
+              const statuses = toolStatusLines(message.parts);
+              const isUser = message.role === "user";
+              return (
+                <li
+                  key={message.id}
+                  className={
+                    isUser
+                      ? "ml-auto max-w-[85%] rounded-2xl bg-white px-4 py-2.5 text-sm leading-6 text-neutral-950 shadow-sm ring-1 ring-neutral-200/70"
+                      : "max-w-full text-sm leading-7 text-neutral-800"
+                  }
+                >
+                  {text ? (
+                    <p className="whitespace-pre-wrap">
+                      <span className="sr-only">
+                        {ROLE_LABELS[message.role] ?? message.role}:{" "}
+                      </span>
+                      {text}
+                    </p>
+                  ) : null}
+                  {statuses.map((line, index) => (
+                    <p
+                      key={`${message.id}-tool-${index}-${line}`}
+                      className="mt-1 text-xs text-neutral-500"
+                    >
+                      {line}
+                    </p>
+                  ))}
+                </li>
+              );
+            })}
+          </ol>
+          <div className="sticky bottom-0 mt-auto bg-[#f7f7f8] pt-2">{composer}</div>
+        </div>
+      )}
     </section>
   );
 }

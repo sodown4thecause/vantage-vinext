@@ -51,6 +51,22 @@ describe("WorkspaceFrame", () => {
     }
   });
 
+  it("renders the Eve-style shell with brand, new session, lane nav and home links", async () => {
+    const { WorkspaceFrame } = await import("@/components/workspace-frame");
+    const html = renderToStaticMarkup(
+      createElement(WorkspaceFrame, {
+        workspaceId: DEV_WORKSPACE_ID,
+        active: "gtm",
+        children: null,
+      }),
+    );
+    expect(html).toContain("contextfor.dev");
+    expect(html).toContain("New session");
+    expect(html).toContain('aria-label="Workspace lanes"');
+    expect(html).toContain("<svg");
+    expect(anchors(html).some((tag) => tag.includes('href="/"'))).toBe(true);
+  });
+
   it("keeps the main landmark focusable for the skip link", async () => {
     const { WorkspaceFrame } = await import("@/components/workspace-frame");
     const html = renderToStaticMarkup(
@@ -79,7 +95,7 @@ describe("workspace lane pages", () => {
     );
     expect(html).toContain("SEO");
     expect(html).toContain("Workspace chat");
-    expect(html).toContain("Ask the SEO workspace");
+    expect(html).toContain("Message the SEO workspace");
 
     const denied = renderToStaticMarkup(
       await SeoPage({
@@ -97,13 +113,13 @@ describe("workspace lane pages", () => {
       await GeoPage({ searchParams: Promise.resolve({ workspaceId: DEV_WORKSPACE_ID }) }),
     );
     expect(geo).toContain("GEO");
-    expect(geo).toContain("Ask the GEO workspace");
+    expect(geo).toContain("Message the GEO workspace");
 
     const content = renderToStaticMarkup(
       await ContentPage({ searchParams: Promise.resolve({ workspaceId: DEV_WORKSPACE_ID }) }),
     );
     expect(content).toContain("Content");
-    expect(content).toContain("Ask the CONTENT workspace");
+    expect(content).toContain("Message the CONTENT workspace");
   });
 
   it("redirects instead of throwing when workspaceId is invalid or repeated", async () => {
@@ -128,7 +144,7 @@ describe("workspace lane pages", () => {
         }),
       }),
     );
-    expect(html).toContain("Ask the SEO workspace");
+    expect(html).toContain("Message the SEO workspace");
   });
 
   it("tolerates surrounding whitespace in a single workspaceId value", async () => {
@@ -138,6 +154,6 @@ describe("workspace lane pages", () => {
         searchParams: Promise.resolve({ workspaceId: `  ${DEV_WORKSPACE_ID} ` }),
       }),
     );
-    expect(html).toContain("Ask the SEO workspace");
+    expect(html).toContain("Message the SEO workspace");
   });
 });
