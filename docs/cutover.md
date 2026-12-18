@@ -105,7 +105,7 @@ Client: `lib/db/client.ts` — `drizzle-orm/neon-http` + `@neondatabase/serverle
 | Follow-ups | `followup_watches` (649) | ✅ journaled 0007 (approved 18 Dec 2026) |
 | Chat | `workspace_messages` (678), `workspace_chat_approvals` (696); `workspace_context` gains `website`, `communities`, `market` | ✅ journaled 0008 (approved 18 Dec 2026) |
 
-**Approval path for pending SQL (completed 18 Dec 2026):** the founder approved the specific SQL files → `0004_exemplars`, `0005_learning`, `0006_workspace_ledger`, `0007_followups` and `0008_chat` moved from `drizzle/pending/` into the journaled `drizzle/` folder and `drizzle/meta/_journal.json` → `test/00-db-migration.test.ts` migrates from empty through all nine and asserts the new tables. Verified on a disposable `pgvector/pgvector:pg18` behind the CI local Neon proxy: nine migrations applied, 24 `public` tables, the three new `workspace_context` columns, 84/84 db-lane tests. `test/approved-migrations-neon-stores.test.ts` writes to and reads back each of the exemplar, ledger, chat-message and chat-approval stores against the real tables (and fails against the pre-approval schema). **Still outstanding:** (1) applying the journal to the staging and then the production database — founder-only, not done by that change; (2) Neon implementations for the learning engine (`lib/learning/engine.ts`), the follow-up store (`lib/followup/store.ts`) and the brief-experiments harness, which stay memory-only, so the follow-ups and learning APIs still **fail closed with 500** on a non-memory backend.
+**Approval path for pending SQL (completed 18 Dec 2026):** the founder approved the specific SQL files → `0004_exemplars`, `0005_learning`, `0006_workspace_ledger`, `0007_followups` and `0008_chat` moved from `drizzle/pending/` into the journaled `drizzle/` folder and `drizzle/meta/_journal.json` → `test/00-db-migration.test.ts` migrates from empty through all nine and asserts the new tables. Verified on a disposable `pgvector/pgvector:pg18` behind the CI local Neon proxy: nine migrations applied, 24 `public` tables, the three new `workspace_context` columns, 84/84 db-lane tests. `test/approved-migrations-neon-stores.test.ts` writes to and reads back each of the exemplar, ledger, chat-message and chat-approval stores against the real tables (and fails against the pre-approval schema). **Still outstanding:** (1) applying the journal to the staging and then the production database — founder-only, not done by that change, but rehearsed on a Neon child branch of staging on 18 Dec 2026 (rehearsal record in section 5); (2) Neon implementations for the learning engine (`lib/learning/engine.ts`), the follow-up store (`lib/followup/store.ts`) and the brief-experiments harness, which stay memory-only, so the follow-ups and learning APIs still **fail closed with 500** on a non-memory backend.
 
 Consequence for staging: the 8 Dec smoke run exercises only the 16 tables journaled at the time (auth → workspace → evidence → scan); a fresh database migrated from the current journal has 24. Ledger, exemplars and follow-ups were recorded red in the sheet from that run and are owned by the approval recorded above. #84 owns the existing-account inventory over the approved auth/workspace/artifact tables.
 
@@ -164,17 +164,24 @@ Manual scan cap for this run: **one** permitted scan, decided up front. Any seco
 
 > **Credentials precondition:** `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `STAGING_DATABASE_URL` must be injected into the environment (secrets, never written to the repo). Every `<>` below is filled from them or from the staging account.
 
-**Step 0 — Apply migrations to the staging DB (only the 16 journaled tables exist afterwards):**
+**Step 0 — Apply migrations to the staging DB:**
 
 ```sh
-DATABASE_URL="$STAGING_DATABASE_URL" corepack pnpm exec tsx -e '
+DATABASE_URL="$STAGING_DATABASE_URL" pnpm exec tsx -e '
 import { drizzle } from "drizzle-orm/neon-http";
 import { migrate } from "drizzle-orm/neon-http/migrator";
-await migrate(drizzle(process.env.DATABASE_URL!), { migrationsFolder: "./drizzle" });
-console.log("journaled migrations applied");'
+const run = async () => {
+  await migrate(drizzle(process.env.DATABASE_URL!), { migrationsFolder: "./drizzle" });
+  console.log("journaled migrations applied");
+};
+run().catch((e) => { console.error(e); process.exit(1); });'
 ```
 
-Expected: `journaled migrations applied`, exit 0. Confirm scope: `select tablename from pg_tables where schemaname='public' order by 1;` must list the 16 journaled tables and **not** `exemplars`, `learning_*`, `workspace_ledger`, `followup_watches`.
+`tsx -e` compiles as CommonJS, so a top-level `await migrate(...)` fails before anything reaches the database (`Top-level await is currently not supported with the "cjs" output format`); the call has to sit inside an async function. Expected: `journaled migrations applied`, exit 0. On an empty database confirm scope: `select count(*) from drizzle.__drizzle_migrations;` → 9, and `select tablename from pg_tables where schemaname='public' order by 1;` → 24 tables (0000–0008). Until 18 Dec 2026 this step produced only the 16 tables of 0000–0003.
+
+> **Rehearsal record (18 Dec 2026, founder-approved):** the staging database is Neon project `context` — its `production` branch, database `neondb` (confirmed by Liam). At that time it held only the `neon_auth` schema: no application migration had ever been applied, so the full journal is what staging needs. The journal was applied to a child branch, `migrate-0000-0008-test-20261218` (`br-summer-forest-bcuxh31f`), **not to staging**: 9 migrations, 24 `public` tables, pgvector present, the three new `workspace_context` columns, the 9 `neon_auth` tables untouched, rerun a no-op, and `test/approved-migrations-neon-stores.test.ts` 4/4 against it. The `production` branch was left unchanged (0 `public` tables). Applying to staging itself has not been done.
+>
+> Observation for the founder to reconcile (read-only checks, 18 Dec 2026): the 8 Dec smoke's `smoke` workspace (`ae1cdb21-…`) is not in project `context`. It is in Neon project `vantage`, branch `main` (primary/default), database `neondb`, which also carries the previous app's 43 tables and its billing rows. So the 8 Dec `$STAGING_DATABASE_URL` targeted that branch, not "a fresh staging branch".
 
 **Step 1 — Rehearse the preflight (nothing built or deployed):**
 
