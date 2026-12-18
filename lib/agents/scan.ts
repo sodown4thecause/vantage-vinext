@@ -7,6 +7,7 @@ import {
   analyzeProblemThreads,
   type ProblemPipelineDeps,
 } from "@/lib/queue/problem-pipeline";
+import { resolveProblemRuntimeDeps } from "@/lib/queue/problem-runtime";
 import type { ProblemThreadInput } from "@/lib/queue/problem-groups";
 import {
   compareRanked,
@@ -87,7 +88,7 @@ async function problemFieldsFor(
         maxGroups: SCAN_PROBLEM_MAX_GROUPS,
         finding: { maxChars: SCAN_PROBLEM_FINDING_CHARS },
       },
-      deps.problemAnalysis,
+      resolveProblemRuntimeDeps(deps.problemAnalysis),
     );
     return {
       problemPlan: analysis.plan,

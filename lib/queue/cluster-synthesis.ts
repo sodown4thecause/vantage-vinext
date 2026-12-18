@@ -262,6 +262,18 @@ async function defaultSynthesize(
   }
 }
 
+/**
+ * Runtime adapter for callers that want the built-in Neon gateway synthesizer
+ * behind the pipeline's injectable `synthesize` seam. Resolving the model does
+ * not make a request; the first projection call does.
+ */
+export function createGatewayClusterSynthesizer(
+  deps: Pick<ClusterSynthesisDeps, "modelId" | "env"> = {},
+): SynthesizeClusterFn {
+  const modelId = resolveClusterModelId(deps.modelId, deps.env);
+  return (projection) => defaultSynthesize(projection, modelId);
+}
+
 /** Produce a recurring-problem title, summary and statement for one group. */
 export async function synthesizeProblemCluster(
   group: ProblemGroup,

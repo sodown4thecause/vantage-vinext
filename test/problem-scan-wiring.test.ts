@@ -110,6 +110,14 @@ describe("scan problem clustering wiring", () => {
     expect(replay.problemGroups).toEqual(first.problemGroups);
   });
 
+  it("wires runtime problem analysis into scans by default", async () => {
+    mockCollector([stripeReddit, stripeForum]);
+    const result = await runScan(request(), deps());
+
+    expect(result.problemPlan?.semanticStatus).toBeDefined();
+    expect(result.problemPlan?.semanticStatus?.threshold).toBeGreaterThan(0);
+  });
+
   it("uses injected problemAnalysis deps without live calls", async () => {
     const synthesize: SynthesizeClusterFn = vi.fn(async () => ({
       title: "Stripe webhook signature validation",

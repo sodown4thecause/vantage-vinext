@@ -73,7 +73,12 @@ export type ProblemPipelineDeps = {
   synthesize?: SynthesizeClusterFn;
   /** Injected decision callable used for coherence and opportunity checks. */
   decide?: DecideFn;
+  /** Legacy shared model override; prefer the specific ids below. */
   modelId?: string;
+  /** Optional chat model id for cluster synthesis (defaults to env/env gateway model). */
+  synthesisModelId?: string;
+  /** Optional decision model id for coherence/opportunity (defaults to decision env/default). */
+  decisionModelId?: string;
   coherenceThreshold?: number;
   opportunityThreshold?: number;
   env?: NeonGatewayEnv;
@@ -172,7 +177,7 @@ export async function analyzeProblemThreads(
       try {
         synthesis = await synthesizeProblemCluster(group, {
           synthesize: deps.synthesize,
-          modelId: deps.modelId,
+          modelId: deps.synthesisModelId ?? deps.modelId,
           env: deps.env,
         });
       } catch {
@@ -186,7 +191,7 @@ export async function analyzeProblemThreads(
       try {
         coherence = await assessClusterCoherence(group, {
           decide: deps.decide,
-          modelId: deps.modelId,
+          modelId: deps.decisionModelId ?? deps.modelId,
           threshold: deps.coherenceThreshold,
         });
       } catch {
@@ -200,7 +205,7 @@ export async function analyzeProblemThreads(
       try {
         opportunity = await assessClusterOpportunity(group, {
           decide: deps.decide,
-          modelId: deps.modelId,
+          modelId: deps.decisionModelId ?? deps.modelId,
           threshold: deps.opportunityThreshold,
         });
       } catch {

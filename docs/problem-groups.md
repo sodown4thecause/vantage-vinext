@@ -151,17 +151,33 @@ make no live model calls in tests or by default in the offline suite.
   to the deterministic groups. With no injected deps it makes no network or
   model calls; model/embed failures are recorded as the modules' fixed safe
   errors without aborting other groups. Model state stays bounded through the
-  existing module projections.
+  existing module projections. `synthesisModelId` and `decisionModelId` let
+  callers keep the chat/context synthesis model and the small decision model
+  separate; legacy `modelId` remains the shared fallback.
+- **Runtime adapters** — `lib/queue/problem-runtime.ts`.
+  `createProblemRuntimeDeps()` / `resolveProblemRuntimeDeps()` build production
+  deps for the pipeline: `embed` always calls the existing Workers AI binding
+  via `embedTexts` (when the binding is absent the semantic module records an
+  honest `embedding_call_failed` degradation and keeps deterministic groups).
+  Cluster synthesis (`createGatewayClusterSynthesizer` in
+  `lib/queue/cluster-synthesis.ts`) and coherence/opportunity decisions use the
+  Neon AI Gateway only when `VANTAGE_PROBLEM_MODEL_ANALYSIS=true` (or a caller
+  injects `synthesize`/`decide`). Without the gate, no live synthesis or
+  decision call is made. Explicit caller/test deps override runtime defaults.
 - **Scan pipeline** — `runScan` (`lib/agents/scan.ts`) builds
   `ProblemThreadInput`s from its ranked conversations (`workspaceId`,
   resolution `"unknown"`, stored score) and attaches `problemPlan`,
   `problemGroups` and `problemFindings` to `ScanResult`, including on replay.
-  `ScanDeps.problemAnalysis` accepts `ProblemPipelineDeps`; scan analysis caps
-  groups at `SCAN_PROBLEM_MAX_GROUPS = 5` and per-group finding text at
+  `ScanDeps.problemAnalysis` accepts `ProblemPipelineDeps` overrides and is
+  merged over the runtime adapters; scan analysis caps groups at
+  `SCAN_PROBLEM_MAX_GROUPS = 5` and per-group finding text at
   `SCAN_PROBLEM_FINDING_CHARS = 1,200`. `executeScan` (`lib/jobs/scan.ts`)
-  forwards it and puts only bounded summaries in `ScanExecution.detail`
-  (`problemFindings` plus minimal `{ id, title, outcome, finding }` groups, no
-  full plan). Default scans stay deterministic with no live calls.
+  resolves the runtime env (Worker bindings over `process.env`) and
+  `GtmCollectorAgent.runScan` (`lib/agents/gtm-collector.ts`) passes its
+  filtered Worker env, so both the queue/workflow executor and DO path reach
+  semantic merging without tests making live calls. `executeScan` puts only
+  bounded summaries in `ScanExecution.detail` (`problemFindings` plus minimal
+  `{ id, title, outcome, finding }` groups, no full plan).
 - **Workspace findings service** — `lib/workspace/problem-findings.ts`.
   `loadProblemConversations(workspaceId, deps?)` uses an injected loader when
   provided, a small relative-dated fixture in memory mode (only for
@@ -169,9 +185,10 @@ make no live model calls in tests or by default in the offline suite.
   `evidence` rows filtered by `workspace_id`, mapped to
   `CollectedConversation` with safe provenance (`provider` from `source`,
   `sourceType` heuristic for reddit/x/normal web, no metrics).
-  `getProblemFindingSummary(workspaceId, options?, deps?)` runs the pipeline
-  and returns `{ findings, groups, stats }`, defaulting omitted `maxGroups` to
-  `DEFAULT_MAX_FINDING_GROUPS = 5`, bounding each returned group `finding` to
+  `getProblemFindingSummary(workspaceId, options?, deps?)` resolves the runtime
+  adapters over `deps`, runs the pipeline and returns `{ findings, groups,
+  stats }`, defaulting omitted `maxGroups` to `DEFAULT_MAX_FINDING_GROUPS = 5`,
+  bounding each returned group `finding` to
   `MAX_PROBLEM_GROUP_FINDING_CHARS = 1,000`, and handling empty data with
   `No recurring problems found.`.
 - **Chat tool** — `problem_findings` is registered on every lane with
@@ -180,7 +197,10 @@ make no live model calls in tests or by default in the offline suite.
   `getProblemFindingSummary(options.context.workspaceId, { maxGroups })`, and
   returns `{ findings, groups, stats }` or a fixed safe error. Its approval
   status is `not-applicable`. The system prompt directs recurring-problem
-  questions to it.
+  questions to it. Because the service resolves the runtime adapters, chat
+  findings use semantic merge when Workers AI is bound, and use model
+  synthesis/coherence only when `VANTAGE_PROBLEM_MODEL_ANALYSIS=true`; without
+  the binding/gate they stay deterministic and degrade honestly.
 - **Eval/experiment seam** — all modules (and `lib/queue/index.ts`) export
   their types and functions for offline experiment runners. A runner can call
   `analyzeProblemThreads(threads, options, { embed, synthesize, decide,
@@ -222,10 +242,12 @@ bounds/trim. `test/problem-pipeline.test.ts` covers the deterministic path,
 optional filter, injected embed/synthesis/decide (per-group counts), bounded
 URL-free projections, safe errors, semantic fallback and empty input;
 `test/problem-scan-wiring.test.ts` covers scan attachment, replay, injection
-and empty scans; `test/problem-findings-service.test.ts` covers the memory
-fixture/workspace scope, injected loader, empty results, evidence mapping and
-injected deps; `test/chat-tools.test.ts` and `test/chat-prompt.test.ts` cover
-the `problem_findings` tool and prompt guidance. Tests inject fake
+and empty scans; `test/problem-findings-service.test.ts` and
+`test/problem-runtime.test.ts` cover the memory fixture/workspace scope,
+injected loader, empty results, evidence mapping, runtime adapter defaults,
+the opt-in model-analysis gate, override precedence and default workspace
+semantic embedding; `test/chat-tools.test.ts` and `test/chat-prompt.test.ts`
+cover the `problem_findings` tool and prompt guidance. Tests inject fake
 `embed`/`synthesize`/`decide` functions and make no live model calls.
 
 ```bash

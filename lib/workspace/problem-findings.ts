@@ -13,6 +13,10 @@ import {
   type ProblemPipelineDeps,
   type ProblemPipelineFilterOptions,
 } from "@/lib/queue/problem-pipeline";
+import {
+  readProblemRuntimeEnv,
+  resolveProblemRuntimeDeps,
+} from "@/lib/queue/problem-runtime";
 import { DEFAULT_MAX_FINDING_GROUPS } from "@/lib/queue/problem-finding";
 import type {
   ProblemGroupOutcome,
@@ -268,7 +272,7 @@ export async function getProblemFindingSummary(
         : {}),
       ...(options.filter ? { filter: options.filter } : {}),
     },
-    deps,
+    resolveProblemRuntimeDeps(deps, await readProblemRuntimeEnv()),
   );
 
   return {

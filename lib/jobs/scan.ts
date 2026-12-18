@@ -10,6 +10,10 @@ import { scanRuns, workspaces } from "@/lib/db/schema";
 import { planQueue, type QueuePlan } from "@/lib/jobs/queue";
 import type { ProblemPipelineDeps } from "@/lib/queue/problem-pipeline";
 import {
+  readProblemRuntimeEnv,
+  resolveProblemRuntimeDeps,
+} from "@/lib/queue/problem-runtime";
+import {
   isPaidCollector,
   loadWatchlist,
   type Watchlist,
@@ -305,6 +309,10 @@ export async function executeScan(
   }
 
   const now = deps.now ?? (() => new Date());
+  const problemAnalysis = resolveProblemRuntimeDeps(
+    deps.problemAnalysis,
+    await readProblemRuntimeEnv(),
+  );
   const result = await runScan(
     { workspaceId: job.workspaceId, operationId: job.runId, sources: runnable },
     {
@@ -313,9 +321,7 @@ export async function executeScan(
       profile: watchlist.profile,
       now,
       ...(deps.collectorDeps ? { collectorDeps: deps.collectorDeps } : {}),
-      ...(deps.problemAnalysis
-        ? { problemAnalysis: deps.problemAnalysis }
-        : {}),
+      problemAnalysis,
     },
   );
 

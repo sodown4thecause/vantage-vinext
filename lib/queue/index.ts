@@ -9,3 +9,4 @@ export * from "@/lib/queue/problem-finding";
 export * from "@/lib/queue/cluster-synthesis";
 export * from "@/lib/queue/cluster-opportunity";
 export * from "@/lib/queue/problem-pipeline";
+export * from "@/lib/queue/problem-runtime";
