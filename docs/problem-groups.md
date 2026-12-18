@@ -93,6 +93,45 @@ lives behind its own approval/spend gate.
    (`DEFAULT_MAX_FINDING_LINKS = 6`) and total chars
    (`DEFAULT_MAX_FINDING_CHARS = 4,000`), reporting how many real groups/links
    were omitted and marking explicit truncation.
+4. **Cluster synthesis & coherence** — `lib/queue/cluster-synthesis.ts`.
+   `synthesizeProblemCluster(group, deps?)` sends a bounded untrusted projection
+   (titles, shared topics, constraints, platform/resolution, capped threads and
+   chars; URLs, scores, usefulness, metrics and provider metadata excluded) to
+   an injectable `synthesize` or the default Neon gateway structured-output call
+   (`generateText` + `Output.object`, model `VANTAGE_CLUSTER_MODEL` falling back
+   to `chatModelId`). It returns `{ title, summary, problemStatement }` trimmed
+   and bounded; malformed output and provider errors yield the fixed safe error
+   `Cluster synthesis failed; no synthesis was produced.`
+   `assessClusterCoherence(group, deps?)` makes one boolean `decideQuestions`
+   call (`coherent`, default threshold `0.65`) over titles/constraints/platform
+   only, short-circuiting single-source groups to coherent without a call.
+   `synthesizeProblemGroups(groups, deps?)` maps per-group synthesis and
+   coherence and records fixed safe errors without aborting the batch.
+5. **Cluster opportunity/abstention** — `lib/queue/cluster-opportunity.ts`.
+   `assessClusterOpportunity(group, deps?)` makes one typed `decideQuestions`
+   boolean call (`alreadyAnswered`, `liveOpening`, `founderCanAdd`,
+   `concreteEvidence`; default threshold `0.5`) on bounded state excluding
+   popularity/usefulness metrics and URLs, then applies deterministic rules:
+   no independent sources → skip `no-concrete-opening` without a model call;
+   already answered → `already-answered`; no live opening →
+   `no-concrete-opening`; founder cannot add → `nothing-new-from-this-founder`;
+   thin evidence → `insufficient-evidence`; otherwise an eligible lead →
+   `pursue`, evidence links/alternatives → `research`, else skip
+   `no-concrete-opening`. HN research-only threads never become `pursue`.
+6. **Developer burden rubric** — `lib/verification/developer-burden.ts` and
+   `docs/developer-burden-rubric.md`. Exports the exact adapted rubric metadata
+   (purpose, Baltes/Cheong/Treude attribution, DOI source, CC BY 4.0 licence,
+   changes note, five `sourceCode`/`adaptedCheck` dimensions, assessment) and
+   `assessDeveloperBurden({ draft, evidence?, decide?, modelId? })`: one choice
+   `decideQuestions` call with all seven criteria (`none`/`unknown` included),
+   bounded trimmed draft (20,000 chars) and evidence (300 chars), one dimension
+   with confidence/probabilities/evidence/rationale and `rubricVersion`.
+   Diagnostic only: no summing, no authorship field or inference; refusals or
+   invalid answers return the fixed safe error
+   `Developer burden assessment failed; no dimension was produced.`
+
+All model-assisted modules accept injected `synthesize`/`decide` functions and
+make no live model calls in tests or by default in the offline suite.
 
 ## Tests
 
@@ -110,11 +149,21 @@ workspace isolation; semantic merge thresholds, average-linkage HAC, constraint
 veto, platform/workspace preservation, merge recomputation, deterministic
 ordering/ties, the 200-group cap and embedding-failure fallbacks; and finding
 formatting, HN research-only labels, empty results, link/group/character
-bounds. Tests inject fake `embed` functions and make no live model calls.
+bounds. `test/cluster-synthesis.test.ts` covers projection bounds/redaction,
+injected synthesis, default gateway call/model resolution, safe errors,
+coherence threshold flips, single-source short-circuit and batch results;
+`test/cluster-opportunity.test.ts` covers threshold flips, skip-reason mapping,
+no-source short-circuit, no-lead research/skip, HN research-only, metric
+exclusion and single decide call; `test/developer-burden.test.ts` covers exact
+rubric metadata, seven-criteria choice call, mapping/confidence/evidence
+bounds/rationale, none/unknown, safe errors, no authorship field and input
+bounds/trim. Tests inject fake `embed`/`synthesize`/`decide` functions and make
+no live model calls.
 
 ```bash
 pnpm exec vitest run test/problem-groups.test.ts test/five-signal-scorer.test.ts \
-  test/post-filter.test.ts test/semantic-clusters.test.ts test/problem-finding.test.ts
+  test/post-filter.test.ts test/semantic-clusters.test.ts test/problem-finding.test.ts \
+  test/cluster-synthesis.test.ts test/cluster-opportunity.test.ts test/developer-burden.test.ts
 ```
 
 Unverified: #146 shadow results are not present in this worktree, so the
