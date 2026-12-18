@@ -136,6 +136,26 @@ describe("assessDeveloperBurden", () => {
     expect(result).not.toHaveProperty("authorship");
   });
 
+  it("drops probability keys outside the seven rubric dimensions", async () => {
+    const decide = vi.fn<DecideFn>(async () => ({
+      answers: {
+        dimension: choice("reviewer-burden", {
+          "reviewer-burden": 0.7,
+          authorship: 0.9,
+          "made-up": 0.1,
+        }),
+      },
+    }));
+
+    const result = await assessDeveloperBurden({ draft: "A draft.", decide });
+
+    expect(result.dimension).toBe("reviewer-burden");
+    expect(result.confidence).toBe(0.7);
+    expect(Object.keys(result.probabilities)).toEqual(["reviewer-burden"]);
+    expect(result.probabilities).not.toHaveProperty("authorship");
+    expect(result.probabilities).not.toHaveProperty("made-up");
+  });
+
   it("supports none and unknown choices and missing probabilities safely", async () => {
     const decide = vi.fn<DecideFn>(async () => ({
       answers: { dimension: choice("unknown") },

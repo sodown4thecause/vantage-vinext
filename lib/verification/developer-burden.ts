@@ -136,15 +136,17 @@ function readDimension(answer: DecisionAnswer | undefined): BurdenDimension {
 
 function sanitizeProbabilities(value: unknown): Record<string, number> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const raw = value as Record<string, unknown>;
   const output: Record<string, number> = {};
-  for (const [key, raw] of Object.entries(value)) {
+  for (const key of BURDEN_DIMENSIONS) {
+    const entry = raw[key];
     if (
-      typeof raw === "number" &&
-      Number.isFinite(raw) &&
-      raw >= 0 &&
-      raw <= 1
+      typeof entry === "number" &&
+      Number.isFinite(entry) &&
+      entry >= 0 &&
+      entry <= 1
     ) {
-      output[key] = raw;
+      output[key] = entry;
     }
   }
   return output;
