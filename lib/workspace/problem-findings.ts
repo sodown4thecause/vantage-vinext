@@ -13,6 +13,7 @@ import {
   type ProblemPipelineDeps,
   type ProblemPipelineFilterOptions,
 } from "@/lib/queue/problem-pipeline";
+import { DEFAULT_MAX_FINDING_GROUPS } from "@/lib/queue/problem-finding";
 import type {
   ProblemGroupOutcome,
   ProblemGroupStats,
@@ -32,6 +33,8 @@ import { DEV_WORKSPACE_ID, memoryBackend } from "./access";
  */
 
 export const MAX_PROBLEM_EVIDENCE_ROWS = 100;
+/** Per-group finding text returned to chat/workspace callers stays bounded. */
+export const MAX_PROBLEM_GROUP_FINDING_CHARS = 1_000;
 
 export type ProblemConversationLoader = (
   workspaceId: string,
@@ -241,6 +244,7 @@ export async function getProblemFindingSummary(
 ): Promise<ProblemFindingSummary> {
   const now = options.now ?? deps.now?.().getTime() ?? Date.now();
   const profile = options.profile ?? deps.profile ?? { keywords: [] };
+  const maxGroups = options.maxGroups ?? DEFAULT_MAX_FINDING_GROUPS;
   const conversations = await loadProblemConversations(workspaceId, deps);
   const inputs: ProblemThreadInput[] = conversations.map((conversation) => ({
     workspaceId,
@@ -254,9 +258,8 @@ export async function getProblemFindingSummary(
       workspaceId,
       profile,
       now,
-      ...(options.maxGroups !== undefined
-        ? { maxGroups: options.maxGroups }
-        : {}),
+      maxGroups,
+      finding: { maxChars: MAX_PROBLEM_GROUP_FINDING_CHARS },
       ...(options.maxAgeHours !== undefined
         ? { maxAgeHours: options.maxAgeHours }
         : {}),

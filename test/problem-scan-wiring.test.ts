@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { runScan, type ScanDeps } from "@/lib/agents/scan";
+import {
+  SCAN_PROBLEM_FINDING_CHARS,
+  SCAN_PROBLEM_MAX_GROUPS,
+  runScan,
+  type ScanDeps,
+} from "@/lib/agents/scan";
 import { InMemoryConversationStore, InMemoryRunStore } from "@/lib/agents/store";
 import type { ScanRequest } from "@/lib/agents/types";
 import type { DecideFn, DecisionAnswer } from "@/lib/ai/decision";
@@ -138,6 +143,61 @@ describe("scan problem clustering wiring", () => {
     expect(result.problemFindings).toContain(
       "Recurring Stripe webhook signature validation failure.",
     );
+  });
+
+  it("caps problem groups and returned finding text on large scans", async () => {
+    const words = [
+      "xylophone",
+      "quokka",
+      "zephyr",
+      "vortex",
+      "nimbus",
+      "krypton",
+      "obsidian",
+      "cobalt",
+      "marigold",
+      "saffron",
+      "tundra",
+      "quartz",
+      "falcon",
+      "harbor",
+      "lantern",
+      "meadow",
+      "nebula",
+      "opal",
+      "prairie",
+      "ripple",
+      "summit",
+      "thistle",
+      "umber",
+      "velvet",
+    ];
+    const manyGroups = Array.from({ length: 8 }, (_, index) => {
+      const a = words[index * 3]!;
+      const b = words[index * 3 + 1]!;
+      const c = words[index * 3 + 2]!;
+      return conversation(
+        `https://forum.example.com/t/${a}-${index}`,
+        `${a} ${b}`,
+        `${a} ${b} ${c} ${a} ${b} ${c}`,
+      );
+    });
+    mockCollector(manyGroups);
+
+    const result = await runScan(request(), deps());
+
+    expect(result.problemPlan?.groups.length).toBeLessThanOrEqual(
+      SCAN_PROBLEM_MAX_GROUPS,
+    );
+    expect(result.problemGroups?.length).toBeLessThanOrEqual(
+      SCAN_PROBLEM_MAX_GROUPS,
+    );
+    for (const group of result.problemGroups ?? []) {
+      expect(group.finding.length).toBeLessThanOrEqual(
+        SCAN_PROBLEM_FINDING_CHARS,
+      );
+    }
+    expect(result.problemFindings?.length).toBeLessThanOrEqual(4_000);
   });
 
   it("keeps empty scans honest without inventing problem groups", async () => {

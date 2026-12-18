@@ -2,8 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { CollectedConversation } from "@/lib/collectors/types";
 import type { DecideFn, DecisionAnswer } from "@/lib/ai/decision";
+import { DEFAULT_MAX_FINDING_GROUPS } from "@/lib/queue/problem-finding";
 import { DEV_WORKSPACE_ID } from "@/lib/workspace/access";
 import {
+  MAX_PROBLEM_GROUP_FINDING_CHARS,
   getProblemFindingSummary,
   loadProblemConversations,
   mapEvidenceRowToConversation,
@@ -162,6 +164,91 @@ describe("getProblemFindingSummary", () => {
     expect(first.findings).toContain("Recurring problem:");
     expect(first.stats.read).toBeGreaterThanOrEqual(3);
     expect(second).toEqual(first);
+  });
+
+  it("caps groups and per-group finding text when maxGroups is omitted", async () => {
+    const words = [
+      "xylophone",
+      "quokka",
+      "zephyr",
+      "vortex",
+      "nimbus",
+      "krypton",
+      "obsidian",
+      "cobalt",
+      "marigold",
+      "saffron",
+      "tundra",
+      "quartz",
+      "falcon",
+      "harbor",
+      "lantern",
+      "meadow",
+      "nebula",
+      "opal",
+      "prairie",
+      "ripple",
+      "summit",
+      "thistle",
+      "umber",
+      "velvet",
+    ];
+    const manyGroups = Array.from({ length: 8 }, (_, index) => {
+      const a = words[index * 3]!;
+      const b = words[index * 3 + 1]!;
+      const c = words[index * 3 + 2]!;
+      return conversation(
+        `https://forum.example.com/t/${a}-${index}`,
+        `${a} ${b}`,
+        `${a} ${b} ${c} ${a} ${b} ${c}`,
+        2,
+      );
+    });
+
+    const summary = await getProblemFindingSummary(
+      WS_A,
+      { now: NOW.getTime() },
+      { loadConversations: async () => manyGroups },
+    );
+
+    expect(summary.stats.read).toBe(8);
+    expect(summary.groups.length).toBeLessThanOrEqual(
+      DEFAULT_MAX_FINDING_GROUPS,
+    );
+    expect(summary.stats.groups).toBeLessThanOrEqual(
+      DEFAULT_MAX_FINDING_GROUPS,
+    );
+    for (const group of summary.groups) {
+      expect(group.finding.length).toBeLessThanOrEqual(
+        MAX_PROBLEM_GROUP_FINDING_CHARS,
+      );
+    }
+    expect(summary.findings.length).toBeLessThanOrEqual(4_000);
+  });
+
+  it("bounds long group finding text to the returned summary character limit", async () => {
+    const longTitle = `Stripe webhook ${"x".repeat(5_000)}`;
+    const summary = await getProblemFindingSummary(
+      WS_A,
+      { now: NOW.getTime(), profile: { keywords: ["stripe", "webhook"] } },
+      {
+        loadConversations: async () => [
+          conversation(
+            "https://forum.example.com/t/stripe-long-title",
+            longTitle,
+            "Stripe webhook signature validation fails on Node 18 in Linux production. Looking for recommendations.",
+            2,
+          ),
+        ],
+      },
+    );
+
+    expect(summary.groups).toHaveLength(1);
+    expect(summary.groups[0]!.finding.length).toBeLessThanOrEqual(
+      MAX_PROBLEM_GROUP_FINDING_CHARS,
+    );
+    expect(summary.groups[0]!.finding).toContain("[truncated]");
+    expect(summary.findings.length).toBeLessThanOrEqual(4_000);
   });
 
   it("handles an empty workspace/loader honestly", async () => {

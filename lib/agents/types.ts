@@ -1,5 +1,6 @@
 import type { CollectedConversation } from "@/lib/collectors/types";
 import type { CostContext } from "@/lib/costs/meter";
+import type { ProblemGroupOutcome } from "@/lib/queue/problem-groups";
 import type {
   ProblemPipelineGroupResult,
   ProblemPipelinePlan,
@@ -87,6 +88,14 @@ export type ScanRequest = {
   /** Idempotent across queue retries, cron overlaps and crash recovery. */
   operationId: string;
   sources: ScanSource[];
+};
+
+/** Bounded problem-group summary for workflow/execution payloads. */
+export type ScanProblemGroupSummary = {
+  id: string;
+  title: string;
+  outcome: ProblemGroupOutcome;
+  finding: string;
 };
 
 export type ScanResult = {

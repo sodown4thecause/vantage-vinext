@@ -3,15 +3,12 @@ import { z } from "zod";
 
 import { runScan } from "@/lib/agents/scan";
 import { InMemoryConversationStore, InMemoryRunStore, type ConversationStore, type RunStore } from "@/lib/agents/store";
+import type { ScanProblemGroupSummary } from "@/lib/agents/types";
 import type { CollectorDeps } from "@/lib/collectors/types";
 import { getDb } from "@/lib/db/client";
 import { scanRuns, workspaces } from "@/lib/db/schema";
 import { planQueue, type QueuePlan } from "@/lib/jobs/queue";
-import type {
-  ProblemPipelineDeps,
-  ProblemPipelineGroupResult,
-  ProblemPipelinePlan,
-} from "@/lib/queue/problem-pipeline";
+import type { ProblemPipelineDeps } from "@/lib/queue/problem-pipeline";
 import {
   isPaidCollector,
   loadWatchlist,
@@ -43,8 +40,7 @@ export type ScanExecution = {
     isolated: QueuePlan["isolated"];
     failures: string[];
     problemFindings?: string;
-    problemPlan?: ProblemPipelinePlan;
-    problemGroups?: ProblemPipelineGroupResult[];
+    problemGroups?: ScanProblemGroupSummary[];
   };
 };
 
@@ -330,6 +326,14 @@ export async function executeScan(
     now: now().getTime(),
   });
 
+  const problemGroups: ScanProblemGroupSummary[] | undefined =
+    result.problemGroups?.map(({ group, finding }) => ({
+      id: group.id,
+      title: group.title,
+      outcome: group.outcome,
+      finding,
+    }));
+
   return {
     status: result.failures.length ? "partial" : "done",
     read: result.collected,
@@ -344,8 +348,7 @@ export async function executeScan(
       ...(result.problemFindings !== undefined
         ? { problemFindings: result.problemFindings }
         : {}),
-      ...(result.problemPlan ? { problemPlan: result.problemPlan } : {}),
-      ...(result.problemGroups ? { problemGroups: result.problemGroups } : {}),
+      ...(problemGroups ? { problemGroups } : {}),
     },
   };
 }

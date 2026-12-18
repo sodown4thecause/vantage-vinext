@@ -480,6 +480,85 @@ describe("problem_findings tool", () => {
     vi.unstubAllEnvs();
   });
 
+  it("bounds default output when maxGroups is omitted", async () => {
+    const {
+      DEFAULT_MAX_FINDING_GROUPS,
+      DEFAULT_MAX_FINDING_CHARS,
+    } = await import("@/lib/queue/problem-finding");
+    const { MAX_PROBLEM_GROUP_FINDING_CHARS, getProblemFindingSummary } =
+      await import("@/lib/workspace/problem-findings");
+    const words = [
+      "xylophone",
+      "quokka",
+      "zephyr",
+      "vortex",
+      "nimbus",
+      "krypton",
+      "obsidian",
+      "cobalt",
+      "marigold",
+      "saffron",
+      "tundra",
+      "quartz",
+      "falcon",
+      "harbor",
+      "lantern",
+      "meadow",
+      "nebula",
+      "opal",
+      "prairie",
+      "ripple",
+      "summit",
+      "thistle",
+      "umber",
+      "velvet",
+    ];
+    const now = new Date("2026-12-17T12:00:00.000Z");
+    const conversations = Array.from({ length: 8 }, (_, index) => {
+      const a = words[index * 3]!;
+      const b = words[index * 3 + 1]!;
+      const c = words[index * 3 + 2]!;
+      return {
+        url: `https://forum.example.com/t/${a}-${index}`,
+        title: `${a} ${b}`,
+        text: `${a} ${b} ${c} ${a} ${b} ${c}`,
+        postedAt: new Date(now.getTime() - 2 * 3_600_000).toISOString(),
+        provenance: {
+          provider: "fixture",
+          sourceType: "web_search" as const,
+          mocked: true,
+        },
+      };
+    });
+    const tools = await createChatTools({
+      lane: "gtm",
+      profileStore: memoryProfileStore,
+      problemFindings: (workspaceId, opts) =>
+        getProblemFindingSummary(
+          workspaceId,
+          { ...(opts ?? {}), now: now.getTime() },
+          { loadConversations: async () => conversations },
+        ),
+    });
+
+    const result = (await runTool(tools, "problem_findings", {})) as {
+      findings: string;
+      groups: Array<{ finding: string }>;
+      stats: { read: number };
+    };
+
+    expect(result.stats.read).toBe(8);
+    expect(result.groups.length).toBeLessThanOrEqual(
+      DEFAULT_MAX_FINDING_GROUPS,
+    );
+    for (const group of result.groups) {
+      expect(group.finding.length).toBeLessThanOrEqual(
+        MAX_PROBLEM_GROUP_FINDING_CHARS,
+      );
+    }
+    expect(result.findings.length).toBeLessThanOrEqual(DEFAULT_MAX_FINDING_CHARS);
+  });
+
   it("maps failures to a safe fixed error without leaking details", async () => {
     const problemFindings = vi.fn(async () => {
       throw new Error("raw database details and secret");

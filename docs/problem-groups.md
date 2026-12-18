@@ -156,9 +156,12 @@ make no live model calls in tests or by default in the offline suite.
   `ProblemThreadInput`s from its ranked conversations (`workspaceId`,
   resolution `"unknown"`, stored score) and attaches `problemPlan`,
   `problemGroups` and `problemFindings` to `ScanResult`, including on replay.
-  `ScanDeps.problemAnalysis` accepts `ProblemPipelineDeps`; `executeScan`
-  (`lib/jobs/scan.ts`) forwards it and mirrors the fields into
-  `ScanExecution.detail`. Default scans stay deterministic with no live calls.
+  `ScanDeps.problemAnalysis` accepts `ProblemPipelineDeps`; scan analysis caps
+  groups at `SCAN_PROBLEM_MAX_GROUPS = 5` and per-group finding text at
+  `SCAN_PROBLEM_FINDING_CHARS = 1,200`. `executeScan` (`lib/jobs/scan.ts`)
+  forwards it and puts only bounded summaries in `ScanExecution.detail`
+  (`problemFindings` plus minimal `{ id, title, outcome, finding }` groups, no
+  full plan). Default scans stay deterministic with no live calls.
 - **Workspace findings service** — `lib/workspace/problem-findings.ts`.
   `loadProblemConversations(workspaceId, deps?)` uses an injected loader when
   provided, a small relative-dated fixture in memory mode (only for
@@ -167,7 +170,9 @@ make no live model calls in tests or by default in the offline suite.
   `CollectedConversation` with safe provenance (`provider` from `source`,
   `sourceType` heuristic for reddit/x/normal web, no metrics).
   `getProblemFindingSummary(workspaceId, options?, deps?)` runs the pipeline
-  and returns `{ findings, groups, stats }`, handling empty data with
+  and returns `{ findings, groups, stats }`, defaulting omitted `maxGroups` to
+  `DEFAULT_MAX_FINDING_GROUPS = 5`, bounding each returned group `finding` to
+  `MAX_PROBLEM_GROUP_FINDING_CHARS = 1,000`, and handling empty data with
   `No recurring problems found.`.
 - **Chat tool** — `problem_findings` is registered on every lane with
   `chatToolContextSchema`, input `{ maxGroups?: 1..10 }` (no workspace/user

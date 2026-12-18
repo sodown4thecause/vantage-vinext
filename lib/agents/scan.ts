@@ -54,6 +54,9 @@ export type ScanDeps = {
   problemAnalysis?: ProblemPipelineDeps;
 };
 
+export const SCAN_PROBLEM_MAX_GROUPS = 5;
+export const SCAN_PROBLEM_FINDING_CHARS = 1_200;
+
 function isoNow(deps: ScanDeps): string {
   return (deps.now?.() ?? new Date()).toISOString();
 }
@@ -81,6 +84,8 @@ async function problemFieldsFor(
         workspaceId: request.workspaceId,
         profile: deps.profile,
         now: Date.parse(isoNow(deps)),
+        maxGroups: SCAN_PROBLEM_MAX_GROUPS,
+        finding: { maxChars: SCAN_PROBLEM_FINDING_CHARS },
       },
       deps.problemAnalysis,
     );
