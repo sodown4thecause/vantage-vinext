@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CollectedConversation } from "@/lib/collectors/types";
-import type { DecideFn, DecisionAnswer } from "@/lib/ai/decision";
-import { resolveDecisionModelId } from "@/lib/ai/decision";
+import {
+  decideQuestions,
+  resolveDecisionModelId,
+  type DecideFn,
+  type DecisionAnswer,
+} from "@/lib/ai/decision";
 import {
   SCORER_VERSION,
   SIGNAL_WEIGHTS,
@@ -16,10 +20,10 @@ import {
 } from "@/lib/scoring/typed-decisions";
 
 const mocks = vi.hoisted(() => ({
-  experimentalDecide: vi.fn(async () => {
+  experimentalDecide: vi.fn(async (): Promise<unknown> => {
     throw new Error("live decision call is not allowed in tests");
   }),
-  decisionModel: vi.fn(() => {
+  decisionModel: vi.fn((): unknown => {
     throw new Error("live decision model is not allowed in tests");
   }),
 }));
@@ -222,6 +226,26 @@ describe("typed decision five-signal scorer", () => {
     expect(resolveDecisionModelId(" explicit-model ", { VANTAGE_DECISION_MODEL: "x" })).toBe(
       "explicit-model",
     );
+  });
+
+  it("returns per-question refusal answers from the gateway for callers to reject", async () => {
+    mocks.decisionModel.mockReturnValueOnce("decision:model");
+    mocks.experimentalDecide.mockResolvedValueOnce({
+      answers: { a: { type: "refusal" } },
+    });
+
+    const result = await decideQuestions({
+      state: { example: true },
+      questions: {
+        a: {
+          type: "boolean",
+          instructions: "Is it so?",
+          criteria: { true: "Yes.", false: "No." },
+        },
+      },
+    });
+
+    expect(result.answers.a).toEqual({ type: "refusal" });
   });
 
   it("exposes an injectable typed scorer seam without live calls", async () => {

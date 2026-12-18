@@ -14,7 +14,7 @@
   <rect width="1200" height="630" fill="url(#glow)"/>
   <g transform="translate(96 88)">
     <rect x="1" y="1" width="54" height="54" rx="16" fill="#ff6a3d"/>
-    <rect x="1.9" y="1.9" width="52.2" height="52.2" rx="15.1" stroke="#fff" stroke-opacity=".22"/>
+    <rect x="1.9" y="1.9" width="52.2" height="52.2" rx="15.1" fill="none" stroke="#fff" stroke-opacity=".22"/>
     <path d="M18.5 18.5 26.7 28l-8.2 9.5M31.5 37.5h8.6" fill="none" stroke="#0b0c0e" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
     <text x="76" y="38" fill="#ffffff" font-family="Inter, Arial, sans-serif" font-size="32" font-weight="600" letter-spacing="-0.5">ContextForDev</text>
   </g>

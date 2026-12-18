@@ -35,7 +35,10 @@ import type {
   DataForSeoObservation,
 } from "@/lib/dataforseo/client";
 import type { SeoResearchPlan, SeoResearchRequest } from "@/lib/dataforseo/types";
-import type { RecordDataForSeoUsageInput } from "@/lib/dataforseo/usage";
+import type {
+  DataForSeoBudgetReservation,
+  RecordDataForSeoUsageInput,
+} from "@/lib/dataforseo/usage";
 
 const WS_A = "11111111-1111-4111-8111-111111111111";
 const WS_B = "22222222-2222-4222-8222-222222222222";
@@ -69,7 +72,10 @@ function observation(
 
 function createDeps() {
   const assertBudget = vi.fn(
-    async (_workspaceId: string, _estimateUsd: number) => {},
+    async (
+      _workspaceId: string,
+      _estimateUsd: number,
+    ): Promise<DataForSeoBudgetReservation | void> => undefined,
   );
   const runCapability = vi.fn(
     async (
@@ -440,6 +446,40 @@ describe("executeSeoResearchApproval", () => {
     });
     expect(duplicate).toMatchObject({ status: "rejected" });
     expect(runCapability).toHaveBeenCalledTimes(2);
+  });
+
+  it("passes the atomic budget reservation id through to usage recording", async () => {
+    const { deps, assertBudget, runCapability, recordUsage } = createDeps();
+    await createPending();
+    assertBudget.mockResolvedValueOnce({
+      id: "budget-row",
+      committedUsd: 0.05,
+    });
+    runCapability.mockResolvedValueOnce({
+      observations: [observation("keyword_gap", 0.04)],
+      costUsd: 0.04,
+    });
+
+    const result = await executeSeoResearchApproval({
+      workspaceId: WS_A,
+      toolCallId: TOOL_CALL,
+      deps,
+    });
+
+    expect(result.status).toBe("approved");
+    expect(recordUsage).toHaveBeenNthCalledWith(
+      1,
+      WS_A,
+      expect.objectContaining<Partial<RecordDataForSeoUsageInput>>({
+        capability: "keyword_volume",
+        reservationId: "budget-row",
+      }),
+    );
+    expect(recordUsage).toHaveBeenNthCalledWith(
+      2,
+      WS_A,
+      expect.not.objectContaining({ reservationId: expect.anything() }),
+    );
   });
 
   it("rejects execution when no approval matches the tool call", async () => {

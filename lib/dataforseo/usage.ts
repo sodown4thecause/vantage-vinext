@@ -1,4 +1,4 @@
-import { and, eq, gte, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 
 import type { AdapterEnv } from "@/lib/env";
 import { getDb } from "@/lib/db/client";
@@ -7,6 +7,7 @@ import { usageEvents } from "@/lib/db/schema";
 import type { SeoCapabilityId } from "./types";
 
 export const DATAFORSEO_USAGE_KIND = "dataforseo.usage";
+const DATAFORSEO_BUDGET_KIND = "dataforseo.budget";
 const CAP_ENV = "VANTAGE_DATAFORSEO_DAILY_CAP_USD";
 const CAP_ERROR = `${CAP_ENV} must be a positive number`;
 const BUDGET_ERROR = "DataForSEO daily cap exceeded";
@@ -23,6 +24,12 @@ export type DataForSeoUsageEvent = {
   };
 };
 
+export type DataForSeoBudgetReservation = {
+  /** usage_events row id for the per-workspace/day budget counter. */
+  id: string;
+  committedUsd: number;
+};
+
 export type DataForSeoUsageDeps = {
   env?: AdapterEnv;
   spentTodayUsd?: (workspaceId: string) => Promise<number> | number;
@@ -34,6 +41,8 @@ export type RecordDataForSeoUsageInput = {
   capability: SeoCapabilityId;
   estimateUsd: number;
   costUsd: number;
+  /** Reservation id returned by assertDataForSeoBudget, when reserving in Postgres. */
+  reservationId?: string;
 };
 
 export function resolveDataForSeoDailyCapUsd(
@@ -48,54 +57,110 @@ export function resolveDataForSeoDailyCapUsd(
   return value;
 }
 
-async function defaultSpentTodayUsd(
-  workspaceId: string,
-  now: () => Date,
-): Promise<number> {
-  const current = now();
-  const dayStart = new Date(
-    Date.UTC(
-      current.getUTCFullYear(),
-      current.getUTCMonth(),
-      current.getUTCDate(),
-    ),
+function dayStartUtc(now: Date): Date {
+  return new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
   );
-  const [row] = await getDb()
-    .select({
-      total: sql<string | number>`coalesce(sum((${usageEvents.meta}->>'costUsd')::numeric), 0)`,
-    })
-    .from(usageEvents)
-    .where(
-      and(
-        eq(usageEvents.workspaceId, workspaceId),
-        eq(usageEvents.kind, DATAFORSEO_USAGE_KIND),
-        gte(usageEvents.createdAt, dayStart),
+}
+
+/**
+ * Atomically reserve `estimateUsd` against a per-workspace/day counter row.
+ * The upsert serialises concurrent reservations on the row's primary key:
+ * losers re-evaluate the WHERE against the committed row and return no row
+ * when the cap would be exceeded.
+ */
+async function reserveBudgetInDb(
+  workspaceId: string,
+  estimateUsd: number,
+  cap: number,
+  now: Date,
+): Promise<DataForSeoBudgetReservation> {
+  const dayStart = dayStartUtc(now);
+  const dayKey = dayStart.toISOString();
+  const seed = `${workspaceId}:${dayKey}`;
+  const result = (await getDb().execute(sql`
+    INSERT INTO "usage_events" ("id", "workspace_id", "kind", "meta", "created_at")
+    SELECT
+      md5(${seed})::uuid,
+      ${workspaceId}::uuid,
+      ${DATAFORSEO_BUDGET_KIND},
+      jsonb_build_object(
+        'day', ${dayKey}::text,
+        'committedUsd',
+        COALESCE((
+          SELECT SUM(("meta"->>'costUsd')::numeric)
+          FROM "usage_events"
+          WHERE "workspace_id" = ${workspaceId}::uuid
+            AND "kind" = ${DATAFORSEO_USAGE_KIND}
+            AND "created_at" >= ${dayStart}
+        ), 0) + ${estimateUsd}::numeric
       ),
-    );
-  // NON-finite sums are passed through so assertDataForSeoBudget fails closed.
-  return Number(row?.total ?? 0);
+      ${dayStart}
+    WHERE COALESCE((
+      SELECT SUM(("meta"->>'costUsd')::numeric)
+      FROM "usage_events"
+      WHERE "workspace_id" = ${workspaceId}::uuid
+        AND "kind" = ${DATAFORSEO_USAGE_KIND}
+        AND "created_at" >= ${dayStart}
+    ), 0) + ${estimateUsd}::numeric <= ${cap}::numeric
+    ON CONFLICT ("id") DO UPDATE
+    SET "meta" = jsonb_set(
+      "usage_events"."meta",
+      '{committedUsd}',
+      to_jsonb(
+        COALESCE(("usage_events"."meta"->>'committedUsd')::numeric, 0) + ${estimateUsd}::numeric
+      )
+    )
+    WHERE COALESCE(("usage_events"."meta"->>'committedUsd')::numeric, 0) + ${estimateUsd}::numeric <= ${cap}::numeric
+    RETURNING "id"::text AS "id",
+      COALESCE(("meta"->>'committedUsd')::numeric, 0)::float8 AS "committedUsd"
+  `)) as unknown as {
+    rows?: Array<{ id?: unknown; committedUsd?: unknown }>;
+  };
+
+  const row = result?.rows?.[0];
+  if (!row || typeof row.id !== "string") {
+    throw new Error(BUDGET_ERROR);
+  }
+  const committedUsd = Number(row.committedUsd);
+  if (!Number.isFinite(committedUsd) || committedUsd < 0) {
+    throw new Error(BUDGET_ERROR);
+  }
+  return { id: row.id, committedUsd };
 }
 
 export async function assertDataForSeoBudget(
   workspaceId: string,
   estimateUsd: number,
   deps: DataForSeoUsageDeps = {},
-): Promise<void> {
+): Promise<DataForSeoBudgetReservation | undefined> {
   const cap = resolveDataForSeoDailyCapUsd(deps.env);
   if (!Number.isFinite(estimateUsd) || estimateUsd < 0) {
     throw new Error("DataForSEO estimate must be a non-negative number");
   }
-  const spent = deps.spentTodayUsd
-    ? await deps.spentTodayUsd(workspaceId)
-    : await defaultSpentTodayUsd(workspaceId, deps.now ?? (() => new Date()));
 
-  if (
-    !Number.isFinite(spent) ||
-    spent < 0 ||
-    spent + estimateUsd > cap + FLOAT_EPSILON
-  ) {
+  // Injectable read-only path for tests/callers that supply their own spend.
+  if (deps.spentTodayUsd) {
+    const spent = await deps.spentTodayUsd(workspaceId);
+    if (
+      !Number.isFinite(spent) ||
+      spent < 0 ||
+      spent + estimateUsd > cap + FLOAT_EPSILON
+    ) {
+      throw new Error(BUDGET_ERROR);
+    }
+    return undefined;
+  }
+
+  if (estimateUsd > cap + FLOAT_EPSILON) {
     throw new Error(BUDGET_ERROR);
   }
+  return reserveBudgetInDb(
+    workspaceId,
+    estimateUsd,
+    cap,
+    deps.now?.() ?? new Date(),
+  );
 }
 
 export async function recordDataForSeoUsage(
@@ -117,6 +182,26 @@ export async function recordDataForSeoUsage(
   if (deps.record) {
     await deps.record(event);
     return;
+  }
+
+  if (input.reservationId) {
+    const deltaUsd = input.costUsd - input.estimateUsd;
+    await getDb().execute(sql`
+      UPDATE "usage_events"
+      SET "meta" = jsonb_set(
+        "meta",
+        '{committedUsd}',
+        to_jsonb(
+          GREATEST(
+            0,
+            COALESCE(("meta"->>'committedUsd')::numeric, 0) + ${deltaUsd}::numeric
+          )
+        )
+      )
+      WHERE "id" = ${input.reservationId}::uuid
+        AND "workspace_id" = ${workspaceId}::uuid
+        AND "kind" = ${DATAFORSEO_BUDGET_KIND}
+    `);
   }
 
   await getDb().insert(usageEvents).values({

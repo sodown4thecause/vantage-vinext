@@ -17,8 +17,6 @@ export function WorkspaceFrame({
 }) {
   const q = `?workspaceId=${encodeURIComponent(workspaceId)}`;
   const heading = LANE_LABELS[active];
-  const activePath =
-    WORKSPACE_LANES.find((lane) => lane.key === active)?.path ?? `/workspace/${active}`;
   return (
     <div className="flex min-h-screen flex-col bg-[#08090b] text-neutral-100 md:flex-row">
       <a
@@ -34,15 +32,6 @@ export function WorkspaceFrame({
             wordmarkClassName="text-sm font-semibold tracking-[-0.02em] text-white"
           />
         </div>
-        <Link
-          href={`${activePath}${q}`}
-          className="mb-4 flex items-center gap-2 rounded-lg bg-white/10 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-white/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0c0d10]"
-        >
-          <span aria-hidden="true" className="text-base leading-none">
-            +
-          </span>
-          New session
-        </Link>
         <nav aria-label="Workspace lanes">
           <p className="px-3 pb-2 text-xs font-medium text-neutral-500">Workspace</p>
           <ul className="flex gap-1 overflow-x-auto md:flex-col md:overflow-visible">

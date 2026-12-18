@@ -26,9 +26,19 @@ export type CompactModelMessagesOptions = {
 
 function truncateTextValue(value: string, maxChars: number): string {
   if (value.length <= maxChars) return value;
-  const marker = `\n...[truncated ${value.length - maxChars} chars]`;
+  let keep = Math.max(0, maxChars);
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const removed = value.length - keep;
+    const marker = `\n...[truncated ${removed} chars]`;
+    const nextKeep = maxChars - marker.length;
+    if (nextKeep <= 0) return value.slice(0, Math.max(0, maxChars));
+    if (nextKeep === keep) return `${value.slice(0, keep)}${marker}`;
+    keep = nextKeep;
+  }
+  const removed = value.length - keep;
+  const marker = `\n...[truncated ${removed} chars]`;
   if (marker.length >= maxChars) return value.slice(0, Math.max(0, maxChars));
-  return `${value.slice(0, maxChars - marker.length)}${marker}`;
+  return `${value.slice(0, Math.max(0, maxChars - marker.length))}${marker}`;
 }
 
 function jsonChars(value: unknown): number {

@@ -149,13 +149,13 @@ Expected: FAIL modules not found.
 
 - [ ] **Step 3: Implement memory + Neon stores**
 
-Memory implementations use `Map`s keyed by workspace. Neon implementations use `getDb()` with `workspaceMessages`/`workspaceChatApprovals`; list order `asc(createdAt)` with limit slice; decide uses conditional update (`where id, workspaceId, status='pending'`) and throws if no row returned; markExecuted/markFailed guard workspace. No interactive transactions.
+Memory implementations use `Map`s keyed by workspace. Neon implementations use `getDb()` with `workspaceMessages`/`workspaceChatApprovals`; list order `asc(createdAt), asc(id)` with limit slice; decide uses conditional update (`where id, workspaceId, status='pending'`) and throws if no row returned; markExecuted/markFailed guard workspace. No interactive transactions.
 
 - [ ] **Step 4: Run test to verify it passes, then commit**
 
 Run: `pnpm exec vitest run test/chat-stores.test.ts`
 Expected: PASS.
-Commit: `git add lib/chat/message-store.ts lib/chat/approval-store.ts test/chat-stores.test.ts && git commit -m "feat(chat): add workspace message and approval stores"`
+Commit: `git add lib/chat/message-store.ts lib/chat/approval-store.ts lib/dataforseo/types.ts test/chat-stores.test.ts && git commit -m "feat(chat): add workspace message and approval stores"`
 
 ---
 
