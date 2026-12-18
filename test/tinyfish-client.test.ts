@@ -42,9 +42,10 @@ const fetchPayload = {
 };
 
 describe("tinyfish API key resolution", () => {
-  it("accepts TINY_FISH_API_KEY and TINYFISH_API_KEY", () => {
+  it("accepts TINY_FISH_API_KEY and TINYFISH_API_KEY (canonical wins when both set)", () => {
     expect(tinyfishApiKey({ TINY_FISH_API_KEY: "tf_a" })).toBe("tf_a");
     expect(tinyfishApiKey({ TINYFISH_API_KEY: "tf_b" })).toBe("tf_b");
+    expect(tinyfishApiKey({ TINYFISH_API_KEY: "tf_b", TINY_FISH_API_KEY: "tf_a" })).toBe("tf_b");
     expect(tinyfishApiKey({})).toBeUndefined();
   });
 });

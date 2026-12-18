@@ -46,7 +46,7 @@ export type AlexandriaItem = {
   capability: string;
   creditsCost: number | null;
   data: unknown;
-  records?: unknown[];
+  records?: number | unknown[];
   error?: string;
 };
 
@@ -78,8 +78,12 @@ function parseAlexandriaResponse(payload: unknown): AlexandriaResult {
     const provider = cleanString(raw.provider);
     const capability = cleanString(raw.capability);
     if (!provider || !capability) throw new Error(ALEXANDRIA_SHAPE_ERROR);
-    if (raw.records !== undefined && !Array.isArray(raw.records)) throw new Error(ALEXANDRIA_SHAPE_ERROR);
-    if (raw.error !== undefined && typeof raw.error !== "string") throw new Error(ALEXANDRIA_SHAPE_ERROR);
+    // `records` is the provider's record count (number) in the live API;
+    // older fixtures may inline an array of records. Accept both, reject other shapes.
+    if (raw.records != null && !Array.isArray(raw.records) && typeof raw.records !== "number") {
+      throw new Error(ALEXANDRIA_SHAPE_ERROR);
+    }
+    if (raw.error != null && typeof raw.error !== "string") throw new Error(ALEXANDRIA_SHAPE_ERROR);
     const error = cleanString(raw.error);
     return {
       provider,
@@ -193,11 +197,11 @@ function extractTweets(item: AlexandriaItem): { records: Array<Record<string, un
   if (isRecord(data)) {
     const output = data.output;
     if (isRecord(output)) {
-      cursorSources.push(output.cursor, output.next_cursor, data.cursor, data.next_cursor);
+      cursorSources.push(output.cursor, output.nextCursor, output.next_cursor, data.cursor, data.nextCursor, data.next_cursor);
       if (Array.isArray(output.tweets)) rows = output.tweets;
       else if (Array.isArray(data.tweets)) rows = data.tweets;
     } else {
-      cursorSources.push(data.cursor, data.next_cursor);
+      cursorSources.push(data.cursor, data.nextCursor, data.next_cursor);
       if (Array.isArray(data.tweets)) rows = data.tweets;
       else if (Array.isArray(output)) rows = output;
     }

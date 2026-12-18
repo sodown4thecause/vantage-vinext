@@ -23,7 +23,8 @@ const numberValue = (value: unknown): number | undefined =>
   typeof value === "number" && Number.isFinite(value) ? value : undefined;
 
 export function tinyfishApiKey(env: AdapterEnv = process.env): string | undefined {
-  return cleanString(env.TINY_FISH_API_KEY) ?? cleanString(env.TINYFISH_API_KEY);
+  // Prefer the vendor's canonical name; accept the older underscore alias.
+  return cleanString(env.TINYFISH_API_KEY) ?? cleanString(env.TINY_FISH_API_KEY);
 }
 
 export function hasTinyfishApiKey(env: AdapterEnv = process.env): boolean {

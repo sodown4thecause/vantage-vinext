@@ -247,6 +247,31 @@ describe("alexandriaXSearch", () => {
     expect(seenCall?.estimateUsd).toBeCloseTo(20 * FALLBACK_FIRECRAWL_CREDIT_USD);
   });
 
+  it("accepts live-shaped numeric records counts and camelCase nextCursor", async () => {
+    const live = fakeFetch({
+      success: true,
+      scrape_id: "scrape-live",
+      data: {
+        alexandria: [
+          {
+            provider: "fiber-ai",
+            capability: "x/search",
+            creditsCost: 20,
+            records: 20,
+            data: { output: { tweets: [tweet("9")], nextCursor: "nc-1" }, advice: null },
+          },
+        ],
+        creditsCost: 20,
+      },
+    });
+    const result = await alexandriaXSearch("q", {
+      env: { FIRECRAWL_API_KEY: "k" },
+      fetchImpl: live.fetchImpl,
+    });
+    expect(result.records.map(row => row.id)).toEqual(["9"]);
+    expect(result.cursor).toBe("nc-1");
+  });
+
   it("accepts tweets nested directly under data.tweets or item.records", async () => {
     const direct = fakeFetch({
       success: true,
