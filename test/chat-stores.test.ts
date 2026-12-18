@@ -354,7 +354,7 @@ describe("store selection", () => {
     vi.stubEnv("VANTAGE_BACKEND", "");
     vi.stubEnv("DATABASE_URL", "");
     vi.stubEnv("POSTGRES_URL", "");
-    vi.stubEnv("TEST_DATABASE_URL", "postgres://user:pass@localhost:5432/test");
+    vi.stubEnv("TEST_DATABASE_URL", "postgres://localhost:5432/test");
 
     expect(getMessageStore()).not.toBe(memoryMessageStore);
     expect(getApprovalStore()).not.toBe(memoryApprovalStore);

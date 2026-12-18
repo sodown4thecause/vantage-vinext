@@ -126,7 +126,11 @@ function oneLine(value: unknown): string {
 function sanitizeProjectionText(value: unknown, maxChars: number): string {
   const text = oneLine(value)
     .replace(/https?:\/\/\S+/gi, "[url]")
-    .replace(/\b(?:token|secret|password|passwd|api[_-]?key|bearer)\s*[=:]\s*\S+/gi, "[redacted]");
+    .replace(/\b(?:authorization\s*[:=]\s*)?bearer\s+\S+/gi, "[redacted]")
+    .replace(
+      /\b(?:token|secret|password|passwd|api[_-]?key|bearer|authorization)\s*[=:]\s*\S+/gi,
+      "[redacted]",
+    );
   if (text.length <= maxChars) return text;
   return `${text.slice(0, Math.max(0, maxChars - 1)).trimEnd()}…`;
 }
