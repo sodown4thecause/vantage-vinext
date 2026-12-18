@@ -39,6 +39,61 @@ summarises permitted/omitted/duplicate/independent counts and outcomes.
 `omitted` has reasons for own-workspace deleted/excluded/invalid rows; foreign
 workspace rows are only counted.
 
+## Problem-clustering pipeline (additive pure modules)
+
+These modules extend grouping without changing the deterministic contract; all
+three are pure TypeScript, workspace-scoped where applicable, and make no
+network, model, clock or persistence calls. Synthesis (LLM calls) is Task 2 and
+lives behind its own approval/spend gate.
+
+1. **Post filter** — `lib/queue/post-filter.ts`. `tidyPost` /
+   `tidyConversation` trim and bound titles to 500 chars and text/body to
+   20,000 chars while preserving other fields. `filterPosts` /
+   `filterProblemInputs` drop empty rows, invalid URLs, duplicates (canonical
+   URL or external id, first accepted wins) with reasons
+   `empty | duplicate | invalid_url | excluded_keyword | query_mismatch`.
+   `excludedKeywords` are case-insensitive substrings; `keywords` requires any
+   match; `matchKeywords` requires every match; `booleanQuery` is a small
+   recursive-descent parser supporting AND, OR, NOT, parentheses, quoted
+   phrases and implicit AND (NOT > AND > OR, case-insensitive substring/phrase
+   matching; malformed queries match nothing). Foreign-workspace rows are
+   counted and omitted, never echoed.
+2. **Semantic clustering** — `lib/queue/semantic-clusters.ts`.
+   `clusterProblemGroupsSemantically(plan, deps)` and
+   `groupProblemThreadsSemantically(inputs, options, deps)` start from the
+   deterministic groups above and merge only when average-linkage HAC cosine
+   similarity is at least the threshold (default `DEFAULT_SEMANTIC_THRESHOLD =
+   0.58`). Embedding text is bounded to 1,200 chars built only from title,
+   shared topics and constraints (never message bodies or secrets); `embed` is
+   injected (`(texts: string[]) => Promise<number[][]>`) and vectors are
+   normalised. Hard veto: groups with incompatible `constraintsCompatible`
+   never merge; platform rules, HN research-only, workspace scope and
+   usefulness-based lead selection are preserved. Merged groups recompute
+   independent sources, open issues (sum capped at independent sources),
+   duplicates, alternatives, research links, lead, constraints and stats; the
+   id is a deterministic hash of sorted member ids and `semanticMergedFrom`
+   records the original group ids. Merging input is capped at
+   `MAX_SEMANTIC_GROUPS = 200` (first 200 by group id for order independence);
+   pairwise similarity is O(n²) time/memory and the agglomerative loop is
+   bounded at O(n³) worst case at the cap. Throws, wrong shapes/lengths,
+   non-finite or zero vectors, or an invalid threshold fall back to the
+   original deterministic plan with `semantic.degraded = true` and an explicit
+   `degradedReason` (no fake semantic claim).
+3. **Finding formatter** — `lib/queue/problem-finding.ts`.
+   `formatProblemFinding(group, opts?)` renders concise text: a
+   `Recurring problem:` heading (title or optional caller `summary`), counts
+   taken verbatim from the group (`N independent conversations across M
+   platforms. X remain unresolved.`), the lead opportunity sentence, a
+   research-link count, and bounded evidence links labelled with role
+   (`lead | alternative | research-only`), platform and resolution state. HN
+   links are always labelled research-only and nothing is invented.
+   `formatProblemFindings(plan, opts?)` returns `No recurring problems found.`
+   for an empty plan, includes empty reasons honestly, and caps groups
+   (`DEFAULT_MAX_FINDING_GROUPS = 5`), links per finding
+   (`DEFAULT_MAX_FINDING_LINKS = 6`) and total chars
+   (`DEFAULT_MAX_FINDING_CHARS = 4,000`), reporting how many real groups/links
+   were omitted and marking explicit truncation.
+
 ## Tests
 
 `test/problem-groups.test.ts` covers syndicated launches vs independent
@@ -49,8 +104,17 @@ usefulness, repeated claims, determinism and a synthetic baseline comparison
 (duplicate rate, false merges, missed useful threads, top-five relevance vs an
 ungrouped five-signal baseline).
 
+`test/post-filter.test.ts`, `test/semantic-clusters.test.ts` and
+`test/problem-finding.test.ts` cover tidying/filtering/boolean queries and
+workspace isolation; semantic merge thresholds, average-linkage HAC, constraint
+veto, platform/workspace preservation, merge recomputation, deterministic
+ordering/ties, the 200-group cap and embedding-failure fallbacks; and finding
+formatting, HN research-only labels, empty results, link/group/character
+bounds. Tests inject fake `embed` functions and make no live model calls.
+
 ```bash
-pnpm exec vitest run test/problem-groups.test.ts test/five-signal-scorer.test.ts
+pnpm exec vitest run test/problem-groups.test.ts test/five-signal-scorer.test.ts \
+  test/post-filter.test.ts test/semantic-clusters.test.ts test/problem-finding.test.ts
 ```
 
 Unverified: #146 shadow results are not present in this worktree, so the
