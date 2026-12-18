@@ -8,11 +8,15 @@ describe("workspace loading skeleton", () => {
     const html = renderToStaticMarkup(createElement(WorkspaceLoading));
 
     // Same sidebar/main box as WorkspaceFrame: no sidebar collapse on navigation.
-    expect(html).toContain("md:flex");
-    expect(html).toContain("md:w-56");
+    expect(html).toContain("md:flex-row");
+    expect(html).toContain("md:w-[230px]");
     expect(html).toContain("md:h-screen");
-    expect(html).toContain("min-w-0 flex-1 px-6 py-8");
+    expect(html).toContain("bg-[#08090b]");
+    expect(html).toContain("bg-[#0c0d10]");
     expect(html).toContain("max-w-3xl");
+    expect(html).not.toContain("md:w-56");
+    expect(html).not.toContain("bg-[#f7f7f8]");
+    expect(html).not.toContain("bg-slate-50");
   });
 
   it("announces loading and respects reduced motion", async () => {

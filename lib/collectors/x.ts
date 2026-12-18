@@ -25,6 +25,7 @@ export const xCollector: Collector = {
       ...(ctx.signal ? { signal: ctx.signal } : {}),
       ...(deps.gate ? { gate: deps.gate } : {}),
       ...(deps.env ? { env: deps.env } : {}),
+      ...(deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}),
     });
     const env = deps.env ?? process.env;
     assertRealProvider(meta, "x", env);

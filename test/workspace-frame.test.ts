@@ -51,6 +51,24 @@ describe("WorkspaceFrame", () => {
     }
   });
 
+  it("renders the dark Eve-style shell with logo, new session, lane nav and home links", async () => {
+    const { WorkspaceFrame } = await import("@/components/workspace-frame");
+    const html = renderToStaticMarkup(
+      createElement(WorkspaceFrame, {
+        workspaceId: DEV_WORKSPACE_ID,
+        active: "gtm",
+        children: null,
+      }),
+    );
+    expect(html).toContain("bg-[#08090b]");
+    expect(html).toContain("ContextForDev");
+    expect(html).toContain('aria-label="ContextForDev home"');
+    expect(html).toContain("New session");
+    expect(html).toContain('aria-label="Workspace lanes"');
+    expect(html).toContain("<svg");
+    expect(anchors(html).some((tag) => tag.includes('href="/"'))).toBe(true);
+  });
+
   it("keeps the main landmark focusable for the skip link", async () => {
     const { WorkspaceFrame } = await import("@/components/workspace-frame");
     const html = renderToStaticMarkup(
@@ -72,14 +90,14 @@ beforeEach(async () => {
 });
 
 describe("workspace lane pages", () => {
-  it("renders SEO placeholder from the roster and fails closed on bad access", async () => {
+  it("renders the SEO chat and fails closed on bad access", async () => {
     const { default: SeoPage } = await import("@/app/workspace/seo/page");
     const html = renderToStaticMarkup(
       await SeoPage({ searchParams: Promise.resolve({ workspaceId: DEV_WORKSPACE_ID }) }),
     );
     expect(html).toContain("SEO");
-    expect(html).toContain("SeoResearchAgent");
-    expect(html).toContain("planned");
+    expect(html).toContain("Workspace chat");
+    expect(html).toContain("Message the SEO workspace");
 
     const denied = renderToStaticMarkup(
       await SeoPage({
@@ -90,20 +108,20 @@ describe("workspace lane pages", () => {
     expect(denied).not.toContain('aria-label="Workspace lanes"');
   });
 
-  it("renders GEO and Content placeholders from the roster", async () => {
+  it("renders GEO and Content chats", async () => {
     const { default: GeoPage } = await import("@/app/workspace/geo/page");
     const { default: ContentPage } = await import("@/app/workspace/content/page");
     const geo = renderToStaticMarkup(
       await GeoPage({ searchParams: Promise.resolve({ workspaceId: DEV_WORKSPACE_ID }) }),
     );
     expect(geo).toContain("GEO");
-    expect(geo).toContain("ChatGptGeoAgent");
+    expect(geo).toContain("Message the GEO workspace");
 
     const content = renderToStaticMarkup(
       await ContentPage({ searchParams: Promise.resolve({ workspaceId: DEV_WORKSPACE_ID }) }),
     );
     expect(content).toContain("Content");
-    expect(content).toContain("BlogDraftAgent");
+    expect(content).toContain("Message the CONTENT workspace");
   });
 
   it("redirects instead of throwing when workspaceId is invalid or repeated", async () => {
@@ -128,7 +146,7 @@ describe("workspace lane pages", () => {
         }),
       }),
     );
-    expect(html).toContain("SEO lane");
+    expect(html).toContain("Message the SEO workspace");
   });
 
   it("tolerates surrounding whitespace in a single workspaceId value", async () => {
@@ -138,6 +156,6 @@ describe("workspace lane pages", () => {
         searchParams: Promise.resolve({ workspaceId: `  ${DEV_WORKSPACE_ID} ` }),
       }),
     );
-    expect(html).toContain("SEO lane");
+    expect(html).toContain("Message the SEO workspace");
   });
 });

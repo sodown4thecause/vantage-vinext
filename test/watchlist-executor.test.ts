@@ -101,6 +101,21 @@ describe("the executable scan path", () => {
     ]);
     expect(queue.every((item) => item.mocked && item.provider === "fixture")).toBe(true);
     expect(queue[0]?.postedAt).toBe(new Date(queue[0]!.postedAt).toISOString());
+    expect(result.detail && "problemPlan" in result.detail).toBe(false);
+    expect(result.detail?.problemFindings).toEqual(expect.any(String));
+    expect(result.detail?.problemGroups).toEqual(expect.any(Array));
+    for (const group of result.detail?.problemGroups ?? []) {
+      expect(Object.keys(group).sort()).toEqual([
+        "finding",
+        "id",
+        "outcome",
+        "title",
+      ]);
+      expect(typeof group.id).toBe("string");
+      expect(typeof group.title).toBe("string");
+      expect(["lead", "research", "empty"]).toContain(group.outcome);
+      expect(typeof group.finding).toBe("string");
+    }
   });
 
   it("replays the same run without duplicating a thread", async () => {

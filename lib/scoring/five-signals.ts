@@ -18,6 +18,15 @@ export const SCORER_VERSION = "five-signals/1.0.0";
 
 export type SignalName = "fit" | "intent" | "evidence" | "momentum" | "timing";
 
+/** Injectable scorer seam (deterministic default, optional typed decision scorer). */
+export type ConversationScorer = {
+  version: string;
+  score(
+    conversation: CollectedConversation,
+    profile: ProductProfile,
+  ): FiveSignalScore | Promise<FiveSignalScore>;
+};
+
 export type SignalScore = {
   /** 0..1, rounded to 3 decimals for deterministic storage and comparisons. */
   score: number;

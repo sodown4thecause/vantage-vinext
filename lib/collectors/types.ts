@@ -10,7 +10,7 @@ import type { PaidCallGate } from "@/lib/providers/paid-call";
  */
 
 /** Subset of the OpenNext SourceType union covered by this slice. */
-export type SourceType = "web_search" | "x";
+export type SourceType = "web_search" | "x" | "reddit";
 
 /**
  * Source tags + provenance carried by every collected conversation, so the

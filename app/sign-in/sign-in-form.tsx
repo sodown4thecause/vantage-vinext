@@ -47,9 +47,9 @@ export type SignInFormViewProps = {
 };
 
 const FIELD =
-  "w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-600 focus-visible:ring-offset-2";
+  "w-full rounded-lg border border-white/10 bg-[#0c0d10] px-3 py-2.5 text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#08090b]";
 const SUBMIT =
-  "rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-600 focus-visible:ring-offset-2 disabled:opacity-60";
+  "rounded-lg bg-orange-400 px-4 py-2.5 text-sm font-semibold text-neutral-950 transition-colors hover:bg-orange-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#08090b] disabled:opacity-60";
 
 const ERROR_ID = "sign-in-error";
 
@@ -73,7 +73,7 @@ export function SignInFormView({
     <div className="mt-6 space-y-4">
       {step === "email" ? (
         <form onSubmit={onSendCode} className="space-y-3">
-          <label className="block text-sm font-medium text-slate-900" htmlFor="email">
+          <label className="block text-sm font-medium text-neutral-200" htmlFor="email">
             Email
           </label>
           <input
@@ -92,10 +92,10 @@ export function SignInFormView({
         </form>
       ) : (
         <form onSubmit={onVerifyCode} className="space-y-3">
-          <p className="text-sm text-slate-600">
-            We sent a six-digit code to <strong className="text-slate-900">{email}</strong>.
+          <p className="text-sm text-neutral-400">
+            We sent a six-digit code to <strong className="text-neutral-100">{email}</strong>.
           </p>
-          <label className="block text-sm font-medium text-slate-900" htmlFor="code">
+          <label className="block text-sm font-medium text-neutral-200" htmlFor="code">
             Code
           </label>
           <input
@@ -116,7 +116,7 @@ export function SignInFormView({
         </form>
       )}
       {error ? (
-        <p id={ERROR_ID} role="alert" className="text-sm text-red-700">
+        <p id={ERROR_ID} role="alert" className="text-sm text-red-400">
           {error}
         </p>
       ) : null}

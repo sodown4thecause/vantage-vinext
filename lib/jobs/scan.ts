@@ -3,10 +3,16 @@ import { z } from "zod";
 
 import { runScan } from "@/lib/agents/scan";
 import { InMemoryConversationStore, InMemoryRunStore, type ConversationStore, type RunStore } from "@/lib/agents/store";
+import type { ScanProblemGroupSummary } from "@/lib/agents/types";
 import type { CollectorDeps } from "@/lib/collectors/types";
 import { getDb } from "@/lib/db/client";
 import { scanRuns, workspaces } from "@/lib/db/schema";
 import { planQueue, type QueuePlan } from "@/lib/jobs/queue";
+import type { ProblemPipelineDeps } from "@/lib/queue/problem-pipeline";
+import {
+  readProblemRuntimeEnv,
+  resolveProblemRuntimeDeps,
+} from "@/lib/queue/problem-runtime";
 import {
   isPaidCollector,
   loadWatchlist,
@@ -37,6 +43,8 @@ export type ScanExecution = {
     queue: QueuePlan["items"];
     isolated: QueuePlan["isolated"];
     failures: string[];
+    problemFindings?: string;
+    problemGroups?: ScanProblemGroupSummary[];
   };
 };
 
@@ -60,6 +68,7 @@ export type ExecuteScanDeps = {
   runs?: RunStore;
   collectorDeps?: CollectorDeps;
   now?: () => Date;
+  problemAnalysis?: ProblemPipelineDeps;
 };
 
 export type ScanJobOutcome =
@@ -300,6 +309,10 @@ export async function executeScan(
   }
 
   const now = deps.now ?? (() => new Date());
+  const problemAnalysis = resolveProblemRuntimeDeps(
+    deps.problemAnalysis,
+    await readProblemRuntimeEnv(),
+  );
   const result = await runScan(
     { workspaceId: job.workspaceId, operationId: job.runId, sources: runnable },
     {
@@ -308,6 +321,7 @@ export async function executeScan(
       profile: watchlist.profile,
       now,
       ...(deps.collectorDeps ? { collectorDeps: deps.collectorDeps } : {}),
+      problemAnalysis,
     },
   );
 
@@ -317,6 +331,14 @@ export async function executeScan(
     maxItems: watchlist.maxItems,
     now: now().getTime(),
   });
+
+  const problemGroups: ScanProblemGroupSummary[] | undefined =
+    result.problemGroups?.map(({ group, finding }) => ({
+      id: group.id,
+      title: group.title,
+      outcome: group.outcome,
+      finding,
+    }));
 
   return {
     status: result.failures.length ? "partial" : "done",
@@ -329,6 +351,10 @@ export async function executeScan(
       queue: plan.items,
       isolated: plan.isolated,
       failures: result.failures,
+      ...(result.problemFindings !== undefined
+        ? { problemFindings: result.problemFindings }
+        : {}),
+      ...(problemGroups ? { problemGroups } : {}),
     },
   };
 }

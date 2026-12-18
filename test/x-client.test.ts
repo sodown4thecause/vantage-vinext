@@ -15,9 +15,36 @@ import { fetchXPosts, fetchXPostsWithMeta, type XPost } from "@/lib/x/client";
 import { XProviderNotImplementedError } from "@/lib/x/scrape-creators";
 
 const SCAVIO_ENV = { SCAVIO_API_KEY: "sk_test" };
+const FIRECRAWL_ENV = { FIRECRAWL_API_KEY: "fc_test", FIRECRAWL_CREDIT_USD: "0.001" };
 
 beforeEach(() => {
   xSearch.mockReset();
+});
+
+function fakeFetch(payload: unknown, status = 200) {
+  const calls: Array<{ url: string; init?: RequestInit }> = [];
+  const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+    calls.push({ url, init });
+    return new Response(typeof payload === "string" ? payload : JSON.stringify(payload), { status });
+  });
+  return { calls, fetchImpl };
+}
+
+const fiberTweet = (id: string, extra: Record<string, unknown> = {}) => ({
+  id, text: `alexandria post ${id}`, handle: "builder", displayName: "Builder",
+  createdAt: "2026-10-06T12:00:00Z", likeCount: 7, replyCount: 2, retweetCount: 3,
+  viewCount: 99, isRetweet: false, isReply: false, lang: "en", ...extra,
+});
+
+const alexandriaPayload = (tweets: unknown[] = [fiberTweet("456")], cursor = "alex-cur") => ({
+  success: true,
+  data: {
+    alexandria: [{
+      provider: "fiber-ai", capability: "x/search", creditsCost: 20,
+      data: { output: { tweets, cursor } },
+    }],
+    creditsCost: 20,
+  },
 });
 
 const row = (id: string, extra: Record<string, unknown> = {}) => ({
@@ -113,5 +140,115 @@ describe("X provider ladder", () => {
     await expect(fetchXPostsWithMeta({ env: {} })).rejects.toThrow("X access pending");
     await expect(fetchXPostsWithMeta({ env: { VANTAGE_DEMO_FIXTURES: "true", NODE_ENV: "production" } }))
       .rejects.toThrow("X access pending");
+  });
+});
+
+describe("X Firecrawl Alexandria primary provider", () => {
+  it("prefers Firecrawl Alexandria when FIRECRAWL_API_KEY is present and maps Fiber AI tweets", async () => {
+    const { calls, fetchImpl } = fakeFetch(alexandriaPayload());
+    let seenCall: Parameters<PaidCallGate>[0] | undefined;
+    const gate: PaidCallGate = async (call, work) => {
+      seenCall = call;
+      return (await work()).value;
+    };
+    const { posts, meta, cursor } = await fetchXPostsWithMeta({
+      query: "social listening",
+      ctx: { workspaceId: "ws-1", sourceKey: "x" },
+      env: FIRECRAWL_ENV,
+      fetchImpl,
+      gate,
+    });
+    expect(meta).toEqual({ provider: "firecrawl_alexandria" });
+    expect(cursor).toBe("alex-cur");
+    expect(posts).toEqual([{
+      id: "456", text: "alexandria post 456", url: "https://x.com/builder/status/456",
+      author: "builder", createdAt: "2026-10-06T12:00:00.000Z",
+      likeCount: 7, repostCount: 3, replyCount: 2,
+    }]);
+    expect(xSearch).not.toHaveBeenCalled();
+    expect(seenCall).toMatchObject({
+      context: { workspaceId: "ws-1", sourceKey: "x" },
+      provider: "firecrawl", action: "x_search", estimateUsd: 20 * 0.001,
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe("https://api.firecrawl.dev/v2/scrape");
+    const headers = new Headers(calls[0]?.init?.headers);
+    expect(headers.get("authorization")).toBe("Bearer fc_test");
+    const body = JSON.parse(String(calls[0]?.init?.body));
+    expect(body.alexandria[0]).toMatchObject({
+      provider: "fiber-ai", capability: "x/search", options: { query: "social listening" },
+    });
+  });
+
+  it("honours FIRECRAWL_X_PROVIDER and FIRECRAWL_X_CAPABILITY overrides", async () => {
+    const { calls, fetchImpl } = fakeFetch(alexandriaPayload());
+    await fetchXPostsWithMeta({
+      env: { ...FIRECRAWL_ENV, FIRECRAWL_X_PROVIDER: "scrapecreators", FIRECRAWL_X_CAPABILITY: "x/search-alt" },
+      fetchImpl,
+    });
+    const body = JSON.parse(String(calls[0]?.init?.body));
+    expect(body.alexandria[0]).toMatchObject({ provider: "scrapecreators", capability: "x/search-alt" });
+  });
+
+  it("dedupes and drops unmappable Fiber AI tweets", async () => {
+    const { fetchImpl } = fakeFetch(alexandriaPayload([
+      fiberTweet("456"),
+      fiberTweet("456", { handle: "other" }),
+      fiberTweet("789", { handle: "@ops" }),
+      fiberTweet("790", { text: "   " }),
+      fiberTweet("791", { createdAt: "not a date" }),
+      fiberTweet("not-numeric", { handle: "builder", url: "https://evil.example/builder/status/1" }),
+    ]));
+    const { posts } = await fetchXPostsWithMeta({ env: FIRECRAWL_ENV, fetchImpl });
+    expect(posts.map(p => p.id)).toEqual(["456", "789"]);
+    expect(posts[1]?.url).toBe("https://x.com/ops/status/789");
+    expect(posts[1]?.author).toBe("ops");
+  });
+
+  it("falls back to Scavio when Firecrawl Alexandria fails and Scavio is configured", async () => {
+    const { fetchImpl } = fakeFetch({ error: "boom" }, 500);
+    xSearch.mockResolvedValue({ data: { results: [row("123")], next_cursor: "scav-cur" } });
+    const { posts, meta, cursor } = await fetchXPostsWithMeta({
+      env: { ...FIRECRAWL_ENV, SCAVIO_API_KEY: "sk_test" }, fetchImpl,
+    });
+    expect(meta).toEqual({ provider: "scavio" });
+    expect(posts[0]?.id).toBe("123");
+    expect(cursor).toBe("scav-cur");
+    expect(xSearch).toHaveBeenCalledTimes(1);
+  });
+
+  it("throws unavailable when a configured Firecrawl provider fails without a fallback, never masking with fixtures", async () => {
+    const { fetchImpl } = fakeFetch({ error: "boom" }, 500);
+    await expect(fetchXPostsWithMeta({
+      env: { ...FIRECRAWL_ENV, VANTAGE_DEMO_FIXTURES: "true", NODE_ENV: "development" },
+      fetchImpl,
+    })).rejects.toThrow("X provider unavailable");
+  });
+
+  it("fails closed on an invalid Firecrawl Alexandria shape without falling back to Scavio", async () => {
+    const { fetchImpl } = fakeFetch({
+      success: true,
+      data: {
+        alexandria: [{
+          provider: "fiber-ai", capability: "x/search", creditsCost: 1,
+          data: { output: { tweets: [{ bogus: true }] } },
+        }],
+      },
+    });
+    xSearch.mockResolvedValue({ data: { results: [row("123")] } });
+    await expect(fetchXPostsWithMeta({
+      env: { ...FIRECRAWL_ENV, SCAVIO_API_KEY: "sk_test" }, fetchImpl,
+    })).rejects.toThrow("X provider unavailable: response shape invalid");
+    expect(xSearch).not.toHaveBeenCalled();
+  });
+
+  it("keeps Firecrawl paid-call denials terminal — no fallback, no fetch", async () => {
+    const { calls, fetchImpl } = fakeFetch(alexandriaPayload());
+    const gate: PaidCallGate = async () => { throw new PaidCallDeniedError("budget", "firecrawl"); };
+    await expect(fetchXPostsWithMeta({
+      env: { ...FIRECRAWL_ENV, SCAVIO_API_KEY: "sk_test" }, fetchImpl, gate,
+    })).rejects.toThrow(PaidCallDeniedError);
+    expect(calls).toHaveLength(0);
+    expect(xSearch).not.toHaveBeenCalled();
   });
 });

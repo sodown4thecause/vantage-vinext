@@ -1,10 +1,12 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
-import { LanePlaceholder } from "@/components/lane-placeholder";
 import { WorkspaceAccessDenied } from "@/components/workspace-access-denied";
+import { WorkspaceChat } from "@/components/workspace-chat";
 import { WorkspaceFrame } from "@/components/workspace-frame";
 import { ANALYTICS_EVENTS, pageVisitedProperties } from "@/lib/analytics/events";
+import { storedMessagesToUIMessages } from "@/lib/chat/messages";
+import { getMessageStore } from "@/lib/chat/message-store";
 import { requestAnalytics } from "@/lib/analytics/posthog";
 import { authorizeWorkspace } from "@/lib/workspace/access";
 import { WORKSPACE_LANES, type SavedArtifactLane } from "@/lib/workspace/lanes";
@@ -47,9 +49,17 @@ export async function WorkspaceLanePage({
     context,
   );
 
+  const initialMessages = storedMessagesToUIMessages(
+    await getMessageStore().list(workspaceId),
+  );
+
   return (
     <WorkspaceFrame workspaceId={workspaceId} active={lane}>
-      <LanePlaceholder lane={lane} />
+      <WorkspaceChat
+        workspaceId={workspaceId}
+        lane={lane}
+        initialMessages={initialMessages}
+      />
     </WorkspaceFrame>
   );
 }

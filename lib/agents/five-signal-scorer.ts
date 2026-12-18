@@ -7,6 +7,7 @@ import {
   compareRanked,
   scoreConversation,
   SCORER_VERSION,
+  type ConversationScorer,
   type ProductProfile,
 } from "@/lib/scoring/five-signals";
 
@@ -72,8 +73,11 @@ export class FiveSignalScorerAgent extends FeatureAgent {
     conversations: CollectedConversation[],
     profile: ProductProfile,
     operationId: string,
+    scorer?: ConversationScorer,
   ): Promise<{ scored: number; skipped: number; ranked: RankedConversation[] }> {
-    const alreadyRanked = this.conversations.rankedUrls(SCORER_VERSION);
+    const alreadyRanked = this.conversations.rankedUrls(
+      scorer?.version ?? SCORER_VERSION,
+    );
     const ranked: RankedConversation[] = [];
     let skipped = 0;
     for (const conversation of conversations) {
@@ -82,9 +86,11 @@ export class FiveSignalScorerAgent extends FeatureAgent {
         continue;
       }
       alreadyRanked.add(conversation.url);
-      const score = scoreConversation(conversation, profile, {
-        cost: { sourceKey: "five-signal-scorer" },
-      });
+      const score = scorer
+        ? await scorer.score(conversation, profile)
+        : scoreConversation(conversation, profile, {
+            cost: { sourceKey: "five-signal-scorer" },
+          });
       const row: RankedConversation = {
         conversation, score, operationId, rankedAt: new Date().toISOString(),
       };

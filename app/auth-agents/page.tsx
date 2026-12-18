@@ -37,9 +37,9 @@ export default async function AuthAgentsPage({
   const request = readAuthorizeRequest(params);
   if (!request) {
     return (
-      <main className="mx-auto max-w-xl p-8">
-        <h1 className="text-xl font-semibold">Agent connection</h1>
-        <p className="mt-2 text-slate-600">
+      <main className="mx-auto max-w-xl p-8 text-neutral-100">
+        <h1 className="text-xl font-semibold text-white">Agent connection</h1>
+        <p className="mt-2 text-neutral-400">
           This link is missing required parameters. Ask the agent to start again.
         </p>
       </main>
@@ -49,9 +49,9 @@ export default async function AuthAgentsPage({
   const validation = await validateAuthorizeRequest(drizzleAgentStore(), request);
   if (!validation.ok) {
     return (
-      <main className="mx-auto max-w-xl p-8">
-        <h1 className="text-xl font-semibold">Agent connection</h1>
-        <p className="mt-2 text-slate-600">{validation.description}</p>
+      <main className="mx-auto max-w-xl p-8 text-neutral-100">
+        <h1 className="text-xl font-semibold text-white">Agent connection</h1>
+        <p className="mt-2 text-neutral-400">{validation.description}</p>
       </main>
     );
   }
@@ -61,22 +61,26 @@ export default async function AuthAgentsPage({
   if (!user) redirect(`/sign-in?next=${encodeURIComponent(consentUrl(params))}`);
 
   return (
-    <main className="mx-auto max-w-xl p-8">
-      <h1 className="text-xl font-semibold">Connect {validation.client.name}?</h1>
-      <p className="mt-2 text-slate-600">
-        An AI agent is asking for access to your Vantage workspace.
+    <main className="mx-auto max-w-xl p-8 text-neutral-100">
+      <h1 className="text-xl font-semibold text-white">
+        Connect {validation.client.name}?
+      </h1>
+      <p className="mt-2 text-neutral-400">
+        An AI agent is asking for access to your ContextForDev workspace.
       </p>
 
-      <ul className="mt-6 space-y-2 border-t border-slate-200 pt-6">
+      <ul className="mt-6 space-y-2 border-t border-white/10 pt-6">
         {validation.scopes.map((scope) => (
           <li key={scope}>
-            <strong>{scope}</strong> — {SCOPE_COPY[scope] ?? "No description."}
+            <strong className="text-white">{scope}</strong> —{" "}
+            {SCOPE_COPY[scope] ?? "No description."}
           </li>
         ))}
       </ul>
 
-      <p className="mt-4 text-sm text-slate-600">
-        Vantage never posts, replies or messages anyone. This agent can read and draft only.
+      <p className="mt-4 text-sm text-neutral-400">
+        ContextForDev never posts, replies or messages anyone. This agent can
+        read and draft only.
       </p>
 
       <form action={decideAuthorization} className="mt-6 flex gap-3">
@@ -87,10 +91,20 @@ export default async function AuthAgentsPage({
         <input type="hidden" name="code_challenge_method" value={request.codeChallengeMethod} />
         <input type="hidden" name="state" value={request.state ?? ""} />
         <input type="hidden" name="scope" value={request.scope ?? ""} />
-        <button type="submit" name="decision" value="approve" className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-600 focus-visible:ring-offset-2">
+        <button
+          type="submit"
+          name="decision"
+          value="approve"
+          className="rounded-lg bg-orange-400 px-4 py-2 text-sm font-semibold text-neutral-950 transition-colors hover:bg-orange-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#08090b]"
+        >
           Allow access
         </button>
-        <button type="submit" name="decision" value="deny" className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-600 focus-visible:ring-offset-2">
+        <button
+          type="submit"
+          name="decision"
+          value="deny"
+          className="rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#08090b]"
+        >
           Cancel
         </button>
       </form>

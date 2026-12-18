@@ -3,7 +3,19 @@ import type { RankedConversation, ScanRequest, ScanResult } from "@/lib/agents/t
 import { getCollector } from "@/lib/collectors/registry";
 import type { CollectorDeps } from "@/lib/collectors/types";
 import { isPaidCallDenied } from "@/lib/providers/paid-call";
-import { compareRanked, scoreConversation, SCORER_VERSION, type ProductProfile } from "@/lib/scoring/five-signals";
+import {
+  analyzeProblemThreads,
+  type ProblemPipelineDeps,
+} from "@/lib/queue/problem-pipeline";
+import { resolveProblemRuntimeDeps } from "@/lib/queue/problem-runtime";
+import type { ProblemThreadInput } from "@/lib/queue/problem-groups";
+import {
+  compareRanked,
+  scoreConversation,
+  SCORER_VERSION,
+  type ConversationScorer,
+  type ProductProfile,
+} from "@/lib/scoring/five-signals";
 
 /**
  * Scan-agent core (issue #7) — the deterministic body of `GtmCollectorAgent`
@@ -31,10 +43,62 @@ export type ScanDeps = {
   collectorDeps?: CollectorDeps;
   /** Injectable clock (tests). */
   now?: () => Date;
+  /**
+   * Optional scorer seam (e.g. createTypedDecisionScorer). Omitted by default:
+   * scans use the deterministic heuristic scorer and make no live calls.
+   */
+  scorer?: ConversationScorer;
+  /**
+   * Optional problem-clustering seams (embed/synthesize/decide). Omitted by
+   * default: the deterministic grouping and formatter run with no live calls.
+   */
+  problemAnalysis?: ProblemPipelineDeps;
 };
+
+export const SCAN_PROBLEM_MAX_GROUPS = 5;
+export const SCAN_PROBLEM_FINDING_CHARS = 1_200;
 
 function isoNow(deps: ScanDeps): string {
   return (deps.now?.() ?? new Date()).toISOString();
+}
+
+type ProblemFields = Pick<
+  ScanResult,
+  "problemPlan" | "problemGroups" | "problemFindings"
+>;
+
+async function problemFieldsFor(
+  request: ScanRequest,
+  ranked: RankedConversation[],
+  deps: ScanDeps,
+): Promise<ProblemFields> {
+  try {
+    const inputs: ProblemThreadInput[] = ranked.map((row) => ({
+      workspaceId: request.workspaceId,
+      conversation: row.conversation,
+      resolution: "unknown",
+      score: row.score,
+    }));
+    const analysis = await analyzeProblemThreads(
+      inputs,
+      {
+        workspaceId: request.workspaceId,
+        profile: deps.profile,
+        now: Date.parse(isoNow(deps)),
+        maxGroups: SCAN_PROBLEM_MAX_GROUPS,
+        finding: { maxChars: SCAN_PROBLEM_FINDING_CHARS },
+      },
+      resolveProblemRuntimeDeps(deps.problemAnalysis),
+    );
+    return {
+      problemPlan: analysis.plan,
+      problemGroups: analysis.groups,
+      problemFindings: analysis.findings,
+    };
+  } catch {
+    // Problem analysis is additive: it must never fail or retry a scan.
+    return {};
+  }
 }
 
 export async function runScan(request: ScanRequest, deps: ScanDeps): Promise<ScanResult> {
@@ -44,6 +108,7 @@ export async function runScan(request: ScanRequest, deps: ScanDeps): Promise<Sca
     // Idempotent replay: the scan already completed; return current ranked
     // state without re-collecting or re-scoring anything.
     const ranked = conversations.listRanked();
+    const problem = await problemFieldsFor(request, ranked, deps);
     return {
       operationId: request.operationId,
       collected: 0,
@@ -54,6 +119,7 @@ export async function runScan(request: ScanRequest, deps: ScanDeps): Promise<Sca
       failures: [],
       cursors: {},
       replayed: true,
+      ...problem,
     };
   }
 
@@ -76,7 +142,8 @@ export async function runScan(request: ScanRequest, deps: ScanDeps): Promise<Sca
   let skipped = 0;
   const seen = new Set<string>();
   // Rescore skip set, loaded once and maintained as batches are stored.
-  const alreadyRanked = conversations.rankedUrls(SCORER_VERSION);
+  const scorerVersion = deps.scorer?.version ?? SCORER_VERSION;
+  const alreadyRanked = conversations.rankedUrls(scorerVersion);
 
   try {
     for (const source of request.sources) {
@@ -112,10 +179,12 @@ export async function runScan(request: ScanRequest, deps: ScanDeps): Promise<Sca
             continue;
           }
           alreadyRanked.add(conversation.url);
-          const score = scoreConversation(conversation, profile, {
-            now: Date.parse(isoNow(deps)),
-            cost: { workspaceId: request.workspaceId, sourceKey: source.sourceId },
-          });
+          const score = deps.scorer
+            ? await deps.scorer.score(conversation, profile)
+            : scoreConversation(conversation, profile, {
+                now: Date.parse(isoNow(deps)),
+                cost: { workspaceId: request.workspaceId, sourceKey: source.sourceId },
+              });
           batch.push({ conversation, score, operationId: request.operationId, rankedAt: isoNow(deps) });
         }
         for (const row of batch) conversations.upsertRanked(row);
@@ -143,6 +212,7 @@ export async function runScan(request: ScanRequest, deps: ScanDeps): Promise<Sca
     runs.addMilestone(request.operationId, { key: "scored", at: isoNow(deps), detail: { scored, skipped } });
     ranked.sort(compareRanked);
     runs.addMilestone(request.operationId, { key: "stored", at: isoNow(deps), detail: { ranked: ranked.length } });
+    const problem = await problemFieldsFor(request, ranked, deps);
     runs.finishRun(request.operationId, "done", isoNow(deps));
 
     return {
@@ -155,6 +225,7 @@ export async function runScan(request: ScanRequest, deps: ScanDeps): Promise<Sca
       failures,
       cursors,
       replayed: false,
+      ...problem,
     };
   } catch (error) {
     runs.finishRun(request.operationId, "failed", isoNow(deps),

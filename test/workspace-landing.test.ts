@@ -66,7 +66,7 @@ describe("workspace landing without an id", () => {
     const element = await WorkspacePage({ searchParams: Promise.resolve({}) });
     const html = renderToStaticMarkup(element);
 
-    expect(html).toContain("First scan");
+    expect(html).toContain("Workspace chat");
     expect(html).toContain(`?workspaceId=${DEV_WORKSPACE_ID}`);
   });
 

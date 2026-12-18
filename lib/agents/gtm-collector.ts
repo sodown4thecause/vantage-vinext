@@ -4,6 +4,7 @@ import { createDurableApprovalGate } from "@/lib/agents/approvals";
 import { FeatureAgent } from "@/lib/agents/feature-agent";
 import { runScan } from "@/lib/agents/scan";
 import type { ScanQueueMessage, ScanRequest, ScanResult } from "@/lib/agents/types";
+import { resolveProblemRuntimeDeps } from "@/lib/queue/problem-runtime";
 import type { AdapterEnv } from "@/lib/env";
 import type { ProductProfile } from "@/lib/scoring/five-signals";
 
@@ -106,6 +107,7 @@ export class GtmCollectorAgent extends FeatureAgent {
   }
 
   async runScan(request: ScanRequest): Promise<ScanResult> {
+    const env = adapterEnv(this.env as Record<string, unknown>);
     return runScan(request, {
       conversations: this.conversations,
       runs: this.runs,
@@ -115,8 +117,9 @@ export class GtmCollectorAgent extends FeatureAgent {
           store: this.approvals,
           operationId: request.operationId,
         }),
-        env: adapterEnv(this.env as Record<string, unknown>),
+        env,
       },
+      problemAnalysis: resolveProblemRuntimeDeps(undefined, env),
     });
   }
 
