@@ -331,7 +331,7 @@ describe("follow-up store (memory backend)", () => {
     expect(listActiveFollowUpWatches(DEV_WORKSPACE_ID, NOW)).toEqual([]);
   });
 
-  it("refuses on a non-memory backend until migration 0007 is approved", async () => {
+  it("refuses on a non-memory backend until the Neon store exists, and no longer blames an unapproved migration", async () => {
     const { registerFollowUpWatch, listActiveFollowUpWatches, markFollowUpHandled, checkFollowUpWatch } =
       await import("@/lib/followup/store");
     vi.stubEnv("VANTAGE_BACKEND", "neon");
@@ -343,12 +343,15 @@ describe("follow-up store (memory backend)", () => {
       () => markFollowUpHandled(ws, id),
       () => checkFollowUpWatch(ws, id, []),
     ];
-    for (const call of calls) expect(call).toThrow(/0007/);
+    for (const call of calls) {
+      expect(call).toThrow(/0007 is approved; the Neon store is not implemented yet/);
+      expect(call).not.toThrow(/require approved migration/);
+    }
   });
 });
 
-describe("pinned migration 0007", () => {
-  const pending = () => readFileSync("drizzle/pending/0007_followups.sql", "utf8");
+describe("approved migration 0007", () => {
+  const migration = () => readFileSync("drizzle/0007_followups.sql", "utf8");
 
   /** Column names of one drizzle-kit `CREATE TABLE "name" (...)` statement. */
   function sqlColumns(sql: string, table: string): string[] {
@@ -358,15 +361,14 @@ describe("pinned migration 0007", () => {
     return [...body.matchAll(/^\t"([a-z0-9_]+)"/gm)].map(match => match[1]!);
   }
 
-  it("stays outside the migration journal, so no migrator applies it", () => {
-    expect(pending()).toMatch(/CREATE TABLE "followup_watches"/);
+  it("is registered in the migration journal", () => {
+    expect(migration()).toMatch(/CREATE TABLE "followup_watches"/);
     const journal = readFileSync("drizzle/meta/_journal.json", "utf8");
-    expect(journal).not.toContain("0007_followups");
-    expect(journal).not.toContain("followup");
+    expect(journal).toContain("0007_followups");
   });
 
   it("matches the Drizzle table column for column and dedupes per workspace + permalink", async () => {
-    const sql = pending();
+    const sql = migration();
     const { followupWatches } = await import("@/lib/db/schema");
     expect(sqlColumns(sql, "followup_watches").sort()).toEqual(
       Object.values(getTableColumns(followupWatches)).map(column => column.name).sort(),

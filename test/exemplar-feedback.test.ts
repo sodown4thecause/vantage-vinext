@@ -846,7 +846,7 @@ describe("telemetry is aggregates only", () => {
   });
 });
 
-describe("schema and pinned-unapplied migration", () => {
+describe("schema and approved migration", () => {
   it("defines an exemplars table scoped to the workspace", async () => {
     const { getTableName } = await import("drizzle-orm");
     const { exemplars } = await import("@/lib/db/schema");
@@ -855,19 +855,19 @@ describe("schema and pinned-unapplied migration", () => {
     expect(exemplars.canonicalPermalink).toBeTruthy();
   });
 
-  it("keeps the exemplar migration OUT of the applied journal (Liam applies it)", async () => {
+  it("registers the approved exemplar migration in the applied journal", async () => {
     const journal = JSON.parse(
       fs.readFileSync(path.join(process.cwd(), "drizzle/meta/_journal.json"), "utf8"),
     ) as { entries: { tag: string }[] };
-    expect(journal.entries.map((e) => e.tag)).not.toContain("0004_exemplars");
-    const pending = fs.readFileSync(
-      path.join(process.cwd(), "drizzle/pending/0004_exemplars.sql"),
+    expect(journal.entries.map((e) => e.tag)).toContain("0004_exemplars");
+    const migrationSql = fs.readFileSync(
+      path.join(process.cwd(), "drizzle/0004_exemplars.sql"),
       "utf8",
     );
-    expect(pending).toContain('CREATE TABLE "exemplars"');
-    expect(pending).toContain("workspace_id");
-    expect(pending).toContain("canonical_permalink");
-    expect(pending.toLowerCase()).toContain("unique");
+    expect(migrationSql).toContain('CREATE TABLE "exemplars"');
+    expect(migrationSql).toContain("workspace_id");
+    expect(migrationSql).toContain("canonical_permalink");
+    expect(migrationSql.toLowerCase()).toContain("unique");
   });
   it("pins closed union types on judgment/status/split and the no_reply excerpt contract", async () => {
     const { exemplars } = await import("@/lib/db/schema");

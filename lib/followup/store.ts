@@ -18,10 +18,11 @@ import { evaluateFollowUpCheck, followUpExpiresAt, followUpWatchStatus } from ".
  * reads or writes another workspace's watches, and a foreign watch id is "not
  * found" rather than "forbidden" so ids never leak across workspaces.
  *
- * shortcut: in-memory Map until Liam approves drizzle/pending/0007_followups.sql;
- * then implement over Neon like lib/workspace/neon-backend.ts, with the
- * (workspace_id, permalink) unique index carrying the registration dedupe and an
- * atomic update of `outcomes` carrying the outcome idempotency.
+ * shortcut: in-memory Map. Migration 0007 (drizzle/0007_followups.sql) is
+ * approved and journaled, but the Neon store is not implemented yet; port it
+ * like lib/workspace/neon-backend.ts, with the (workspace_id, permalink)
+ * unique index carrying the registration dedupe and an atomic update of
+ * `outcomes` carrying the outcome idempotency.
  */
 
 const workspaces = new Map<string, Map<string, FollowUpWatch>>();
@@ -34,7 +35,9 @@ export class FollowUpWatchNotFound extends Error {
 }
 
 function workspaceWatches(workspaceId: string): Map<string, FollowUpWatch> | undefined {
-  if (!memoryBackend()) throw new Error("Follow-up watches require approved migration 0007");
+  if (!memoryBackend()) {
+    throw new Error("Follow-up watches are memory-only: migration 0007 is approved; the Neon store is not implemented yet");
+  }
   return workspaces.get(workspaceId);
 }
 
