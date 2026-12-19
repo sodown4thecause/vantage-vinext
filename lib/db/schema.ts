@@ -426,8 +426,8 @@ export const usageEvents = pgTable(
 );
 
 /* -------------------------------------------------------------------------- */
-/* Exemplar feedback (issue #89). Migration pinned UNAPPLIED at               */
-/* drizzle/pending/0004_exemplars.sql until Liam approves it.                 */
+/* Exemplar feedback (issue #89). Approved migration at                       */
+/* drizzle/0004_exemplars.sql.                                                */
 /* -------------------------------------------------------------------------- */
 export const exemplars = pgTable(
   "exemplars",
@@ -478,8 +478,8 @@ export const exemplars = pgTable(
 );
 
 /* -------------------------------------------------------------------------- */
-/* Reviewed learning (issue #90). Migration pinned UNAPPLIED at               */
-/* drizzle/pending/0005_learning.sql until Liam approves it.                  */
+/* Reviewed learning (issue #90). Approved migration at                       */
+/* drizzle/0005_learning.sql.                                                 */
 /* -------------------------------------------------------------------------- */
 export const learningSkillVersions = pgTable(
   "learning_skill_versions",
@@ -618,7 +618,7 @@ export type LearningSkillVersion = typeof learningSkillVersions.$inferSelect;
 export type LearningEvalRun = typeof learningEvalRuns.$inferSelect;
 export type LearningEvalScore = typeof learningEvalScores.$inferSelect;
 
-/** Issue #77. SQL stays in drizzle/pending until migration approval. */
+/** Issue #77 workspace ledger (approved migration: drizzle/0006_workspace_ledger.sql). */
 export const workspaceLedger = pgTable(
   "workspace_ledger",
   {
@@ -648,7 +648,7 @@ export const workspaceLedger = pgTable(
   ],
 );
 
-/** Slice B follow-up watches. SQL stays in drizzle/pending until migration approval. */
+/** Slice B follow-up watches (approved migration: drizzle/0007_followups.sql). */
 export const followupWatches = pgTable(
   "followup_watches",
   {
@@ -674,7 +674,7 @@ export const followupWatches = pgTable(
   ],
 );
 
-/** Chat-first workspace transcript messages. SQL stays in drizzle/pending until migration approval. */
+/** Chat-first workspace transcript messages (approved migration: drizzle/0008_chat.sql). */
 export const workspaceMessages = pgTable(
   "workspace_messages",
   {
@@ -692,7 +692,7 @@ export const workspaceMessages = pgTable(
   ],
 );
 
-/** Paid-call approvals requested from chat. SQL stays in drizzle/pending until migration approval. */
+/** Paid-call approvals requested from chat (approved migration: drizzle/0008_chat.sql). */
 export const workspaceChatApprovals = pgTable(
   "workspace_chat_approvals",
   {

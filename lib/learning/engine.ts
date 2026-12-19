@@ -33,8 +33,9 @@ import {
  * learning. Candidates are composed locally (zero model/provider calls, zero
  * cost); promotion needs explicit human approval plus the blind-holdout gate.
  *
- * shortcut: in-memory Map until Liam approves drizzle/pending/0005_learning.sql;
- * then implement LearningEngine over Neon like lib/workspace/neon-backend.ts.
+ * shortcut: in-memory Map. Migration 0005 (drizzle/0005_learning.sql) is
+ * approved and journaled, but the engine has no Neon implementation yet;
+ * port it like lib/workspace/neon-backend.ts.
  */
 
 /**
@@ -562,11 +563,12 @@ export const memoryLearningEngine: LearningEngine = {
 };
 
 /**
- * Neon wiring waits for the pinned migration (drizzle/pending/0005_learning.sql,
- * unapplied, listed for Liam). Until then a non-memory backend refuses rather
- * than inventing data; routes turn the throw into 500 request_failed.
+ * Neon wiring is still outstanding: migration 0005 (drizzle/0005_learning.sql)
+ * is approved and journaled, but no Neon engine exists yet. Until it lands a
+ * non-memory backend refuses rather than inventing data; routes turn the throw
+ * into 500 request_failed.
  */
 export function getLearningEngine(): LearningEngine {
   if (memoryBackend()) return memoryLearningEngine;
-  throw new Error("Learning engine is not configured: apply the pinned migration first");
+  throw new Error("Learning engine is not configured: migration 0005 is approved; the Neon store is not implemented yet");
 }

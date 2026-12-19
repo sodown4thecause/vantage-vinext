@@ -1,16 +1,16 @@
 /**
- * Pending-migration ↔ Drizzle schema alignment (issues #89/#90).
+ * Migration ↔ Drizzle schema alignment (issues #89/#90).
  *
  * The exemplar memory store has persisted `skipReason` / `targetStage` since
- * the Slice-2 vocabulary work, while the pinned 0004 migration carried no
+ * the Slice-2 vocabulary work, while the 0004 migration once carried no
  * columns for them — exactly the drift class this file exists to prevent.
- * Pins, for every pinned-unapplied migration in drizzle/pending/:
+ * Pins, for every approved, journaled migration in drizzle/:
  *
  * 1. every `CREATE TABLE` column in the SQL exists in the matching pgTable in
  *    lib/db/schema.ts and vice versa — the two definitions cannot drift;
  * 2. every ExemplarView field the store persists (including the nested
  *    `source` provenance fields) maps to a real `exemplars` column, so
- *    nothing the store can produce is un-storable once Liam applies 0004;
+ *    nothing the store can produce is un-storable;
  * 3. the optional Slice-2 fields are nullable columns (no NOT NULL/DEFAULT).
  *
  * Static by design: no database, no env, so it runs wherever CI runs.
@@ -28,11 +28,8 @@ import {
 } from "@/lib/db/schema";
 import type { ExemplarView } from "@/lib/exemplars/types";
 
-function pending(file: string): string {
-  return fs.readFileSync(
-    path.join(process.cwd(), "drizzle", "pending", file),
-    "utf8",
-  );
+function migrationSql(file: string): string {
+  return fs.readFileSync(path.join(process.cwd(), "drizzle", file), "utf8");
 }
 
 /** Column names of one `CREATE TABLE "name" (...)` statement in a migration. */
@@ -56,15 +53,15 @@ function drizzleColumns(table: PgTable): Set<string> {
   );
 }
 
-describe("pinned pending migrations match lib/db/schema.ts", () => {
+describe("approved migrations 0004 & 0005 match lib/db/schema.ts", () => {
   it("0004 exemplars columns == the drizzle exemplars table", () => {
-    expect(sqlColumns(pending("0004_exemplars.sql"), "exemplars")).toEqual(
+    expect(sqlColumns(migrationSql("0004_exemplars.sql"), "exemplars")).toEqual(
       drizzleColumns(exemplars),
     );
   });
 
   it("0005 learning columns == the drizzle learning tables", () => {
-    const sql = pending("0005_learning.sql");
+    const sql = migrationSql("0005_learning.sql");
     expect(
       sqlColumns(sql, "learning_skill_versions"),
     ).toEqual(drizzleColumns(learningSkillVersions));
@@ -103,7 +100,7 @@ describe("every ExemplarView field is storable in the exemplars table", () => {
     field.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
 
   it("maps every flat view field and every nested source field to a column", () => {
-    const columns = sqlColumns(pending("0004_exemplars.sql"), "exemplars");
+    const columns = sqlColumns(migrationSql("0004_exemplars.sql"), "exemplars");
     for (const field of Object.keys(viewFields)) {
       if (field === "source") continue;
       expect(columns, `ExemplarView.${field}`).toContain(toColumn(field));
@@ -116,7 +113,7 @@ describe("every ExemplarView field is storable in the exemplars table", () => {
   });
 
   it("optional Slice-2 fields are nullable columns (no NOT NULL/DEFAULT)", () => {
-    const sql = pending("0004_exemplars.sql");
+    const sql = migrationSql("0004_exemplars.sql");
     expect(sql).toMatch(/^\t"skip_reason" text,$/m);
     expect(sql).toMatch(/^\t"target_stage" text,$/m);
   });

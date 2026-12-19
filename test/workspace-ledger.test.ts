@@ -114,8 +114,8 @@ it("returns defensive copies and logs only operation and aggregate counts", asyn
   expect(readActiveLedger(workspaceId)[0].sourceUrl).toBe(input.sourceUrl);
 });
 
-it("pins 0006 outside the migration journal", () => {
-  expect(readFileSync("drizzle/pending/0006_workspace_ledger.sql", "utf8"))
+it("registers approved 0006_workspace_ledger in the migration journal", () => {
+  expect(readFileSync("drizzle/0006_workspace_ledger.sql", "utf8"))
     .toMatch(/CREATE TABLE "workspace_ledger"/);
-  expect(readFileSync("drizzle/meta/_journal.json", "utf8")).not.toContain("0006_workspace_ledger");
+  expect(readFileSync("drizzle/meta/_journal.json", "utf8")).toContain("0006_workspace_ledger");
 });
