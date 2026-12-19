@@ -64,6 +64,25 @@ describe("db-tests-neon CI lane", () => {
     );
   });
 
+  it("empties the throwaway database before the suite migrates it", () => {
+    // A schema-only branch copies the parent's tables but not its migration
+    // history, so the suite's startup migration would otherwise try to
+    // recreate tables that are already there.
+    const create = lane.indexOf("id: neon");
+    const empty = lane.indexOf("name: Empty the throwaway database");
+    const tests = lane.indexOf("run: pnpm test:db");
+    expect(create).toBeGreaterThan(-1);
+    expect(empty).toBeGreaterThan(create);
+    expect(tests).toBeGreaterThan(empty);
+    const step = lane.slice(empty, tests);
+    expect(step).toContain(
+      "TEST_DATABASE_URL: ${{ steps.neon.outputs.db_url }}",
+    );
+    expect(step).toContain("drop schema if exists drizzle cascade");
+    expect(step).toContain("drop schema if exists public cascade");
+    expect(step).toContain("create schema public");
+  });
+
   it("deletes the created branch even when the tests fail", () => {
     const tests = lane.indexOf("run: pnpm test:db");
     const cleanup = lane.indexOf(

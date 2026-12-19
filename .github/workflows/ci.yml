@@ -319,6 +319,26 @@ jobs:
           expires_at: ${{ steps.expiry.outputs.expires_at }}
           suspend_timeout: 300
 
+      # A schema-only branch copies the parent's tables but not its migration
+      # history, so the suite's startup migration would try to recreate
+      # tables that are already there. Start from an empty schema with the
+      # same statements the migration test uses. This can only ever run
+      # against the throwaway branch created above.
+      - name: Empty the throwaway database
+        run: |
+          pnpm exec tsx -e '
+            import { neon } from "@neondatabase/serverless";
+            const sql = neon(process.env.TEST_DATABASE_URL!);
+            const run = async () => {
+              await sql`drop schema if exists drizzle cascade`;
+              await sql`drop schema if exists public cascade`;
+              await sql`create schema public`;
+            };
+            run().catch((error) => { console.error(String(error).slice(0, 400)); process.exit(1); });
+          '
+        env:
+          TEST_DATABASE_URL: ${{ steps.neon.outputs.db_url }}
+
       # global-setup applies this pull request's journal first; the migration
       # test then rebuilds the public schema from empty.
       - name: Run database-backed tests (Neon)
