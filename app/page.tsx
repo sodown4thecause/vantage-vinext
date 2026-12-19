@@ -299,6 +299,10 @@ export default function Home() {
 
         <section
           id="example"
+          // Fragment target of "See an example" and the nav's "Example" link:
+          // focusable so following either moves keyboard and screen-reader
+          // focus into the example instead of leaving it on the link.
+          tabIndex={-1}
           aria-labelledby="example-title"
           className="scroll-mt-24 border-b border-white/10 py-20 sm:py-24"
         >
