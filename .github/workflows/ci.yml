@@ -266,3 +266,70 @@ jobs:
 
       - name: Run offline Promptfoo regressions
         run: pnpm eval:offline
+
+  # Real-Neon lane for the database suites, alongside the docker lane above.
+  # Each run gets a throwaway branch of the connected staging project (Liam
+  # approved creating these branches, 19 Dec 2026):
+  #   - schema only, so no staging rows reach CI;
+  #   - unique per run, and deleted at the end of the run even when the tests
+  #     fail, because every branch has its own compute and those count toward
+  #     the project's active-compute limit;
+  #   - expiring on its own three hours in, in case a run is killed before it
+  #     can delete the branch.
+  # The create action's outputs are secrets, so create, test and delete stay
+  # in this one job and the connection string is never printed. The project's
+  # NEON_API_KEY secret and NEON_PROJECT_ID variable are set by the Neon GitHub
+  # integration and are not available to fork pull requests, which skip this
+  # job. The docker lane stays until this one has a track record.
+  db-tests-neon:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+        env:
+          PNPM_IGNORE_WARNING: "1"
+
+      - name: Set when the throwaway branch should expire on its own
+        id: expiry
+        run: echo "expires_at=$(date -u -d '+3 hours' +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: Create a throwaway Neon branch
+        id: neon
+        uses: neondatabase/create-branch-action@v6
+        with:
+          project_id: ${{ vars.NEON_PROJECT_ID }}
+          api_key: ${{ secrets.NEON_API_KEY }}
+          branch_name: ci-pr-${{ github.event.pull_request.number }}-${{ github.run_id }}
+          branch_type: schema-only
+          # Exists on the staging branch and is owned by the action's default
+          # role. The migration test refuses any database whose name lacks
+          # "test".
+          database: vantage_test
+          expires_at: ${{ steps.expiry.outputs.expires_at }}
+          suspend_timeout: 300
+
+      # global-setup applies this pull request's journal first; the migration
+      # test then rebuilds the public schema from empty.
+      - name: Run database-backed tests (Neon)
+        run: pnpm test:db
+        env:
+          TEST_DATABASE_URL: ${{ steps.neon.outputs.db_url }}
+
+      - name: Delete the throwaway Neon branch
+        if: always() && steps.neon.outputs.branch_id != ''
+        uses: neondatabase/delete-branch-action@v3
+        with:
+          project_id: ${{ vars.NEON_PROJECT_ID }}
+          api_key: ${{ secrets.NEON_API_KEY }}
+          branch: ${{ steps.neon.outputs.branch_id }}

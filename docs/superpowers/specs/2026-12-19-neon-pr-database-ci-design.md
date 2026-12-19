@@ -1,6 +1,8 @@
 # Per-PR Neon database lane in CI — design
 
-Date: 2026-12-19. Status: awaiting Liam's approval of this document.
+Date: 2026-12-19. Status: approved by Liam, 19 Dec 2026, with the instruction
+to follow Neon's setup guide (neon.com/docs/guides/neon-github-integration);
+implemented on the branch that carries this document.
 Decision record: Liam connected the Neon GitHub integration (19 Dec 2026) and
 chose "per-PR database in CI", with the existing docker lane kept until the
 Neon lane has proven itself.
