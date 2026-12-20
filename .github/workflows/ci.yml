@@ -281,6 +281,18 @@ jobs:
   # NEON_API_KEY secret and NEON_PROJECT_ID variable are set by the Neon GitHub
   # integration and are not available to fork pull requests, which skip this
   # job. The docker lane stays until this one has a track record.
+  # Runs each pull request's migration journal and database suite against a
+  # throwaway Neon branch created in the connected staging project, approved
+  # by Liam on 19 Dec 2026: one schema-only branch per run of a same-repo pull
+  # request, deleted in the same job. Every Neon branch has its own compute
+  # and counts toward the project's active-compute limit, so deleting at the
+  # end of the run releases it immediately; suspend_timeout stops an idle
+  # compute, and the three-hour expiry is a backstop if a cancelled or timed
+  # out run cannot finish its steps. The create action marks its outputs as
+  # secrets and they are available only within the same job, which is why
+  # create, test and delete are steps of one job; the connection string is
+  # never echoed. This still fails visibly rather than falling back when the
+  # secret, variable, or vantage_test database is missing.
   db-tests-neon:
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork == false
     runs-on: ubuntu-latest

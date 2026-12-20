@@ -55,6 +55,10 @@ describe("db-tests-neon CI lane", () => {
     expect(lane).toContain(
       "expires_at: ${{ steps.expiry.outputs.expires_at }}",
     );
+    // The expiry is the backstop for a run cancelled before its delete step,
+    // and the suspend timeout stops an idle compute still being billed.
+    expect(lane).toContain("date -u -d '+3 hours' +%Y-%m-%dT%H:%M:%SZ");
+    expect(lane).toContain("suspend_timeout: 300");
   });
 
   it("tests a database the migration test's name guard accepts", () => {
