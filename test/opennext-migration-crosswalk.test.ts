@@ -168,7 +168,7 @@ describe("offline OpenNext migration crosswalk", () => {
   ])("matches legacy %s entitlement at a fixed clock, endedAt=%s", (status, endedAt, effectivePlan) => {
     const sub = { ...subscription(), status, endedAt };
     const result = dryRunOpenNextMigration({ ...fixture(), subscriptions: [sub] }, { asOf: AS_OF });
-    expect(result.snapshot.subscriptions).toEqual([sub]);
+    expect(result.snapshot.billingSubscriptions).toEqual([{ ...sub, workspaceId: W1 }]);
     expect(result.snapshot.entitlements).toContainEqual({
       workspaceId: W1, userId: "user-a", effectivePlan, asOf: AS_OF,
       subscriptionIds: effectivePlan === "pro" ? ["polar-sub-a"] : [],
@@ -176,7 +176,7 @@ describe("offline OpenNext migration crosswalk", () => {
     });
     // A snapshot of paid access must not become an irrevocable runtime plan flag.
     expect(result.snapshot.workspaces[0].plan).toBe("free");
-    expect(result.blockers).toContain("billing-schema-and-runtime");
+    expect(result.blockers).toContain("billing-runtime");
   });
 
   it("preserves operator grants and never infers a plan from a product ID", () => {
@@ -189,7 +189,7 @@ describe("offline OpenNext migration crosswalk", () => {
     expect(result.snapshot.entitlements[1].operatorGranted).toBe(true);
     // Free-pilot safety: the operator grant lives only in the entitlements retention record.
     expect(result.snapshot.workspaces[1].plan).toBe("free");
-    expect(result.blockers).toContain("billing-schema-and-runtime");
+    expect(result.blockers).toContain("billing-runtime");
   });
 
   it("rejects orphan subscriptions and a Polar customer associated with two users", () => {
@@ -321,4 +321,22 @@ describe("offline OpenNext migration crosswalk", () => {
       expect(String(error)).not.toMatch(/not-a-timestamp|Sanitized body text|example\.invalid/);
     }
   });
+  it("rejects a subscription whose owner has no workspace to land in", () => {
+    const source = fixture();
+    source.workspaces = [source.workspaces[0]];
+    expect(() => dryRunOpenNextMigration({
+      ...source, subscriptions: [{ ...subscription(), userId: "user-b" }],
+    }, { asOf: AS_OF })).toThrow(/orphan subscription/);
+  });
+
+  it("makes billing-subscription retries no-ops without deleting unrelated rows", () => {
+    const source = { ...fixture(), subscriptions: [subscription()] };
+    const first = dryRunOpenNextMigration(source, { asOf: AS_OF });
+    expect(first.counts.subscriptions).toEqual({ input: 1, unique: 1, duplicates: 0, created: 1, unchanged: 0 });
+    const retry = dryRunOpenNextMigration(source, { asOf: AS_OF, existing: first.snapshot });
+    expect(retry.snapshot).toEqual(first.snapshot);
+    expect(retry.counts.subscriptions.created).toBe(0);
+    expect(retry.counts.subscriptions.unchanged).toBe(1);
+  });
+
 });
