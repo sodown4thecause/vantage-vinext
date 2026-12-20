@@ -29,6 +29,41 @@
       "when": 1796168420545,
       "tag": "0003_evidence_retrieval_offsets",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797582085004,
+      "tag": "0004_exemplars",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797582085005,
+      "tag": "0005_learning",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797582085006,
+      "tag": "0006_workspace_ledger",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797582085007,
+      "tag": "0007_followups",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797582085008,
+      "tag": "0008_chat",
+      "breakpoints": true
     }
   ]
 }

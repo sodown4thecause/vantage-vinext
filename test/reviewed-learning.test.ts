@@ -1549,7 +1549,7 @@ describe("REST routes: workspace-scoped learning API", () => {
   });
 });
 
-describe("schema and pinned-unapplied migration", () => {
+describe("schema and approved migration", () => {
   it("defines learning tables scoped to the workspace", async () => {
     const { getTableName } = await import("drizzle-orm");
     const schema = await import("@/lib/db/schema");
@@ -1561,32 +1561,32 @@ describe("schema and pinned-unapplied migration", () => {
     expect(schema.learningEvalScores.workspaceId).toBeTruthy();
   });
 
-  it("keeps the learning migration OUT of the applied journal (Liam applies it)", async () => {
+  it("registers the approved learning migration in the applied journal", async () => {
     const journal = JSON.parse(
       fs.readFileSync(path.join(process.cwd(), "drizzle/meta/_journal.json"), "utf8"),
     ) as { entries: { tag: string }[] };
     const tags = journal.entries.map((e) => e.tag);
-    expect(tags).not.toContain("0005_learning");
+    expect(tags).toContain("0005_learning");
     expect(tags).not.toContain("0004_learning");
     // Renumbered: 0004 belongs to #89's exemplars migration; learning is 0005.
     expect(
-      fs.existsSync(path.join(process.cwd(), "drizzle/pending/0004_learning.sql")),
+      fs.existsSync(path.join(process.cwd(), "drizzle/0004_learning.sql")),
     ).toBe(false);
-    const pending = fs.readFileSync(
-      path.join(process.cwd(), "drizzle/pending/0005_learning.sql"),
+    const migrationSql = fs.readFileSync(
+      path.join(process.cwd(), "drizzle/0005_learning.sql"),
       "utf8",
     );
-    expect(pending).toContain('CREATE TABLE "learning_skill_versions"');
-    expect(pending).toContain('CREATE TABLE "learning_eval_runs"');
-    expect(pending).toContain('CREATE TABLE "learning_eval_scores"');
-    expect(pending).toContain("workspace_id");
-    expect(pending.toLowerCase()).toContain("unique");
-    expect(pending).toContain("0005_learning.sql");
+    expect(migrationSql).toContain('CREATE TABLE "learning_skill_versions"');
+    expect(migrationSql).toContain('CREATE TABLE "learning_eval_runs"');
+    expect(migrationSql).toContain('CREATE TABLE "learning_eval_scores"');
+    expect(migrationSql).toContain("workspace_id");
+    expect(migrationSql.toLowerCase()).toContain("unique");
+    expect(migrationSql).toContain("0005_learning.sql");
   });
 
   it("pins workspace-scoped foreign keys for runs, scores and skill lineage", async () => {
-    const pending = fs.readFileSync(
-      path.join(process.cwd(), "drizzle/pending/0005_learning.sql"),
+    const migrationSql = fs.readFileSync(
+      path.join(process.cwd(), "drizzle/0005_learning.sql"),
       "utf8",
     );
     // Composite FKs: the referenced row AND its workspace must match, so
@@ -1597,7 +1597,7 @@ describe("schema and pinned-unapplied migration", () => {
       'FOREIGN KEY ("workspace_id","parent_version_id") REFERENCES "public"."learning_skill_versions"("workspace_id","id")',
       'FOREIGN KEY ("workspace_id","eval_run_id") REFERENCES "public"."learning_eval_runs"("workspace_id","id")',
     ]) {
-      expect(pending).toContain(clause);
+      expect(migrationSql).toContain(clause);
     }
     const { getTableConfig } = await import("drizzle-orm/pg-core");
     const { getTableName } = await import("drizzle-orm");

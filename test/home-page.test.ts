@@ -95,6 +95,12 @@ describe("ContextForDev homepage", () => {
     expect(html).toContain("Skip this conversation");
     expect(html).toContain("you decide whether to reply");
   });
+  it("moves focus into the example when the in-page link is followed", () => {
+    // The #example target must be programmatically focusable: following
+    // "See an example" then moves keyboard and screen-reader focus into the
+    // section instead of leaving it on the link the user just left.
+    expect(html).toMatch(/<section[^>]*\bid="example"[^>]*\btabindex="-1"/);
+  });
   it("publishes the hosted-service launch metadata for crawlers and link previews", () => {
     // Issue #96: the landing page owns canonical and Open Graph data for the
     // hosted offer, mirroring the /blog per-page pattern. Same wording as the

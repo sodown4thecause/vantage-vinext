@@ -1,8 +1,4 @@
--- Issue #89 exemplar feedback store.
--- PINNED UNAPPLIED: deliberately NOT listed in drizzle/meta/_journal.json, so
--- no migrator (including test/global-setup.ts) will apply it. Liam applies it
--- after explicit approval; then move it to drizzle/0004_exemplars.sql and add
--- the journal entry in the same change.
+-- Issue #89 exemplar feedback store (approved and registered in drizzle/meta/_journal.json).
 -- Slice-2 fields (skip_reason, target_stage): the closed skip vocabulary the
 -- exemplar store has persisted since PR #120. Nullable — present only on
 -- routed examples; plain text with no CHECK, because the enum is enforced in

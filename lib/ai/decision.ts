@@ -41,7 +41,9 @@ export type DecideFn = (input: DecideInput) => Promise<DecideResult>;
 
 /**
  * Runs one typed multi-question decision against the Neon gateway decision
- * model. Inputs are passed as JSON state; provider errors and refusals throw.
+ * model. Inputs are passed as JSON state; provider errors throw. A per-question
+ * refusal is returned as `{ type: "refusal" }` in `answers` so callers can
+ * reject that specific question with their own fixed safe error.
  */
 export async function decideQuestions({
   modelId,

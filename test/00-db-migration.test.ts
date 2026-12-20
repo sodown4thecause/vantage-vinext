@@ -1,7 +1,10 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
 import { migrate } from "drizzle-orm/neon-http/migrator";
+import { readMigrationFiles } from "drizzle-orm/migrator";
 
 const url = process.env.TEST_DATABASE_URL;
 
@@ -20,6 +23,48 @@ function requireTestDatabase(): string {
   }
   return url;
 }
+
+describe("migration journal", () => {
+  it("parses all approved migrations 0000..0008 in strict timestamp order with unique prefixes", () => {
+    const migrations = readMigrationFiles({ migrationsFolder: "./drizzle" });
+    expect(migrations).toHaveLength(9);
+
+    for (let i = 1; i < migrations.length; i += 1) {
+      expect(migrations[i]!.folderMillis).toBeGreaterThan(
+        migrations[i - 1]!.folderMillis,
+      );
+    }
+    for (const migration of migrations) {
+      expect(migration.sql.length).toBeGreaterThan(0);
+    }
+
+    const journal = JSON.parse(
+      fs.readFileSync(path.join(process.cwd(), "drizzle", "meta", "_journal.json"), "utf8"),
+    ) as { entries: { idx: number; tag: string }[] };
+    expect(journal.entries.map((entry) => entry.tag)).toEqual([
+      "0000_init",
+      "0001_workspace_member_unique",
+      "0002_scan_runs",
+      "0003_evidence_retrieval_offsets",
+      "0004_exemplars",
+      "0005_learning",
+      "0006_workspace_ledger",
+      "0007_followups",
+      "0008_chat",
+    ]);
+
+    const rootDir = path.join(process.cwd(), "drizzle");
+    const pendingDir = path.join(rootDir, "pending");
+    const sqlFiles = [
+      ...fs.readdirSync(rootDir).filter((file) => file.endsWith(".sql")),
+      ...(fs.existsSync(pendingDir)
+        ? fs.readdirSync(pendingDir).filter((file) => file.endsWith(".sql"))
+        : []),
+    ];
+    const prefixes = sqlFiles.map((file) => file.match(/^(\d+)_/)?.[1] ?? file);
+    expect(new Set(prefixes).size).toBe(prefixes.length);
+  });
+});
 
 const run = url ? describe : describe.skip;
 
@@ -53,6 +98,14 @@ run("migrations", () => {
         "evidence_chunks",
         "retrieval_logs",
         "oauth_tokens",
+        "exemplars",
+        "learning_skill_versions",
+        "learning_eval_runs",
+        "learning_eval_scores",
+        "workspace_ledger",
+        "followup_watches",
+        "workspace_messages",
+        "workspace_chat_approvals",
       ]),
     );
 

@@ -1,4 +1,4 @@
--- Issue #77 workspace ledger. Pinned unapplied pending explicit approval.
+-- Issue #77 workspace ledger (approved and registered in drizzle/meta/_journal.json).
 CREATE TABLE "workspace_ledger" (
     "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
     "workspace_id" uuid NOT NULL,

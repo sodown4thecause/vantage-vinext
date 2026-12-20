@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -40,6 +41,13 @@ describe("ContextForDev brand", () => {
     expect(metadata.twitter).toMatchObject({ card: "summary_large_image" });
     expect(viewport.themeColor).toBe("#08090b");
     expect(viewport.colorScheme).toBe("dark");
+  });
+
+  it("keeps the OG logo tile visible by leaving its inner border unfilled", () => {
+    const svg = readFileSync("public/og-image.svg", "utf8");
+    expect(svg).toContain(
+      '<rect x="1.9" y="1.9" width="52.2" height="52.2" rx="15.1" fill="none" stroke="#fff" stroke-opacity=".22"/>',
+    );
   });
 });
 

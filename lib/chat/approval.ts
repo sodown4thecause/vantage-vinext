@@ -15,6 +15,7 @@ import type { SeoCapabilityId, SeoResearchRequest } from "@/lib/dataforseo/types
 import {
   assertDataForSeoBudget,
   recordDataForSeoUsage,
+  type DataForSeoBudgetReservation,
   type RecordDataForSeoUsageInput,
 } from "@/lib/dataforseo/usage";
 import {
@@ -42,7 +43,10 @@ export type SeoApprovalDeps = {
   approvalStore?: ApprovalStore;
   profileStore?: ProfileStore;
   routerDeps?: SeoRouterDeps;
-  assertBudget?: (workspaceId: string, estimateUsd: number) => Promise<void>;
+  assertBudget?: (
+    workspaceId: string,
+    estimateUsd: number,
+  ) => Promise<DataForSeoBudgetReservation | void>;
   runCapability?: (
     input: DataForSeoCapabilityInput,
   ) => Promise<DataForSeoCapabilityResult>;
@@ -270,8 +274,13 @@ export async function executeSeoResearchApproval(
       capabilities.length,
       approval.estimateUsd,
     );
+    let reservation: DataForSeoBudgetReservation | undefined;
     try {
-      await assertBudget(input.workspaceId, capabilityEstimateUsd);
+      const reserved = await assertBudget(
+        input.workspaceId,
+        capabilityEstimateUsd,
+      );
+      reservation = reserved === undefined ? undefined : reserved;
     } catch {
       await markFailedSafely();
       return {
@@ -296,6 +305,7 @@ export async function executeSeoResearchApproval(
         capability,
         estimateUsd: capabilityEstimateUsd,
         costUsd: result.costUsd,
+        ...(reservation ? { reservationId: reservation.id } : {}),
       });
     } catch {
       await markFailedSafely();

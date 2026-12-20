@@ -33,18 +33,21 @@ export interface MessageStore {
 
 const DEFAULT_LIST_LIMIT = 50;
 
-function normalizeMessage(
+function normalizeMessages(
   workspaceId: string,
-  input: ChatMessageInput,
-): StoredChatMessage {
-  return {
+  messages: ChatMessageInput[],
+): StoredChatMessage[] {
+  // Give messages in one batch distinct millisecond timestamps so stored
+  // history preserves the input order even when the clock has not ticked.
+  const baseMs = Date.now();
+  return messages.map((input, index) => ({
     id: input.id ?? crypto.randomUUID(),
     workspaceId,
     lane: input.lane,
     role: input.role,
     parts: [...input.parts],
-    createdAt: input.createdAt ?? new Date().toISOString(),
-  };
+    createdAt: input.createdAt ?? new Date(baseMs + index).toISOString(),
+  }));
 }
 
 function copyMessage(message: StoredChatMessage): StoredChatMessage {
@@ -67,9 +70,10 @@ export function resetMemoryMessageStore(): void {
 export const memoryMessageStore: MessageStore = {
   async list(workspaceId: string, limit?: number): Promise<StoredChatMessage[]> {
     const rows = memoryMessages.get(workspaceId) ?? [];
-    const sorted = [...rows].sort((a, b) =>
-      a.createdAt.localeCompare(b.createdAt),
-    );
+    const sorted = [...rows].sort((a, b) => {
+      const byTime = a.createdAt.localeCompare(b.createdAt);
+      return byTime !== 0 ? byTime : a.id.localeCompare(b.id);
+    });
     return takeLast(sorted, limit).map(copyMessage);
   },
 
@@ -79,9 +83,7 @@ export const memoryMessageStore: MessageStore = {
   ): Promise<void> {
     if (messages.length === 0) return;
     const rows = memoryMessages.get(workspaceId) ?? [];
-    rows.push(
-      ...messages.map((input) => normalizeMessage(workspaceId, input)),
-    );
+    rows.push(...normalizeMessages(workspaceId, messages));
     memoryMessages.set(workspaceId, rows);
   },
 
@@ -110,7 +112,7 @@ const neonMessageStore: MessageStore = {
       .select()
       .from(workspaceMessages)
       .where(eq(workspaceMessages.workspaceId, workspaceId))
-      .orderBy(asc(workspaceMessages.createdAt));
+      .orderBy(asc(workspaceMessages.createdAt), asc(workspaceMessages.id));
     return takeLast(rows, limit).map(rowToMessage);
   },
 
@@ -119,17 +121,14 @@ const neonMessageStore: MessageStore = {
     messages: ChatMessageInput[],
   ): Promise<void> {
     if (messages.length === 0) return;
-    const rows = messages.map((input) => {
-      const message = normalizeMessage(workspaceId, input);
-      return {
-        id: message.id,
-        workspaceId: message.workspaceId,
-        lane: message.lane,
-        role: message.role,
-        parts: message.parts,
-        createdAt: new Date(message.createdAt),
-      };
-    });
+    const rows = normalizeMessages(workspaceId, messages).map((message) => ({
+      id: message.id,
+      workspaceId: message.workspaceId,
+      lane: message.lane,
+      role: message.role,
+      parts: message.parts,
+      createdAt: new Date(message.createdAt),
+    }));
     await getDb().insert(workspaceMessages).values(rows);
   },
 };

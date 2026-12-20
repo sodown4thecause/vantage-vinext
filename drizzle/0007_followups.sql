@@ -1,9 +1,6 @@
 -- Slice B 7-day follow-up watcher: one watch per founder reply permalink,
 -- scoped to a workspace. Observed outcomes are cited rows in workspace_ledger.
--- PINNED UNAPPLIED: deliberately NOT listed in drizzle/meta/_journal.json, so
--- no migrator (including test/global-setup.ts) will apply it. Liam applies it
--- after explicit approval; then move it to drizzle/0007_followups.sql and add
--- the journal entry in the same change.
+-- Approved and registered in drizzle/meta/_journal.json.
 CREATE TABLE "followup_watches" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"workspace_id" uuid NOT NULL,
