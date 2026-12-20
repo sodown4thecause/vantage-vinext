@@ -22,14 +22,14 @@
 | 6 | Public entry points match the pinned candidate | 🟢 green | Walked against the deployed staging Worker (pinned SHA, 8 Dec 2026): `/` 200 0.08s, `/pricing` 200 0.51s, `/sign-in` 200 0.10s, `/blog` 200 0.10s, `/blog/rss.xml` 200 0.28s, `/llms.txt` 200 0.23s, `/sitemap.xml` 200 0.10s, `/robots.txt` 200 0.09s, `/tour` 302, `/launch` 302, `/auth/sign-up` 302 — all matching section 1. Two deviations recorded: **`/auth.md` returns 404** on the deployed build (route exists at `app/auth.md/route.ts` — named gap, needs investigation before any switch), and **`/api/public/ping` is POST-only** (GET answers 405; POST answers 404 fail-closed with `ENABLE_PUBLIC_PING` off — runbook step 3 corrected below). |
 | 7 | OTP delivery on staging without a live email send | 🟢 green | Explicit `VANTAGE_OTP_DELIVERY=log` (`lib/auth/email.ts`); code goes to Worker logs, nothing is emailed, `NODE_ENV` is never consulted (`test/auth-email-delivery.test.ts`). |
 | 8 | Existing-account inventory and migration rehearsal | 🔴 red | Owned by [migration #84](https://github.com/sodown4thecause/vantage-vinext/issues/84) (S01c), not this build. Per-table migration state recorded in section 2. |
-| 9 | Migrations 0004–0007 approved | 🔴 red | `drizzle/pending/0004_exemplars … 0007_followups` are deliberately unapproved; a fresh staging DB lacks `exemplars`, the 3 learning tables, `workspaceLedger`, `followupWatches`. Approval path in section 2. Smoke scopes itself to the 16 journaled tables. |
+| 9 | Migrations 0004–0008 approved | 🟡 amber | Approved 18 Dec 2026: `drizzle/0004_exemplars`, `0005_learning`, `0006_workspace_ledger`, `0007_followups` and `0008_chat` are journaled in `drizzle/meta/_journal.json` and applied from empty by `test/00-db-migration.test.ts` (9 migrations → 24 `public` tables, verified on a disposable `pgvector/pgvector:pg18`; db lane 84/84). Amber, not green: the 8 Dec staging smoke predates the approval, and the journal has not been applied to the staging or production database, which stays founder-only. See section 2. |
 | 10 | QA / rollback rehearsal | 🟢 green | Rehearsed on staging (pinned SHA, 8 Dec 2026): `cf workers deployments create --script-name=vantage-vinext-staging --strategy=percentage --versions='[{"version_id":"<prior-version-id>","percentage":100}]'` rolled the Worker back to version 5 in **≈1.6s**, `/sign-in` 200 (0.40s) and signed-in `/workspace` 200 (0.73s) verified after the rollback, then rolled forward to the pinned version. The rollback API first refused with error 10220 because `SIGNUP_ALLOWLIST` changed between versions — Cloudflare guards rollback against secret drift; `--bypass-deployment-checks` is the documented override and was used on staging only. |
 
 **Gated on Liam (explicit human decisions, never this build):**
 
 - 🔒 ~~Staging provisioning itself — the first `pnpm deploy:staging` run~~ **Done 8 Dec 2026 with approval**: Worker `vantage-vinext-staging`, queue `vantage-scan-jobs-staging`, DLQ `vantage-scan-jobs-dlq-staging`, consumer registered, no cron, no workflow.
 - 🔒 The production cutover switch, its switch window, and any domain/route change.
-- 🔒 Approval of migrations 0004–0007 (unblocks ledger/exemplars/follow-ups).
+- 🔒 ~~Approval of migrations 0004–0007 (unblocks ledger/exemplars/follow-ups)~~ **Done 18 Dec 2026**: 0004–0008 are journaled (section 2). Applying the journal to the staging and production databases is still founder-only.
 - 🔒 `RESEND_API_KEY` on staging if real OTP email is ever wanted (not needed for this smoke).
 
 ---
@@ -89,7 +89,7 @@ Known gap worth one line: OTP endpoints have **no rate limiting** visible in the
 
 Client: `lib/db/client.ts` — `drizzle-orm/neon-http` + `@neondatabase/serverless`, connection string `DATABASE_URL` (`TEST_DATABASE_URL` under VITEST). **The HTTP driver has no interactive transactions** — any new gate code must stay single-statement or retry-based (existing patterns do exactly that).
 
-**22 tables** in `lib/db/schema.ts` (direct count this session; `scanRunStatus`/`scanRunKind` are enums, not tables). Journaled migrations `drizzle/0000_init … 0003_evidence_retrieval_offsets` are applied from empty by the CI migration test (`test/00-db-migration.test.ts`, which asserts pgvector is present and **refuses any database whose path does not contain `test`** — that guard lives in the test lane only; a staging runtime `DATABASE_URL` is not affected by it).
+**24 tables** in `lib/db/schema.ts` (direct count; `scanRunStatus`/`scanRunKind` are enums, not tables). Journaled migrations `drizzle/0000_init … 0008_chat` (nine, all approved) are applied from empty by the CI migration test (`test/00-db-migration.test.ts`, which asserts pgvector is present and **refuses any database whose path does not contain `test`** — that guard lives in the test lane only; a staging runtime `DATABASE_URL` is not affected by it).
 
 | Area | Tables (schema.ts line) | Migration state |
 |---|---|---|
@@ -99,14 +99,15 @@ Client: `lib/db/client.ts` — `drizzle-orm/neon-http` + `@neondatabase/serverle
 | OAuth | `oauth_clients` (303), `oauth_authorization_codes` (313), `oauth_tokens` (325) | ✅ journaled 0000 |
 | Jobs | `scan_runs` (367) | ✅ journaled 0002 |
 | Usage | `usage_events` (409) | ✅ journaled 0000 |
-| Learning/exemplars | `exemplars` (429) | ⏸ **pending** `drizzle/pending/0004_exemplars.sql` |
-| Learning | `learning_skill_versions` (481), `learning_eval_runs` (535), `learning_eval_scores` (574) | ⏸ **pending** `drizzle/pending/0005_learning.sql` |
-| Ledger | `workspace_ledger` (619) | ⏸ **pending** `drizzle/pending/0006_workspace_ledger.sql` |
-| Follow-ups | `followup_watches` (649) | ⏸ **pending** `drizzle/pending/0007_followups.sql` |
+| Learning/exemplars | `exemplars` (429) | ✅ journaled 0004 (approved 18 Dec 2026) |
+| Learning | `learning_skill_versions` (481), `learning_eval_runs` (535), `learning_eval_scores` (574) | ✅ journaled 0005 (approved 18 Dec 2026) |
+| Ledger | `workspace_ledger` (619) | ✅ journaled 0006 (approved 18 Dec 2026) |
+| Follow-ups | `followup_watches` (649) | ✅ journaled 0007 (approved 18 Dec 2026) |
+| Chat | `workspace_messages` (678), `workspace_chat_approvals` (696); `workspace_context` gains `website`, `communities`, `market` | ✅ journaled 0008 (approved 18 Dec 2026) |
 
-**Approval path for pending SQL:** Liam approves the specific SQL file → it moves from `drizzle/pending/` into the journaled `drizzle/` folder (the schema comments at `lib/db/schema.ts:429,479,618,648` and the store shortcuts in `lib/learning/engine.ts`, `lib/followup/store.ts` all point at this) → `test/00-db-migration.test.ts` migrates from empty through the journal and covers it. Until then, a fresh staging DB will not have those tables, the in-memory store shortcuts stay active, and the follow-ups API **fails closed with 500** on a non-memory backend (by design until 0007 is approved).
+**Approval path for pending SQL (completed 18 Dec 2026):** the founder approved the specific SQL files → `0004_exemplars`, `0005_learning`, `0006_workspace_ledger`, `0007_followups` and `0008_chat` moved from `drizzle/pending/` into the journaled `drizzle/` folder and `drizzle/meta/_journal.json` → `test/00-db-migration.test.ts` migrates from empty through all nine and asserts the new tables. Verified on a disposable `pgvector/pgvector:pg18` behind the CI local Neon proxy: nine migrations applied, 24 `public` tables, the three new `workspace_context` columns, 84/84 db-lane tests. `test/approved-migrations-neon-stores.test.ts` writes to and reads back each of the exemplar, ledger, chat-message and chat-approval stores against the real tables (and fails against the pre-approval schema). **Still outstanding:** (1) applying the journal to the staging and then the production database — founder-only, not done by that change, but rehearsed on a Neon child branch of staging on 18 Dec 2026 (rehearsal record in section 5); (2) Neon implementations for the learning engine (`lib/learning/engine.ts`), the follow-up store (`lib/followup/store.ts`) and the brief-experiments harness, which stay memory-only, so the follow-ups and learning APIs still **fail closed with 500** on a non-memory backend.
 
-Consequence for staging: the smoke run exercises only the 16 journaled tables (auth → workspace → evidence → scan). Ledger, exemplars and follow-ups are recorded red in the sheet, owned by the approval decision above. #84 owns the existing-account inventory over the approved auth/workspace/artifact tables.
+Consequence for staging: the 8 Dec smoke run exercises only the 16 tables journaled at the time (auth → workspace → evidence → scan); a fresh database migrated from the current journal has 24. Ledger, exemplars and follow-ups were recorded red in the sheet from that run and are owned by the approval recorded above. #84 owns the existing-account inventory over the approved auth/workspace/artifact tables.
 
 ## 3. Scheduled jobs and queue ownership
 
@@ -163,17 +164,24 @@ Manual scan cap for this run: **one** permitted scan, decided up front. Any seco
 
 > **Credentials precondition:** `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `STAGING_DATABASE_URL` must be injected into the environment (secrets, never written to the repo). Every `<>` below is filled from them or from the staging account.
 
-**Step 0 — Apply migrations to the staging DB (only the 16 journaled tables exist afterwards):**
+**Step 0 — Apply migrations to the staging DB:**
 
 ```sh
-DATABASE_URL="$STAGING_DATABASE_URL" corepack pnpm exec tsx -e '
+DATABASE_URL="$STAGING_DATABASE_URL" pnpm exec tsx -e '
 import { drizzle } from "drizzle-orm/neon-http";
 import { migrate } from "drizzle-orm/neon-http/migrator";
-await migrate(drizzle(process.env.DATABASE_URL!), { migrationsFolder: "./drizzle" });
-console.log("journaled migrations applied");'
+const run = async () => {
+  await migrate(drizzle(process.env.DATABASE_URL!), { migrationsFolder: "./drizzle" });
+  console.log("journaled migrations applied");
+};
+run().catch((e) => { console.error(e); process.exit(1); });'
 ```
 
-Expected: `journaled migrations applied`, exit 0. Confirm scope: `select tablename from pg_tables where schemaname='public' order by 1;` must list the 16 journaled tables and **not** `exemplars`, `learning_*`, `workspace_ledger`, `followup_watches`.
+`tsx -e` compiles as CommonJS, so a top-level `await migrate(...)` fails before anything reaches the database (`Top-level await is currently not supported with the "cjs" output format`); the call has to sit inside an async function. Expected: `journaled migrations applied`, exit 0. On an empty database confirm scope: `select count(*) from drizzle.__drizzle_migrations;` → 9, and `select tablename from pg_tables where schemaname='public' order by 1;` → 24 tables (0000–0008). Until 18 Dec 2026 this step produced only the 16 tables of 0000–0003.
+
+> **Rehearsal record (18 Dec 2026, founder-approved):** the staging database is Neon project `context` — its `production` branch, database `neondb` (confirmed by Liam). At that time it held only the `neon_auth` schema: no application migration had ever been applied, so the full journal is what staging needs. The journal was applied to a child branch, `migrate-0000-0008-test-20261218` (`br-summer-forest-bcuxh31f`), **not to staging**: 9 migrations, 24 `public` tables, pgvector present, the three new `workspace_context` columns, the 9 `neon_auth` tables untouched, rerun a no-op, and `test/approved-migrations-neon-stores.test.ts` 4/4 against it. The `production` branch was left unchanged (0 `public` tables). Applying to staging itself has not been done.
+>
+> Observation for the founder to reconcile (read-only checks, 18 Dec 2026): the 8 Dec smoke's `smoke` workspace (`ae1cdb21-…`) is not in project `context`. It is in Neon project `vantage`, branch `main` (primary/default), database `neondb`, which also carries the previous app's 43 tables and its billing rows. So the 8 Dec `$STAGING_DATABASE_URL` targeted that branch, not "a fresh staging branch".
 
 **Step 1 — Rehearse the preflight (nothing built or deployed):**
 
