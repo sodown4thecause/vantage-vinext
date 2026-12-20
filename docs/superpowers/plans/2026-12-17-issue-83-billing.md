@@ -16,7 +16,7 @@
 - Checkout must fail closed unless `POLAR_CHECKOUT_ENABLED === "true"` and required Polar config is valid.
 - Prices are the existing published labels: $19/month (`1900` cents) and $48/year (`4800` cents). Do not invent prices or provision SKUs.
 - Existing `workspaces.plan = 'pro'` operator grants must keep working; legacy live subscriptions grant Pro.
-- New schema lives in `drizzle/pending/0008_billing.sql`, not the applied journal.
+- New schema lives in `drizzle/pending/0009_billing.sql`, not the applied journal.
 
 ## Review Focus
 
@@ -90,13 +90,13 @@
 
 **Files:**
 - Modify: `lib/db/schema.ts`
-- Create: `drizzle/pending/0008_billing.sql`
+- Create: `drizzle/pending/0009_billing.sql`
 - Test: `test/billing-schema.test.ts`
 
 **Interfaces:**
 - Tables: `billing_subscriptions`, `billing_orders`, `billing_webhook_events`, `workspace_usage`.
 
-- [ ] Write failing schema alignment test: pending SQL creates all tables/columns/indexes and journal does not include `0008`.
+- [ ] Write failing schema alignment test: pending SQL creates all tables/columns/indexes and journal does not include `0009`.
 - [ ] Run test and watch fail.
 - [ ] Add schema tables and pinned SQL.
 - [ ] Re-run; commit.

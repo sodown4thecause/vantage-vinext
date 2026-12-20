@@ -64,11 +64,11 @@ statement because Neon HTTP has no interactive transactions.
 
 ## Migration (not applied)
 
-All new tables live in `drizzle/pending/0008_billing.sql` and are **pinned
+All new tables live in `drizzle/pending/0009_billing.sql` and are **pinned
 unapplied** (not in `drizzle/meta/_journal.json`). Tables:
 `billing_subscriptions`, `billing_orders`, `billing_webhook_events`,
 `workspace_usage`. Liam must approve applying it; then move it to
-`drizzle/0008_billing.sql` and add the journal entry in the same change.
+`drizzle/0009_billing.sql` and add the journal entry in the same change.
 
 ## Cutover audit still required on staging
 

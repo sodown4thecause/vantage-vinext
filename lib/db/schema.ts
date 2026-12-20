@@ -720,7 +720,7 @@ export const workspaceChatApprovals = pgTable(
 
 /* -------------------------------------------------------------------------- */
 /* Billing and plan metering (issue #83). Migration pinned UNAPPLIED at       */
-/* drizzle/pending/0008_billing.sql until Liam approves it.                   */
+/* drizzle/pending/0009_billing.sql until Liam approves it.                   */
 /* -------------------------------------------------------------------------- */
 
 export const billingSubscriptions = pgTable(
