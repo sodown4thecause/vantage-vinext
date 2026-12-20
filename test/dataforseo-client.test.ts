@@ -225,6 +225,34 @@ describe("runDataForSeoCapability", () => {
     expect(result.observations[0]?.sourceUrl).toBe("https://example.com/path");
   });
 
+  it("does not fabricate an observation when DataForSEO returns items: null", async () => {
+    const fetchImpl = fetchCapture({
+      status_code: 20000,
+      cost: 0.05,
+      tasks: [
+        {
+          status_code: 20000,
+          cost: 0.05,
+          result: [
+            {
+              target: "example.com",
+              total_count: 0,
+              items: null,
+            },
+          ],
+        },
+      ],
+    });
+
+    const result = await runDataForSeoCapability(
+      input({ capability: "backlink_profile" }),
+      { fetchImpl, env: ENV, now: () => FIXED_NOW },
+    );
+
+    expect(result.observations).toEqual([]);
+    expect(result.costUsd).toBe(0.05);
+  });
+
   it("accepts DATAFORSEO_LOGIN as an alias for DATAFORSEO_USERNAME", async () => {
     const fetchImpl = fetchCapture(serpPayload([]));
     await runDataForSeoCapability(input(), {

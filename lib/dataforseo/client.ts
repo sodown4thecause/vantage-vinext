@@ -439,11 +439,13 @@ export async function runDataForSeoCapability(
       );
     }
     for (const entry of task.result) {
-      if (isRecord(entry) && Array.isArray(entry.items)) {
-        rows.push(...entry.items);
-      } else {
-        rows.push(entry);
+      if (isRecord(entry) && Object.prototype.hasOwnProperty.call(entry, "items")) {
+        // DataForSEO's zero-results shape carries metadata plus items: null.
+        // Never promote that wrapper into a fabricated observation.
+        if (Array.isArray(entry.items)) rows.push(...entry.items);
+        continue;
       }
+      rows.push(entry);
     }
   }
 

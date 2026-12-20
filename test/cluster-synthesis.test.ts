@@ -164,6 +164,20 @@ describe("cluster synthesis projection", () => {
       environments: [],
     });
   });
+
+  it("redacts Authorization Bearer tokens from projection text", () => {
+    const bearer = "eyJhbGciOiJIUzI1NiJ9.payload.signature";
+    const noisy = group({
+      lead: thread({
+        title: `Webhook fails with Authorization: Bearer ${bearer}`,
+        resolution: "open",
+      }),
+    });
+
+    const serialized = JSON.stringify(buildClusterSynthesisProjection(noisy));
+    expect(serialized).not.toContain(bearer);
+    expect(serialized).toContain("[redacted]");
+  });
 });
 
 describe("synthesizeProblemCluster", () => {
@@ -188,7 +202,7 @@ describe("synthesizeProblemCluster", () => {
   });
 
   it("rejects malformed or empty output with a fixed safe error", async () => {
-    const secret = "PROVIDER_BODY_SECRET_123";
+    const providerBodyMarker = "PROVIDER_BODY_MARKER_123";
     const malformed: Array<Record<string, unknown>> = [
       { title: "", summary: "ok", problemStatement: "ok" },
       { title: "ok", summary: "ok" },
@@ -202,18 +216,18 @@ describe("synthesizeProblemCluster", () => {
     await expect(
       synthesizeProblemCluster(group(), {
         synthesize: async () => {
-          throw new Error(secret);
+          throw new Error(providerBodyMarker);
         },
       }),
     ).rejects.toThrow("Cluster synthesis failed; no synthesis was produced.");
     try {
       await synthesizeProblemCluster(group(), {
         synthesize: async () => {
-          throw new Error(secret);
+          throw new Error(providerBodyMarker);
         },
       });
     } catch (error) {
-      expect(String(error)).not.toContain(secret);
+      expect(String(error)).not.toContain(providerBodyMarker);
     }
   });
 
@@ -253,7 +267,7 @@ describe("synthesizeProblemCluster", () => {
 
   it("turns provider failures into the fixed safe error without echoing provider text", async () => {
     mocks.generateText.mockRejectedValue(
-      new Error("upstream error: PROVIDER_BODY_SECRET_999"),
+      new Error("upstream error: PROVIDER_BODY_MARKER_999"),
     );
     await expect(synthesizeProblemCluster(group())).rejects.toThrow(
       "Cluster synthesis failed; no synthesis was produced.",
@@ -261,7 +275,7 @@ describe("synthesizeProblemCluster", () => {
     try {
       await synthesizeProblemCluster(group());
     } catch (error) {
-      expect(String(error)).not.toContain("PROVIDER_BODY_SECRET_999");
+      expect(String(error)).not.toContain("PROVIDER_BODY_MARKER_999");
     }
   });
 });

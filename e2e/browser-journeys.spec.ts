@@ -103,39 +103,48 @@ test.describe("public pages", () => {
     expect(ogUrlContent).toBe(origin);
 
     // SiteHeader sits inside <main>, so <header> is not a banner landmark here;
-    // assert the wordmark link and the labelled nav a user actually sees.
-    await expect(page.getByRole("link", { name: "ContextForDev", exact: true })).toBeVisible();
+    // assert the header's logo home link (its accessible name is the
+    // aria-label, and the footer renders the same link) and the labelled nav
+    // a user actually sees.
+    await expect(page.locator("header").getByRole("link", { name: "ContextForDev home", exact: true })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 1 })).toContainText(
       /Find developer conversations worth joining/i,
     );
     const example = page.getByRole("link", { name: "See an example" });
-    // Resolve the measured slate-600 token through the browser (not class-string matching).
-    const focusColor = await page.evaluate(() => {
+    // The rebrand draws keyboard focus as a 2px orange ring with a 2px offset
+    // (a box-shadow), not as an outline. Resolve the measured orange-400 token
+    // through the browser (not class-string matching).
+    const focusRing = await page.evaluate(() => {
       const probe = document.createElement("span");
-      probe.style.color = "var(--color-slate-600)";
+      probe.style.color = "var(--color-orange-400)";
       document.body.appendChild(probe);
       const color = getComputedStyle(probe).color;
       probe.remove();
       return color;
     });
+    const focusRingPattern = new RegExp(
+      `${focusRing.replace(/[.*+?^${}()|[\]\\%]/g, "\\$&")} 0px 0px 0px 4px`,
+    );
     // Tab from the browser entry point, not a programmatic focus call.
     for (let i = 0; i < 10 && !(await example.evaluate(el => el === document.activeElement)); i++) {
       await page.keyboard.press("Tab");
     }
     await expect(example).toBeFocused();
-    await expect(example).toHaveCSS("outline-style", "solid");
-    await expect(example).toHaveCSS("outline-width", "2px");
-    await expect(example).toHaveCSS("outline-color", focusColor);
+    await expect(example).toHaveCSS("box-shadow", focusRingPattern);
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/#example$/);
-    await expect(page.getByRole("heading", { name: /Why does this React effect/ })).toBeFocused();
+    // The in-page target is the labelled example region, and it must take
+    // focus: otherwise keyboard and screen-reader focus stay on the link the
+    // user just left, scrolled out of view.
+    const exampleRegion = page.getByRole("region", {
+      name: "Not every conversation needs a reply.",
+    });
+    await expect(exampleRegion).toBeFocused();
     await page.keyboard.press("Tab");
     const source = page.getByRole("link", { name: /Read the original React issue/ });
     await expect(source).toBeFocused();
-    await expect(source).toHaveCSS("outline-style", "solid");
-    await expect(source).toHaveCSS("outline-width", "2px");
-    await expect(source).toHaveCSS("outline-color", focusColor);
+    await expect(source).toHaveCSS("box-shadow", focusRingPattern);
     await expect(source).toHaveAttribute(
       "href", "https://github.com/facebook/react/issues/24502",
     );
@@ -235,7 +244,9 @@ test.describe("public pages", () => {
     await expect(page.getByRole("heading", { level: 1 })).toContainText(
       /free while we pilot/i,
     );
-    await expect(page.getByText(/invite-only/i)).toBeVisible();
+    // The footer repeats "Free invite-only pilot" on every public page, so
+    // assert the pricing statement itself rather than any mention.
+    await expect(page.getByText(/free pilot: invite-only/i)).toBeVisible();
 
     // Zero paid CTAs: no form anywhere on the page, no price, no upgrade.
     // Visible text only: body textContent would include RSC script payloads.
@@ -293,7 +304,7 @@ test.describe("workspace console", () => {
     ]) {
       await page.goto(url, { waitUntil: "load" });
       await expect(page).toHaveURL(/\/$/);
-      await expect(page.getByRole("link", { name: "ContextForDev", exact: true })).toBeVisible();
+      await expect(page.locator("header").getByRole("link", { name: "ContextForDev home", exact: true })).toBeVisible();
       audit.expectClean(url);
     }
   });

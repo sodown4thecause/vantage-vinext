@@ -1,9 +1,5 @@
 -- Issue #90 reviewed-learning store: skill versions, blind eval runs, scores.
--- 0005 because 0004_exemplars.sql (#89) owns the 0004 slot.
--- PINNED UNAPPLIED: deliberately NOT listed in drizzle/meta/_journal.json, so
--- no migrator (including test/global-setup.ts) will apply it. Liam applies it
--- after explicit approval; then move it to drizzle/0005_learning.sql and add
--- the journal entry in the same change.
+-- 0005_learning.sql (0005 because 0004_exemplars.sql owns the 0004 slot; approved and registered in drizzle/meta/_journal.json).
 CREATE TABLE "learning_skill_versions" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"workspace_id" uuid NOT NULL,

@@ -255,18 +255,18 @@ describe("analyzeProblemThreads", () => {
   });
 
   it("passes only bounded, URL-free projection state to synthesis and hides provider errors", async () => {
-    const secretBody = "SECRET_BODY_TOKEN should never reach a model";
-    const withSecret = row(
+    const sensitiveBody = "SENSITIVE_BODY_MARKER should never reach a model";
+    const withSensitiveBody = row(
       conv({
         url: "https://reddit.com/r/stripe/comments/s1/secret",
         title: "Stripe webhook signature validation leaks state",
-        text: `Stripe webhook signature validation fails with HTTP 400 on Node 18 in Linux production. ${secretBody}`,
+        text: `Stripe webhook signature validation fails with HTTP 400 on Node 18 in Linux production. ${sensitiveBody}`,
         postedAt: at(1),
       }),
     );
     const synthesize = vi.fn(async (projection: ClusterSynthesisProjection) => {
       const serialized = JSON.stringify(projection);
-      expect(serialized).not.toContain("SECRET_BODY_TOKEN");
+      expect(serialized).not.toContain("SENSITIVE_BODY_MARKER");
       expect(serialized).not.toContain("https://");
       expect(serialized).not.toContain("likes");
       return {
@@ -277,7 +277,7 @@ describe("analyzeProblemThreads", () => {
     });
 
     await analyzeProblemThreads(
-      [stripeComplaint, stripeForum, withSecret],
+      [stripeComplaint, stripeForum, withSensitiveBody],
       OPTIONS,
       { synthesize },
     );

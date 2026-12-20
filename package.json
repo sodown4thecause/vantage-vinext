@@ -60,7 +60,7 @@
     "start": "vite preview",
     "typecheck": "pnpm mcp-app:build && cf workers types && tsc --noEmit",
     "test": "pnpm mcp-app:build && vitest run",
-    "test:db": "pnpm mcp-app:build && vitest run test/00-db-migration.test.ts test/auth-otp.test.ts test/auth-invite-gate.test.ts test/mcp-route.test.ts test/mcp-tools.test.ts test/oauth-register.test.ts test/oauth-token.test.ts test/rag-golden.test.ts test/rag-retrieval.test.ts test/scan-jobs.test.ts test/workspace-neon.test.ts test/workspace-signin.test.ts",
+    "test:db": "pnpm mcp-app:build && vitest run test/00-db-migration.test.ts test/approved-migrations-neon-stores.test.ts test/auth-otp.test.ts test/auth-invite-gate.test.ts test/mcp-route.test.ts test/mcp-tools.test.ts test/oauth-register.test.ts test/oauth-token.test.ts test/rag-golden.test.ts test/rag-retrieval.test.ts test/scan-jobs.test.ts test/workspace-neon.test.ts test/workspace-signin.test.ts",
     "test:workers": "vitest run --config vitest.workers.config.ts",
     "preflight:staging": "tsx scripts/staging-target-preflight.mjs --preflight-only",
     "deploy:staging": "tsx scripts/staging-target-preflight.mjs",
