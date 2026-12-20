@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { getTableColumns } from "drizzle-orm";
+
+import { billingSubscriptions } from "@/lib/db/schema";
 import { dryRunOpenNextMigration, reconcileOpenNextMigration } from "@/lib/migration/opennext-crosswalk";
 
 const W1 = "10000000-0000-4000-8000-000000000001";
@@ -337,6 +340,17 @@ describe("offline OpenNext migration crosswalk", () => {
     expect(retry.snapshot).toEqual(first.snapshot);
     expect(retry.counts.subscriptions.created).toBe(0);
     expect(retry.counts.subscriptions.unchanged).toBe(1);
+  });
+
+  it("projects subscriptions into exactly the billing_subscriptions columns", () => {
+    const result = dryRunOpenNextMigration(
+      { ...fixture(), subscriptions: [subscription()] },
+      { asOf: AS_OF },
+    );
+    const projected = Object.keys(result.snapshot.billingSubscriptions[0]).sort();
+    const columns = Object.keys(getTableColumns(billingSubscriptions)).sort();
+    expect(projected).toEqual(columns);
+    expect(projected).toContain("workspaceId");
   });
 
 });
