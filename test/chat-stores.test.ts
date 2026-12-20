@@ -120,6 +120,35 @@ describe("memory message store", () => {
     ).toEqual(["m4", "m5"]);
   });
 
+  it("preserves batch order when a user and assistant message share the clock millisecond", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-17T12:00:00.000Z"));
+      await memoryMessageStore.append(WS_A, [
+        { id: "m-user", lane: "seo", role: "user", parts: [] },
+        { id: "m-assistant", lane: "seo", role: "assistant", parts: [] },
+      ]);
+
+      const listed = await memoryMessageStore.list(WS_A);
+      expect(listed.map((m) => m.id)).toEqual(["m-user", "m-assistant"]);
+      expect(listed[0]!.createdAt).not.toBe(listed[1]!.createdAt);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("breaks explicit createdAt ties by id deterministically", async () => {
+    await memoryMessageStore.append(WS_A, [
+      message("m2", "2026-12-17T00:00:01.000Z"),
+      message("m1", "2026-12-17T00:00:01.000Z"),
+    ]);
+
+    expect((await memoryMessageStore.list(WS_A)).map((m) => m.id)).toEqual([
+      "m1",
+      "m2",
+    ]);
+  });
+
   it("defaults to the last 50 messages", async () => {
     const batch: ChatMessageInput[] = Array.from({ length: 55 }, (_, i) =>
       message(
@@ -354,7 +383,7 @@ describe("store selection", () => {
     vi.stubEnv("VANTAGE_BACKEND", "");
     vi.stubEnv("DATABASE_URL", "");
     vi.stubEnv("POSTGRES_URL", "");
-    vi.stubEnv("TEST_DATABASE_URL", "postgres://user:pass@localhost:5432/test");
+    vi.stubEnv("TEST_DATABASE_URL", "postgres://localhost:5432/test");
 
     expect(getMessageStore()).not.toBe(memoryMessageStore);
     expect(getApprovalStore()).not.toBe(memoryApprovalStore);

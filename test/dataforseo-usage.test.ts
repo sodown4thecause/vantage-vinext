@@ -86,8 +86,8 @@ describe("assertDataForSeoBudget", () => {
     expect(spentTodayUsd).toHaveBeenCalledWith(WS);
   });
 
-  it("fails closed when the stored spent sum is non-finite", async () => {
-    query.mockResolvedValueOnce({ rows: [["NaN"]] });
+  it("fails closed when the atomic reservation returns no row or an invalid committed total", async () => {
+    query.mockResolvedValueOnce({ rows: [] });
     await expect(
       assertDataForSeoBudget(WS, 0.05, {
         env: { VANTAGE_DATAFORSEO_DAILY_CAP_USD: "1" },
@@ -95,7 +95,9 @@ describe("assertDataForSeoBudget", () => {
       }),
     ).rejects.toThrow("DataForSEO daily cap exceeded");
 
-    query.mockResolvedValueOnce({ rows: [["Infinity"]] });
+    query.mockResolvedValueOnce({
+      rows: [{ id: "budget-row", committedUsd: "NaN" }],
+    });
     await expect(
       assertDataForSeoBudget(WS, 0.05, {
         env: { VANTAGE_DATAFORSEO_DAILY_CAP_USD: "1" },
@@ -104,26 +106,43 @@ describe("assertDataForSeoBudget", () => {
     ).rejects.toThrow("DataForSEO daily cap exceeded");
   });
 
-  it("sums today's workspace usage_events costUsd by default", async () => {
-    query.mockResolvedValueOnce({ rows: [["0.12"]] });
+  it("atomically reserves the estimate in a per-workspace/day budget row", async () => {
+    query.mockResolvedValueOnce({
+      rows: [{ id: "budget-row", committedUsd: 0.17 }],
+    });
 
+    const reservation = await assertDataForSeoBudget(WS, 0.05, {
+      env: { VANTAGE_DATAFORSEO_DAILY_CAP_USD: "1" },
+      now: () => new Date("2026-12-17T12:00:00.000Z"),
+    });
+
+    expect(reservation).toEqual({ id: "budget-row", committedUsd: 0.17 });
+    expect(query).toHaveBeenCalledTimes(1);
+    const [sql, params] = query.mock.calls[0]!;
+    expect(sql).toMatch(/insert into "usage_events"/i);
+    expect(sql).toMatch(/on conflict \("id"\) do update/i);
+    expect(sql).toContain("committedUsd");
+    expect(sql).toMatch(/returning/i);
+    expect(params).toEqual(
+      expect.arrayContaining([
+        WS,
+        "dataforseo.budget",
+        "dataforseo.usage",
+        "2026-12-17T00:00:00.000Z",
+        0.05,
+        1,
+      ]),
+    );
+  });
+
+  it("rejects an estimate larger than the whole daily cap without querying", async () => {
     await expect(
-      assertDataForSeoBudget(WS, 0.05, {
+      assertDataForSeoBudget(WS, 1.5, {
         env: { VANTAGE_DATAFORSEO_DAILY_CAP_USD: "1" },
         now: () => new Date("2026-12-17T12:00:00.000Z"),
       }),
-    ).resolves.toBeUndefined();
-
-    expect(query).toHaveBeenCalledTimes(1);
-    const [sql, params] = query.mock.calls[0]!;
-    expect(sql).toMatch(/from "usage_events"/);
-    expect(sql).toContain("costUsd");
-    expect(sql).toMatch(/sum\(/);
-    expect(params).toEqual([
-      WS,
-      "dataforseo.usage",
-      "2026-12-17T00:00:00.000Z",
-    ]);
+    ).rejects.toThrow("DataForSEO daily cap exceeded");
+    expect(query).not.toHaveBeenCalled();
   });
 });
 
@@ -172,5 +191,28 @@ describe("recordDataForSeoUsage", () => {
         }),
       ]),
     );
+  });
+
+  it("settles the reserved estimate to the actual cost before inserting the usage event", async () => {
+    await recordDataForSeoUsage(
+      WS,
+      {
+        capability: "keyword_volume",
+        estimateUsd: 0.05,
+        costUsd: 0.04,
+        reservationId: "budget-row",
+      },
+    );
+
+    expect(query).toHaveBeenCalledTimes(2);
+    const [updateSql, updateParams] = query.mock.calls[0]!;
+    expect(updateSql).toMatch(/update "usage_events"/i);
+    expect(updateSql).toContain("committedUsd");
+    expect(updateParams[0]).toBeCloseTo(-0.01, 6);
+    expect(updateParams).toEqual(
+      expect.arrayContaining(["budget-row", WS, "dataforseo.budget"]),
+    );
+    const [insertSql] = query.mock.calls[1]!;
+    expect(insertSql).toMatch(/insert into "usage_events"/);
   });
 });

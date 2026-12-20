@@ -267,6 +267,7 @@ describe("cluster opportunity", () => {
   });
 
   it("fails safely on refusal, malformed answers, provider errors and invalid thresholds", async () => {
+    const providerFailure = new Error("provider body secret");
     const cases: DecideFn[] = [
       async () => ({ answers: { ...answers().answers, liveOpening: { type: "refusal" } } }),
       async () => ({ answers: { ...answers().answers, founderCanAdd: undefined as unknown as DecisionAnswer } }),
@@ -274,7 +275,7 @@ describe("cluster opportunity", () => {
         answers: { ...answers().answers, concreteEvidence: { type: "boolean", probability: -1 } },
       }),
       async () => {
-        throw new Error("provider body secret");
+        throw providerFailure;
       },
     ];
     for (const decide of cases) {
@@ -282,6 +283,18 @@ describe("cluster opportunity", () => {
         "Cluster opportunity check failed; no decision was produced.",
       );
     }
+
+    try {
+      await assessClusterOpportunity(group(), { decide: cases[3]! });
+      throw new Error("expected rejection");
+    } catch (error) {
+      expect((error as Error).message).toBe(
+        "Cluster opportunity check failed; no decision was produced.",
+      );
+      expect((error as Error).cause).toBe(providerFailure);
+      expect(String(error)).not.toContain("provider body secret");
+    }
+
     await expect(assessClusterOpportunity(group(), { threshold: 2 })).rejects.toThrow(
       RangeError,
     );

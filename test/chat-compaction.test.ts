@@ -126,6 +126,10 @@ describe("compactModelMessages tool-result trimming", () => {
     expect(output.type).toBe("text");
     expect(output.value.length).toBeLessThanOrEqual(4000);
     expect(output.value).toContain("truncated");
+    const marker = /\n\.\.\.\[truncated (\d+) chars\]$/.exec(output.value);
+    expect(marker).not.toBeNull();
+    const prefixLength = output.value.length - marker![0].length;
+    expect(Number(marker![1])).toBe(12_000 - prefixLength);
   });
 
   it("leaves small tool results and their messages untouched", () => {

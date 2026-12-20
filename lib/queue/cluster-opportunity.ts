@@ -213,8 +213,8 @@ export async function assessClusterOpportunity(
       state: buildClusterOpportunityState(group),
       questions: buildClusterOpportunityQuestions(),
     });
-  } catch {
-    throw new Error(CLUSTER_OPPORTUNITY_ERROR);
+  } catch (error) {
+    throw new Error(CLUSTER_OPPORTUNITY_ERROR, { cause: error });
   }
   const answers = raw?.answers;
   if (!answers || typeof answers !== "object") {
