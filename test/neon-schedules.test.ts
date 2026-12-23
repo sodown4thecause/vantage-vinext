@@ -1,0 +1,120 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import replay from "../functions/evalreplay";
+import stats from "../functions/clientzerostats";
+import { runReplay } from "../functions/replay";
+import config from "../neon";
+
+const sql = vi.hoisted(() => vi.fn());
+vi.mock("@neondatabase/serverless", () => ({ neon: () => sql }));
+
+const workspace = "dc559c97-64e4-47a1-8e65-80b4408131ca";
+const scheduled = "2027-01-01T00:20:00Z";
+
+function delivery(name: string, header = "run-1", at = scheduled, type = "schedule") {
+  return new Request("https://function.invalid/run", {
+    method: "POST",
+    headers: header ? { "x-neon-trigger-invocation-id": header } : {},
+    body: JSON.stringify({
+      version: 1,
+      invocation_id: "run-1",
+      trigger: { id: "trigger-1", name, type },
+      data: type === "schedule" ? { scheduled_at: at } : { bucket_name: "test", object_key: "data" },
+      workspaceId: "ignored",
+    }),
+  });
+}
+
+beforeEach(() => {
+  vi.spyOn(console, "info").mockImplementation(() => {});
+  vi.stubEnv("CLIENT_ZERO_WORKSPACE_ID", workspace);
+  vi.stubEnv("DATABASE_URL", "postgres://fake.invalid/test");
+  sql.mockReset();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
+
+describe("Neon scheduled functions", () => {
+  it("wires independent schedules to the correct POST paths", () => {
+    expect(config.triggers).toMatchObject({
+      "nightly-eval": { type: "schedule", function: "evalreplay", functionPath: "/run", cron: "10 0 * * *" },
+      "daily-client-zero": { type: "schedule", function: "clientzerostats", functionPath: "/run", cron: "20 0 * * *" },
+    });
+  });
+
+  it("rejects direct, mismatched, malformed and wrong trigger deliveries before querying", async () => {
+    const name = "daily-client-zero";
+    for (const request of [
+      new Request("https://function.invalid/run"),
+      delivery(name, ""),
+      delivery(name, "wrong"),
+      delivery("nightly-eval"),
+      delivery(name, "run-1", "invalid"),
+      delivery(name, "run-1", scheduled, "storage_object_created"),
+      new Request("https://function.invalid/run", { method: "POST", body: "{" }),
+    ]) {
+      expect((await stats.fetch(request)).status).toBeGreaterThanOrEqual(400);
+    }
+    expect((await replay.fetch(delivery(name))).ok).toBe(false);
+    expect(sql).not.toHaveBeenCalled();
+  });
+
+  it("replays real offline adapters deterministically without database or network access", async () => {
+    const network = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("offline"));
+    const run = () => replay.fetch(delivery("nightly-eval"));
+    const response = await run();
+    expect(response.status).toBe(200);
+    const report = await response.json();
+    expect(report).toMatchObject({
+      mode: "synthetic", total: 6, failed: 0, day: "2026-12-31",
+      suites: { clefFlash: 2, clairic: 2, clef2: 2 },
+    });
+    expect(await (await run()).json()).toEqual(report);
+    expect(network).not.toHaveBeenCalled();
+    expect(sql).not.toHaveBeenCalled();
+  });
+
+  it("flags a missing suite or a failed assertion instead of claiming a clean run", async () => {
+    await expect(runReplay({ clefFlash: [], clairic: [], clef2: [] })).rejects.toThrow();
+    const result = await runReplay({
+      clefFlash: [async () => false], clairic: [async () => true], clef2: [async () => true],
+    });
+    expect(result).toMatchObject({ total: 3, failed: 1 });
+  });
+
+  it("pins the workspace on the server and rolls up the preceding UTC day without writes", async () => {
+    sql.mockResolvedValue([{ runs: 4, done: 1, partial: 1, failed: 1, pending: 1, capped: 1,
+      read: "10", relevant: "5", picked: "2", recordedCostUsd: "0.000150" }]);
+    const run = () => stats.fetch(delivery("daily-client-zero"));
+    const result = await (await run()).json();
+    expect(result).toMatchObject({ day: "2026-12-31", runs: 4, done: 1, partial: 1, failed: 1,
+      pending: 1, capped: 1, read: "10", relevant: "5", picked: "2", recordedCostUsd: "0.000150" });
+    expect(await (await run()).json()).toEqual(result);
+    const [parts, ...params] = sql.mock.calls[0];
+    expect(parts.join("?")).toMatch(/from scan_runs\s+where workspace_id = \?\s+and created_at >= \?::timestamptz\s+and created_at < \?/i);
+    expect(params).toEqual([workspace, "2026-12-31T00:00:00.000Z", "2027-01-01T00:00:00.000Z"]);
+    expect(JSON.stringify([result, vi.mocked(console.info).mock.calls])).not.toContain(workspace);
+  });
+
+  it("distinguishes an empty day from zero spend", async () => {
+    sql.mockResolvedValue([{ runs: 0, done: 0, partial: 0, failed: 0, pending: 0, capped: 0,
+      read: null, relevant: null, picked: null, recordedCostUsd: null }]);
+    const result = await stats.fetch(delivery("daily-client-zero"));
+    expect(await result.json()).toMatchObject({ coverage: "no_runs", runs: 0, recordedCostUsd: null });
+  });
+
+  it("fails closed on missing configuration or query failure without leaking errors", async () => {
+    const run = () => stats.fetch(delivery("daily-client-zero"));
+    vi.stubEnv("CLIENT_ZERO_WORKSPACE_ID", "");
+    expect((await run()).status).toBe(500);
+    expect(sql).not.toHaveBeenCalled();
+    vi.stubEnv("CLIENT_ZERO_WORKSPACE_ID", workspace);
+    sql.mockRejectedValue(new Error("private database details"));
+    const response = await run();
+    expect(response.status).toBe(500);
+    expect(await response.text()).not.toContain("private");
+    expect(JSON.stringify(vi.mocked(console.info).mock.calls)).not.toContain("private");
+  });
+});
