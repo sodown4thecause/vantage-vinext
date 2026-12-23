@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import replay from "../functions/evalreplay";
 import stats from "../functions/clientzerostats";
-import { runReplay } from "../functions/replay";
+import * as replayRunner from "../functions/replay";
 import config from "../neon";
 
 const sql = vi.hoisted(() => vi.fn());
@@ -76,12 +76,22 @@ describe("Neon scheduled functions", () => {
     expect(sql).not.toHaveBeenCalled();
   });
 
-  it("flags a missing suite or a failed assertion instead of claiming a clean run", async () => {
-    await expect(runReplay({ clefFlash: [], clairic: [], clef2: [] })).rejects.toThrow();
-    const result = await runReplay({
+  it("returns HTTP 500 for a missing suite or a failed assertion", async () => {
+    const { runReplay } = replayRunner;
+    const runner = vi.spyOn(replayRunner, "runReplay");
+    runner.mockImplementationOnce(() => runReplay({ clefFlash: [], clairic: [], clef2: [] }));
+    const empty = await replay.fetch(delivery("nightly-eval"));
+    expect(empty.status).toBe(500);
+    expect(await empty.json()).toMatchObject({ ok: false, error: "job_failed" });
+
+    runner.mockImplementationOnce(() => runReplay({
       clefFlash: [async () => false], clairic: [async () => true], clef2: [async () => true],
+    }));
+    const regression = await replay.fetch(delivery("nightly-eval"));
+    expect(regression.status).toBe(500);
+    expect(await regression.json()).toMatchObject({
+      ok: false, total: 3, failed: 1, failures: ["clefFlash-1"],
     });
-    expect(result).toMatchObject({ total: 3, failed: 1 });
   });
 
   it("pins the workspace on the server and rolls up the preceding UTC day without writes", async () => {
