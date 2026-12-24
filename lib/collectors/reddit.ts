@@ -1,3 +1,4 @@
+import { isPromoSpam, mentionsQuery } from "@/lib/collectors/relevance";
 import { canonicalUrl } from "@/lib/collectors/firecrawl-forum-sweep";
 import type {
   CollectedConversation,
@@ -73,14 +74,6 @@ function isRedditPostUrl(url: string): boolean {
   return url.startsWith("https://www.reddit.com/comments/");
 }
 
-/** Monid matches keywords loosely: keep a post only if every query word appears in it. */
-function mentionsQuery(query: string, text: string): boolean {
-  const haystack = text.toLowerCase();
-  const words = query.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  const terms = words.filter(word => word.length > 2);
-  return (terms.length ? terms : words).every(word => haystack.includes(word));
-}
-
 function epochIso(seconds: unknown): string | undefined {
   const date = new Date(typeof seconds === "number" ? seconds * 1000 : NaN);
   return Number.isFinite(date.getTime()) ? date.toISOString() : undefined;
@@ -104,6 +97,7 @@ function candidate(
  */
 async function discover(
   query: string, limit: number, recencyMinutes: number, ctx: CollectorContext, deps: CollectorDeps, failures: string[],
+  offTopic: Set<string>,
 ): Promise<Candidate[]> {
   const env = deps.env ?? process.env;
   const shared = {
@@ -120,8 +114,12 @@ async function discover(
         ...shared,
         postedWithin: recencyMinutes <= 1_440 ? "yesterday" : recencyMinutes <= 10_080 ? "this-week" : "this-month",
       });
-      return hits.filter(hit => mentionsQuery(query, `${hit.title} ${hit.body}`))
-        .map(hit => candidate(hit.id, hit.title, hit.body, hit.postedAt, query, "monid"));
+      return hits.flatMap(hit => {
+        const found = candidate(hit.id, hit.title, hit.body, hit.postedAt, query, "monid");
+        if (mentionsQuery(query, `${hit.title} ${hit.body}`)) return [found];
+        offTopic.add(found.url);
+        return [];
+      });
     }]);
   }
   if (hasFirecrawlApiKey(env)) {
@@ -203,10 +201,16 @@ export const redditCollector: Collector = {
     const failures: string[] = [];
 
     const byUrl = new Map<string, Candidate>();
+    const rejected = new Set<string>();
     for (const query of queries) {
       if (byUrl.size >= limit) break;
-      for (const found of await discover(query, limit, recencyMinutes, ctx, deps, failures)) {
+      for (const found of await discover(query, limit, recencyMinutes, ctx, deps, failures, rejected)) {
         if (byUrl.size >= limit) break;
+        // Before the cap, so promotion cannot take the places of later topics.
+        if (ctx.config.openings === true && isPromoSpam(`${found.title} ${found.body ?? found.snippet}`)) {
+          rejected.add(found.url);
+          continue;
+        }
         if (!byUrl.has(found.url)) byUrl.set(found.url, found);
       }
     }
@@ -292,6 +296,8 @@ export const redditCollector: Collector = {
 
     return {
       conversations,
+      // A post off-topic for one search but kept by another was not dropped.
+      dropped: [...rejected].filter(url => !byUrl.has(url)).length,
       ...(failures.length ? { partial: true, failures } : {}),
       nextState: { cursor: null },
     };

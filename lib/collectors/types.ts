@@ -64,6 +64,8 @@ export type CollectorDeps = {
 
 export type CollectorResult = {
   conversations: CollectedConversation[];
+  /** Fetched but filtered out, so the run can report what it read. */
+  dropped?: number;
   /** Incomplete upstream coverage: one or more searches/providers failed. */
   partial?: boolean;
   failures?: string[];

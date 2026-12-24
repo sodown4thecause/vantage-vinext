@@ -39,6 +39,8 @@ export async function monidRedditSearch(query: string, opts: {
   const call = async (url: string, init: RequestInit): Promise<Record<string, unknown>> => {
     const { response, text } = await fetchPublicText(url, { ...init, headers, signal: opts.signal, cache: "no-store" },
       2_000_000, opts.fetchImpl ?? fetch, 30_000);
+    // A synchronous run mirrors the provider's status, and Reddit search answers 404 for no match.
+    if (response.status === 404 && url === MONID_RUN_URL) return { status: "COMPLETED", output: { posts: [] } };
     if (!response.ok) throw new Error(`Monid Reddit search failed (${response.status})`);
     let payload: unknown;
     try { payload = JSON.parse(text); } catch { throw new Error("Invalid Monid response"); }
@@ -58,7 +60,8 @@ export async function monidRedditSearch(query: string, opts: {
       body: JSON.stringify({
         provider: "sft",
         endpoint: "/free/reddit/search",
-        input: { query, sort: "new", postedWithin: opts.postedWithin, limit: Math.min(opts.limit ?? MONID_SEARCH_LIMIT, MONID_SEARCH_LIMIT) },
+        // Monid accepts only `body`, `queryParams` and `pathParams` here.
+        input: { body: { query, sort: "new", postedWithin: opts.postedWithin, limit: Math.min(opts.limit ?? MONID_SEARCH_LIMIT, MONID_SEARCH_LIMIT) } },
       }),
     });
     for (let i = 0; i < POLL_ATTEMPTS && ["READY", "RUNNING", "STOPPING"].includes(str(run.status)) && str(run.runId); i++) {
@@ -69,6 +72,9 @@ export async function monidRedditSearch(query: string, opts: {
     opts.signal?.throwIfAborted();
     // A workspace control refused the run: do not route around it with a paid provider.
     if (run.status === "BLOCKED") throw new PaidCallDeniedError("Monid blocked the Reddit search", "monid");
+    const upstream = isRecord(run.providerResponse) ? run.providerResponse.httpStatus : undefined;
+    if (run.status === "COMPLETED" && upstream === 404) return { value: [], costUsd: 0 };
+    if (typeof upstream === "number" && upstream >= 400) throw new Error(`Monid Reddit search failed (${upstream})`);
     const posts = isRecord(run.output) ? run.output.posts : undefined;
     if (run.status !== "COMPLETED" || !Array.isArray(posts)) throw new Error("Monid Reddit search did not complete");
     return { value: posts.filter(isRecord).map(toHit).filter(hit => hit !== undefined), costUsd: 0 };

@@ -10,6 +10,8 @@ const target = { workspaceId: z.uuid(), threadId: z.uuid(), runId: z.uuid() };
 
 export const decisionSchema = z.discriminatedUnion("action", [
   z.strictObject({ ...target, action: z.literal("use") }),
+  // A good thread this founder would not answer: kept apart from "use" so evals measure "would I reply".
+  z.strictObject({ ...target, action: z.literal("not_for_me") }),
   z.strictObject({ ...target, action: z.literal("edit"), replyText: z.string().trim().min(1).max(10_000) }),
   z.strictObject({ ...target, action: z.literal("skip"), skipReason: z.enum(SKIP_REASONS) }),
 ]);

@@ -48,6 +48,8 @@ export type ScanExecution = {
     queue: QueuePlan["items"];
     isolated: QueuePlan["isolated"];
     failures: string[];
+    /** One line per source that ran: how many posts it kept. */
+    sources?: string[];
     problemFindings?: string;
     problemGroups?: ScanProblemGroupSummary[];
   };
@@ -250,6 +252,14 @@ export async function claimScanRun(
   return row ?? null;
 }
 
+function scanReport(result: ScanExecution): string | null {
+  const failures = [...new Set(result.detail?.failures ?? [])];
+  const sources = result.detail?.sources ?? [];
+  if (!failures.length && !sources.some(line => line.includes(": kept 0 of "))) return null;
+  // Counts first: long per-post failures must not push them past the cap.
+  return [...sources, ...failures].join("\n").slice(0, 2_000);
+}
+
 export async function finishScanRun(
   runId: string,
   result: ScanExecution,
@@ -257,6 +267,7 @@ export async function finishScanRun(
   // Save the threads before marking the run finished, so a finished run is never
   // missing them. The workspace comes from the run row, not from the caller.
   let judgeFor: string | undefined;
+  if (result.detail) console.log("[scan] sources", runId, JSON.stringify([...result.detail.sources ?? [], ...result.detail.failures]));
   if (result.detail?.queue.length) {
     const [run] = await getDb()
       .select({ workspaceId: scanRuns.workspaceId })
@@ -276,6 +287,8 @@ export async function finishScanRun(
       picked: result.picked,
       costUsd: result.costUsd,
       capped: result.capped,
+      // Why a source added nothing: its failures, and what each one kept.
+      error: scanReport(result),
       finishedAt: new Date(),
       updatedAt: new Date(),
     })
@@ -376,6 +389,7 @@ export async function executeScan(
       queue: plan.items,
       isolated: plan.isolated,
       failures: result.failures,
+      sources: result.sources,
       ...(result.problemFindings !== undefined
         ? { problemFindings: result.problemFindings }
         : {}),

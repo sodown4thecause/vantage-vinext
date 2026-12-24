@@ -107,6 +107,8 @@ export type ScanResult = {
   ranked: RankedConversation[];
   partial: boolean;
   failures: string[];
+  /** One line per source that ran: how many posts it kept. Empty on replay. */
+  sources: string[];
   /** Per-source cursors for incremental since-last-post polling. */
   cursors: Record<string, string | null>;
   /** True when this result was replayed from an already-completed run. */
