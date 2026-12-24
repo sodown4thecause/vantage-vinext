@@ -32,9 +32,9 @@ describe("reddit collector, Monid with Alexandria backup", () => {
     })]);
   });
 
-  it("reads authorName when a provider uses that field name", async () => {
+  it.each(["authorName", "username"])("reads the %s author alias", async (field) => {
     const fetchImpl = vi.fn(async (url: string) => url.endsWith("/v1/run")
-      ? json({ status: "COMPLETED", output: { posts: [post("abc7", "MCP server help", { author: undefined, authorName: "builder_two" })] } })
+      ? json({ status: "COMPLETED", output: { posts: [post("abc7", "MCP server help", { author: undefined, [field]: "builder_two" })] } })
       : json({ status: "COMPLETED", output: { posts: [] } }));
     const result = await redditCollector.run(ctx, { env: ENV, fetchImpl });
     expect(result.conversations[0]?.author).toBe("builder_two");
