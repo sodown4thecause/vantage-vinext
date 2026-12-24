@@ -108,16 +108,16 @@ describe("Neon scheduled functions", () => {
     expect(await (await run()).json()).toEqual(result);
     const [parts, ...params] = sql.mock.calls[0];
     const query = parts.join("?");
-    expect(query).toMatch(/from scan_runs\s+cross join lateral\s*\([\s\S]*from thread_decisions[\s\S]*where workspace_id = \?\s+and updated_at >= \?::timestamptz\s+and updated_at < \?::timestamptz\s*\)\s*d\s+where workspace_id = \?\s+and created_at >= \?::timestamptz\s+and created_at < \?/i);
+    expect(query).toMatch(/from scan_runs\s+where workspace_id = \?\s+and created_at >= \?::timestamptz\s+and created_at < \?/i);
     expect(query).toMatch(/from threads\s+where workspace_id = \?\s+and created_at >= \?::timestamptz\s+and created_at < \?::timestamptz/i);
     expect(query).toMatch(/from scan_picks\s+where workspace_id = \?\s+and created_at >= \?::timestamptz\s+and created_at < \?::timestamptz/i);
-    expect(query).toMatch(/filter \(where action = 'use'\)/i);
-    expect(query).toMatch(/filter \(where action = 'edit'\)/i);
-    expect(query).toMatch(/filter \(where action = 'not_for_me'\)/i);
-    expect(query).toMatch(/filter \(where action = 'skip'\)/i);
+    expect(query).toMatch(/from thread_decisions\s+where workspace_id = \?\s+and updated_at >= \?::timestamptz\s+and updated_at < \?::timestamptz\s+and action = 'use'/i);
+    expect(query).toMatch(/from thread_decisions\s+where workspace_id = \?\s+and updated_at >= \?::timestamptz\s+and updated_at < \?::timestamptz\s+and action = 'edit'/i);
+    expect(query).toMatch(/from thread_decisions\s+where workspace_id = \?\s+and updated_at >= \?::timestamptz\s+and updated_at < \?::timestamptz\s+and action = 'not_for_me'/i);
+    expect(query).toMatch(/from thread_decisions\s+where workspace_id = \?\s+and updated_at >= \?::timestamptz\s+and updated_at < \?::timestamptz\s+and action = 'skip'/i);
     expect(query).not.toMatch(/\b(insert|update|delete)\b/i);
     const window = [workspace, "2026-12-31T00:00:00.000Z", "2027-01-01T00:00:00.000Z"];
-    expect(params).toEqual([...window, ...window, ...window, ...window]);
+    expect(params).toEqual([...window, ...window, ...window, ...window, ...window, ...window, ...window, ...window]);
     expect(JSON.stringify([result, vi.mocked(console.info).mock.calls])).not.toContain(workspace);
   });
 

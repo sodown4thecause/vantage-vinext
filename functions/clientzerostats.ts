@@ -26,22 +26,26 @@ export default scheduled("daily-client-zero", async ({ start, end }) => {
            (select count(*)::int from scan_picks
              where workspace_id = ${workspace}
                and created_at >= ${start}::timestamptz and created_at < ${end}::timestamptz) as "picksSaved",
-           d.recorded as "decisionsRecorded",
-           d.use_count as "decisionsUse",
-           d.edit_count as "decisionsEdit",
-           d.not_for_me_count as "decisionsNotForMe",
-           d.skip_count as "decisionsSkip"
+           (select count(*)::int from thread_decisions
+             where workspace_id = ${workspace}
+               and updated_at >= ${start}::timestamptz and updated_at < ${end}::timestamptz) as "decisionsRecorded",
+           (select count(*)::int from thread_decisions
+             where workspace_id = ${workspace}
+               and updated_at >= ${start}::timestamptz and updated_at < ${end}::timestamptz
+               and action = 'use') as "decisionsUse",
+           (select count(*)::int from thread_decisions
+             where workspace_id = ${workspace}
+               and updated_at >= ${start}::timestamptz and updated_at < ${end}::timestamptz
+               and action = 'edit') as "decisionsEdit",
+           (select count(*)::int from thread_decisions
+             where workspace_id = ${workspace}
+               and updated_at >= ${start}::timestamptz and updated_at < ${end}::timestamptz
+               and action = 'not_for_me') as "decisionsNotForMe",
+           (select count(*)::int from thread_decisions
+             where workspace_id = ${workspace}
+               and updated_at >= ${start}::timestamptz and updated_at < ${end}::timestamptz
+               and action = 'skip') as "decisionsSkip"
       from scan_runs
-      cross join lateral (
-        select count(*)::int as recorded,
-               count(*) filter (where action = 'use')::int as use_count,
-               count(*) filter (where action = 'edit')::int as edit_count,
-               count(*) filter (where action = 'not_for_me')::int as not_for_me_count,
-               count(*) filter (where action = 'skip')::int as skip_count
-          from thread_decisions
-         where workspace_id = ${workspace}
-           and updated_at >= ${start}::timestamptz and updated_at < ${end}::timestamptz
-      ) d
      where workspace_id = ${workspace}
        and created_at >= ${start}::timestamptz and created_at < ${end}::timestamptz
   `;
