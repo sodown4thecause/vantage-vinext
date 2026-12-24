@@ -14,6 +14,9 @@
  * Dependency-free pure module: no model/provider calls, no DB, no env.
  */
 
+/** Stored with each founder decision so a policy change is visible later. */
+export const ABSTENTION_GATE_VERSION = "abstention-gate/1";
+
 export const SKIP_REASONS = [
   "already-answered",
   "no-concrete-opening",

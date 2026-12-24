@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { ThreadCard } from "@/app/workspace/thread-queue";
-import { decisionSchema } from "@/lib/threads/decisions";
+import { buildEditDiff, decisionSchema, sha256Hex } from "@/lib/threads/decisions";
 
 const id = "00000000-0000-4000-8000-000000000001";
 const target = { workspaceId: id, threadId: id, runId: id };
@@ -45,6 +45,15 @@ describe("thread decisions", () => {
       onChoose: () => {},
     }));
     expect(html).toContain(`href="${url}"`);
+  });
+});
+
+describe("decision provenance helpers", () => {
+  it("hashes reply text deterministically and diffs edits", async () => {
+    expect(await sha256Hex("Try this.")).toBe(await sha256Hex("Try this."));
+    expect(await sha256Hex("Try this.")).toHaveLength(64);
+    expect(buildEditDiff("", "Try this.")).toBe("+ Try this.");
+    expect(buildEditDiff("Try this.", "Try that.")).toBe("- Try this.\n+ Try that.");
   });
 });
 

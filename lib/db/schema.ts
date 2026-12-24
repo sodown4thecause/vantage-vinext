@@ -479,6 +479,13 @@ export const threadDecisions = pgTable(
     action: text("action").notNull(),
     skipReason: text("skip_reason"),
     replyText: text("reply_text"),
+    // Decision provenance (issue #180): what the choice was made against.
+    draftHash: text("draft_hash"),
+    policyVersion: text("policy_version").notNull().default("abstention-gate/1"),
+    exemplarIds: jsonb("exemplar_ids").$type<string[]>().notNull().default([]),
+    receiptIds: jsonb("receipt_ids").$type<string[]>().notNull().default([]),
+    modelRoute: text("model_route"),
+    editDiff: text("edit_diff"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
