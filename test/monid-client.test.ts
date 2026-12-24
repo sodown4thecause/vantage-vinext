@@ -40,6 +40,14 @@ describe("reddit collector, Monid with Alexandria backup", () => {
     expect(result.conversations[0]?.author).toBe("builder_two");
   });
 
+  it("reads the Monid author object handle", async () => {
+    const fetchImpl = vi.fn(async (url: string) => url.endsWith("/v1/run")
+      ? json({ status: "COMPLETED", output: { posts: [post("abc8", "MCP server help", { author: { handle: "builder_handle" } })] } })
+      : json({ status: "COMPLETED", output: { posts: [] } }));
+    const result = await redditCollector.run(ctx, { env: ENV, fetchImpl });
+    expect(result.conversations[0]?.author).toBe("builder_handle");
+  });
+
   it.each([200, 404])("treats a no-match 404 (HTTP %i) as an empty search, not a failure", async (status) => {
     const fetchImpl = vi.fn(async () => json({ status: "COMPLETED", providerResponse: { httpStatus: 404 } }, status));
     const result = await redditCollector.run(ctx, { env: { MONID_API_KEY: "mo_secret", NODE_ENV: "test" }, fetchImpl });

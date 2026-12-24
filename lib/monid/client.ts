@@ -81,11 +81,17 @@ export async function monidRedditSearch(query: string, opts: {
   });
 }
 
+function authorHandle(value: unknown): string {
+  if (typeof value === "string") return value.trim();
+  if (isRecord(value)) return str(value.handle) || str(value.name);
+  return "";
+}
+
 function toHit(row: Record<string, unknown>): RedditHit | undefined {
   const id = str(row.url).match(/\/comments\/([a-z0-9]+)/i)?.[1] ?? str(row.id).replace(/^t3_/, "");
   if (!/^[a-z0-9]+$/i.test(id)) return;
   const posted = new Date(str(row.postedAt));
-  const author = str(row.author) || str(row.authorName) || str(row.username);
+  const author = authorHandle(row.author) || str(row.authorName) || str(row.username);
   return {
     id: id.toLowerCase(),
     title: str(row.title),
