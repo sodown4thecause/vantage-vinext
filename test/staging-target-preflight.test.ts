@@ -94,7 +94,6 @@ describe("staging target preflight (CLI)", () => {
 
 describe("spawning pnpm", () => {
   async function load() {
-    // @ts-expect-error -- plain .mjs script without type declarations
     return import("../scripts/staging-target-preflight.mjs");
   }
 
