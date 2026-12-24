@@ -10,6 +10,7 @@ import { WorkspaceFrame } from "@/components/workspace-frame";
 import { storedMessagesToUIMessages } from "@/lib/chat/messages";
 import { getMessageStore } from "@/lib/chat/message-store";
 import { authorizeWorkspace } from "@/lib/workspace/access";
+import { LearningPanel } from "./learning-panel";
 import { ThreadQueue } from "./thread-queue";
 import { workspaceIdParam } from "@/lib/workspace/query";
 
@@ -62,6 +63,7 @@ export default async function WorkspacePage({
   return (
     <WorkspaceFrame workspaceId={workspaceId} active="gtm">
       <ThreadQueue workspaceId={workspaceId} />
+      <LearningPanel workspaceId={workspaceId} />
       <WorkspaceChat
         workspaceId={workspaceId}
         lane="gtm"

@@ -3,156 +3,43 @@ import type { ExemplarView } from "@/lib/exemplars/types";
 import { memoryBackend } from "@/lib/workspace/access";
 
 import {
+  buildEvalHarness,
+  collectPromotionReasons,
+  computeEvalSummary,
+  freezeHoldoutThreads,
+  normalizeProposalInput,
+  normalizeScore,
+  sameLabels,
+  seededArmOrder,
+  threadKey,
+  validateEvalInput,
+} from "./core";
+import { neonLearningEngine } from "./neon-store";
+import {
   BLIND_LABELS,
-  DEFAULT_LIFT_TARGET_PP,
-  EVAL_ARMS,
   LearningError,
-  SKILL_DIFF_KINDS,
-  type ArmSummary,
   type BlindCard,
-  type BlindLabel,
-  type EvalArm,
   type EvalRun,
   type EvalSummary,
-  type FrozenHoldoutThread,
-  type GateReason,
-  type PromotionGateResult,
   type ProposeSkillDiffInput,
   type ScoreInput,
   type SkillVersion,
-  type SkillVersionStatus,
   type ThreadScore,
 } from "./types";
 
+export { freezeHoldoutThreads, promotionGate, seededArmOrder, threadKey } from "./core";
+
 /**
- * Offline reviewed-learning engine (issue #90).
+ * Reviewed-learning engine (issue #90): in-memory adapter plus shared
+ * interface. The Neon adapter lives in ./neon-store and implements the same
+ * semantics against migration 0005's tables.
  *
  * Isolation: every method keys state by workspaceId, like lib/exemplars/store.
  * Learning inputs: only #89-eligible (useForLearning, saved, human why)
  * train-split exemplars — holdout is frozen as eval input, never read for
  * learning. Candidates are composed locally (zero model/provider calls, zero
  * cost); promotion needs explicit human approval plus the blind-holdout gate.
- *
- * shortcut: in-memory Map. Migration 0005 (drizzle/0005_learning.sql) is
- * approved and journaled, but the engine has no Neon implementation yet;
- * port it like lib/workspace/neon-backend.ts.
  */
-
-/**
- * JSONB-safe key for candidates/orders: PostgreSQL rejects NUL in JSONB, so
- * the pair is encoded as a JSON array literal — injective for any strings.
- */
-export function threadKey(community: string, threadId: string): string {
-  return JSON.stringify([community, threadId]);
-}
-
-/** FNV-1a, same family as splitForThread: stable across runs and machines. */
-function fnv1a(text: string): number {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < text.length; i += 1) {
-    hash ^= text.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return hash >>> 0;
-}
-
-function mulberry32(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-/** Seeded Fisher–Yates over the three arms: blind position, replayable. */
-export function seededArmOrder(seed: number, community: string, threadId: string): EvalArm[] {
-  const rand = mulberry32((seed ^ fnv1a(threadKey(community, threadId))) >>> 0);
-  const arms: EvalArm[] = [...EVAL_ARMS];
-  for (let i = arms.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(rand() * (i + 1));
-    [arms[i], arms[j]] = [arms[j]!, arms[i]!];
-  }
-  return arms;
-}
-
-/**
- * Freeze the holdout universe: saved holdout exemplars, one row per thread.
- * Named fields only — engagement/popularity, excerpt and why never enter the
- * harness (#89 policy: popularity is never a quality label).
- */
-export function freezeHoldoutThreads(views: ExemplarView[]): FrozenHoldoutThread[] {
-  const seen = new Set<string>();
-  const frozen: FrozenHoldoutThread[] = [];
-  for (const view of views) {
-    if (view.status !== "saved" || view.split !== "holdout") continue;
-    const key = threadKey(view.source.community, view.source.threadId);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    frozen.push({
-      community: view.source.community,
-      threadId: view.source.threadId,
-      permalink: view.source.permalink,
-    });
-  }
-  return frozen;
-}
-
-/**
- * The hard promotion gate, pure. A critical regression is a thread where the
- * arm is critically flagged and the baseline is NOT flagged in the same
- * category: pre-existing baseline issues are not regressions.
- */
-export function promotionGate(input: {
-  status: SkillVersionStatus;
-  denominators: { totalThreads: number; scoredThreads: number };
-  criticalCitationRegressions: number;
-  criticalPolicyRegressions: number;
-  liftPp: number;
-  liftTargetPp: number;
-}): PromotionGateResult {
-  const reasons: GateReason[] = [];
-  if (input.status !== "approved" && input.status !== "promoted") reasons.push("not_approved");
-  if (
-    input.denominators.totalThreads === 0 ||
-    input.denominators.scoredThreads < input.denominators.totalThreads
-  ) {
-    reasons.push("incomplete_scoring");
-  }
-  if (input.criticalCitationRegressions > 0) reasons.push("critical_citation_regression");
-  if (input.criticalPolicyRegressions > 0) reasons.push("critical_policy_regression");
-  if (input.liftPp < input.liftTargetPp) reasons.push("lift_below_target");
-  return { ok: reasons.length === 0, reasons };
-}
-
-/** Fixed neutral preamble: identical across arms so cards never self-identify. */
-function baselineText(community: string, threadId: string): string {
-  return `Reply for ${community}/${threadId}: check the original post date, cite primary sources, and abstain when evidence is missing.`;
-}
-
-/**
- * Deterministic local composition — no network, no model, zero spend. Arms
- * differ only in the guidance they append; no arm-naming labels (blinded).
- */
-function candidateFor(
-  arm: EvalArm,
-  thread: FrozenHoldoutThread,
-  trainExemplars: ExemplarView[],
-  proposal: SkillVersion,
-) {
-  const started = performance.now();
-  let text = baselineText(thread.community, thread.threadId);
-  if (arm === "exemplar_retrieval") {
-    for (const exemplar of trainExemplars.slice(0, 3)) {
-      text += `\n${exemplar.why}`;
-    }
-  } else if (arm === "proposed_skill") {
-    text += `\n${proposal.diff}`;
-  }
-  return { arm, text, costUsd: 0, latencyMs: performance.now() - started };
-}
 
 export interface LearningEngine {
   /** #89 gate + train split only; holdout is never a learning input. */
@@ -216,10 +103,6 @@ function findRun(rows: LearningState, id: string): EvalRun {
   return run;
 }
 
-function sameLabels(a: BlindLabel[], b: BlindLabel[]): boolean {
-  return a.length === b.length && a.every((label) => b.includes(label));
-}
-
 export const memoryLearningEngine: LearningEngine = {
   async retrieveLearningExemplars(workspaceId) {
     const eligible = await getExemplarStore().learning(workspaceId);
@@ -227,17 +110,8 @@ export const memoryLearningEngine: LearningEngine = {
   },
 
   async propose(workspaceId, input) {
-    const community = input.community?.trim();
-    if (!community || community.length > 60) throw new LearningError("invalid", "community");
-    if (!SKILL_DIFF_KINDS.includes(input.kind)) throw new LearningError("invalid", "kind");
-    const diff = input.diff?.trim();
-    if (!diff || diff.length > 2000) throw new LearningError("invalid", "diff");
-    const rationale = input.rationale ?? "";
-    if (rationale.length > 500) throw new LearningError("invalid", "rationale");
-    const exemplarIds = input.exemplarIds;
-    if (!Array.isArray(exemplarIds) || exemplarIds.length < 1 || exemplarIds.length > 20) {
-      throw new LearningError("invalid", "exemplarIds");
-    }
+    const { community, kind, diff, rationale, exemplarIds } =
+      normalizeProposalInput(input);
     // Every cited exemplar must pass the live learning gate right now: deleted,
     // excluded, opted-out, holdout, foreign-workspace or foreign-community ids
     // can never justify a diff.
@@ -265,7 +139,7 @@ export const memoryLearningEngine: LearningEngine = {
       community,
       version,
       parentVersionId,
-      kind: input.kind,
+      kind,
       diff,
       exemplarIds: [...exemplarIds],
       rationale,
@@ -306,11 +180,7 @@ export const memoryLearningEngine: LearningEngine = {
     const rows = workspaceState(workspaceId);
     const proposal = findVersion(rows, input.proposalId);
     if (proposal.status === "rejected") throw new LearningError("conflict");
-    if (!Number.isInteger(input.seed)) throw new LearningError("invalid", "seed");
-    const liftTargetPp = input.liftTargetPp ?? DEFAULT_LIFT_TARGET_PP;
-    if (!Number.isInteger(liftTargetPp) || liftTargetPp < 0 || liftTargetPp > 100) {
-      throw new LearningError("invalid", "liftTargetPp");
-    }
+    const { seed, liftTargetPp } = validateEvalInput(input);
     // A community-scoped skill is proven on its own community's holdout only,
     // and the retrieval arm draws only that community's reviewed guidance.
     const views = (await getExemplarStore().list(workspaceId)).filter(
@@ -321,25 +191,15 @@ export const memoryLearningEngine: LearningEngine = {
     const train = (await memoryLearningEngine.retrieveLearningExemplars(workspaceId)).filter(
       (view) => view.source.community === proposal.community,
     );
-    const candidates: EvalRun["candidates"] = {};
-    const orders: EvalRun["orders"] = {};
-    for (const thread of threads) {
-      const key = threadKey(thread.community, thread.threadId);
-      candidates[key] = EVAL_ARMS.map((arm) => candidateFor(arm, thread, train, proposal));
-      orders[key] = seededArmOrder(input.seed, thread.community, thread.threadId);
-    }
+    const harness = buildEvalHarness({ seed, proposal, threads, train });
     const run: EvalRun = {
       id: crypto.randomUUID(),
       workspaceId,
       proposalId: proposal.id,
-      seed: input.seed,
+      seed,
       liftTargetPp,
       threads,
-      candidates,
-      orders,
-      // Exactly the train exemplars whose why text candidateFor caches in the
-      // retrieval arm (same slice); blindCards re-checks them against the gate.
-      exemplarIds: train.slice(0, 3).map((view) => view.id),
+      ...harness,
       scores: [],
       status: "open",
       createdAt: new Date().toISOString(),
@@ -382,18 +242,11 @@ export const memoryLearningEngine: LearningEngine = {
     if (!run.threads.some((t) => threadKey(t.community, t.threadId) === key)) {
       throw new LearningError("invalid", "thread not in run");
     }
-    if (input.preferred !== "none" && !BLIND_LABELS.includes(input.preferred)) {
-      throw new LearningError("invalid", "preferred");
-    }
-    const criticalCitation = [...new Set(input.criticalCitation ?? [])];
-    const criticalPolicy = [...new Set(input.criticalPolicy ?? [])];
-    for (const label of [...criticalCitation, ...criticalPolicy]) {
-      if (!BLIND_LABELS.includes(label)) throw new LearningError("invalid", "critical label");
-    }
+    const { preferred, criticalCitation, criticalPolicy } = normalizeScore(input);
     const existing = run.scores.find((s) => threadKey(s.community, s.threadId) === key);
     if (existing) {
       if (
-        existing.preferred === input.preferred &&
+        existing.preferred === preferred &&
         sameLabels(existing.criticalCitation, criticalCitation) &&
         sameLabels(existing.criticalPolicy, criticalPolicy)
       ) {
@@ -404,7 +257,7 @@ export const memoryLearningEngine: LearningEngine = {
     const score: ThreadScore = {
       community: input.community,
       threadId: input.threadId,
-      preferred: input.preferred,
+      preferred,
       criticalCitation,
       criticalPolicy,
       actor: input.actor,
@@ -419,87 +272,7 @@ export const memoryLearningEngine: LearningEngine = {
     const rows = workspaceState(workspaceId);
     const run = findRun(rows, runId);
     const proposal = findVersion(rows, run.proposalId);
-    const totalThreads = run.threads.length;
-    const scoredThreads = run.scores.length;
-    const arms = {} as Record<EvalArm, ArmSummary>;
-    for (const arm of EVAL_ARMS) {
-      let preferences = 0;
-      let criticalCitationRegressions = 0;
-      let criticalPolicyRegressions = 0;
-      let costUsd = 0;
-      let latencyTotal = 0;
-      for (const thread of run.threads) {
-        const key = threadKey(thread.community, thread.threadId);
-        const order = run.orders[key]!;
-        const labelOf = (candidateArm: EvalArm): BlindLabel =>
-          BLIND_LABELS[order.indexOf(candidateArm)]!;
-        const score = run.scores.find((s) => threadKey(s.community, s.threadId) === key);
-        if (score && score.preferred !== "none" && score.preferred === labelOf(arm)) {
-          preferences += 1;
-        }
-        if (score && arm !== "baseline") {
-          const baselineLabel = labelOf("baseline");
-          const label = labelOf(arm);
-          if (
-            score.criticalCitation.includes(label) &&
-            !score.criticalCitation.includes(baselineLabel)
-          ) {
-            criticalCitationRegressions += 1;
-          }
-          if (
-            score.criticalPolicy.includes(label) &&
-            !score.criticalPolicy.includes(baselineLabel)
-          ) {
-            criticalPolicyRegressions += 1;
-          }
-        }
-        const candidate = run.candidates[key]!.find((c) => c.arm === arm)!;
-        costUsd += candidate.costUsd;
-        latencyTotal += candidate.latencyMs;
-      }
-      arms[arm] = {
-        preferences,
-        preferenceRate: scoredThreads > 0 ? preferences / scoredThreads : 0,
-        criticalCitationRegressions,
-        criticalPolicyRegressions,
-        costUsd,
-        latencyMs: totalThreads > 0 ? latencyTotal / totalThreads : 0,
-      };
-    }
-    // Lift from integer counts: (3/10 - 2/10)*100 is 9.999… in floating point
-    // and would wrongly refuse an operator who hit the target exactly.
-    const liftPp = {
-      exemplar_retrieval:
-        scoredThreads > 0
-          ? ((arms.exemplar_retrieval.preferences - arms.baseline.preferences) * 100) /
-            scoredThreads
-          : 0,
-      proposed_skill:
-        scoredThreads > 0
-          ? ((arms.proposed_skill.preferences - arms.baseline.preferences) * 100) /
-            scoredThreads
-          : 0,
-    };
-    const gate = promotionGate({
-      status: proposal.status,
-      denominators: { totalThreads, scoredThreads },
-      criticalCitationRegressions: arms.proposed_skill.criticalCitationRegressions,
-      criticalPolicyRegressions: arms.proposed_skill.criticalPolicyRegressions,
-      liftPp: liftPp.proposed_skill,
-      liftTargetPp: run.liftTargetPp,
-    });
-    return {
-      runId: run.id,
-      proposalId: run.proposalId,
-      status: run.status,
-      community: proposal.community,
-      seed: run.seed,
-      liftTargetPp: run.liftTargetPp,
-      denominators: { totalThreads, scoredThreads },
-      arms,
-      liftPp,
-      gate,
-    };
+    return computeEvalSummary(run, proposal);
   },
 
   async promote(workspaceId, proposalId, actor) {
@@ -507,14 +280,8 @@ export const memoryLearningEngine: LearningEngine = {
     const proposal = findVersion(rows, proposalId);
     if (proposal.status === "promoted") return proposal; // idempotent re-promote
     const latest = rows.runs.find((r) => r.proposalId === proposal.id);
-    const reasons: GateReason[] = [];
-    if (proposal.status !== "approved") reasons.push("not_approved");
-    if (!latest) {
-      reasons.push("no_eval");
-    } else {
-      const summary = await memoryLearningEngine.summary(workspaceId, latest.id);
-      reasons.push(...summary.gate.reasons.filter((reason) => reason !== "not_approved"));
-    }
+    const summary = latest ? computeEvalSummary(latest, proposal) : null;
+    const reasons = collectPromotionReasons(proposal.status, summary);
     if (reasons.length > 0) {
       throw new LearningError("gate_failed", "promotion gate failed", reasons);
     }
@@ -562,13 +329,7 @@ export const memoryLearningEngine: LearningEngine = {
   },
 };
 
-/**
- * Neon wiring is still outstanding: migration 0005 (drizzle/0005_learning.sql)
- * is approved and journaled, but no Neon engine exists yet. Until it lands a
- * non-memory backend refuses rather than inventing data; routes turn the throw
- * into 500 request_failed.
- */
 export function getLearningEngine(): LearningEngine {
   if (memoryBackend()) return memoryLearningEngine;
-  throw new Error("Learning engine is not configured: migration 0005 is approved; the Neon store is not implemented yet");
+  return neonLearningEngine;
 }
