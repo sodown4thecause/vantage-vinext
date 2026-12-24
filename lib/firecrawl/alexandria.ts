@@ -254,3 +254,25 @@ export async function alexandriaXSearch(
     creditsCost: item.creditsCost ?? result.creditsCost,
   };
 }
+
+/**
+ * Backup Reddit post search (`scrapecreators` / `reddit/search-posts`, 1 credit).
+ * Rows are returned as the provider sent them; callers validate each field.
+ */
+export async function alexandriaRedditSearch(
+  query: string,
+  timeframe: "day" | "week" | "month",
+  opts: { env?: AdapterEnv; context?: CostContext; signal?: AbortSignal; gate?: PaidCallGate; fetchImpl?: AlexandriaFetch } = {},
+): Promise<Array<Record<string, unknown>>> {
+  const result = await firecrawlAlexandria({
+    provider: "scrapecreators",
+    capability: "reddit/search-posts",
+    options: { query, sort: "new", timeframe },
+  }, { ...opts, estimateCredits: 1, action: "reddit_search" });
+  const item = result.items[0];
+  if (!item || item.error) throw new Error("Firecrawl Alexandria Reddit search failed");
+  const data = isRecord(item.data) && isRecord(item.data.output) ? item.data.output : item.data;
+  const posts = isRecord(data) && Array.isArray(data.posts) ? data.posts : item.records;
+  if (!Array.isArray(posts) || !posts.every(isRecord)) throw new Error(ALEXANDRIA_SHAPE_ERROR);
+  return posts;
+}

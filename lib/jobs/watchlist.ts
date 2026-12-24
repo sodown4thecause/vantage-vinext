@@ -45,7 +45,7 @@ export const FIXTURE_COLLECTOR = "fixture-watchlist";
  * watchlist can refuse them explicitly instead of treating an unknown name as
  * free. Enabling them needs a trusted spend gate and the durable queue first.
  */
-export const PAID_COLLECTORS = ["firecrawl-forum-sweep", "x", "reddit-tinyfish", "crawl4ai"] as const;
+export const PAID_COLLECTORS = ["firecrawl-forum-sweep", "x", "reddit", "crawl4ai"] as const;
 
 const ALLOWED_COLLECTORS = [FIXTURE_COLLECTOR] as const;
 const ALLOWED_PACKAGES = [...Object.keys(FORUM_PACKAGES_BY_ID), "gtm-subreddits"];

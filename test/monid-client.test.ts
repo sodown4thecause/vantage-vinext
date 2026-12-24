@@ -1,0 +1,47 @@
+import { describe, expect, it, vi } from "vitest";
+import { redditCollector } from "@/lib/collectors/reddit";
+
+const ENV = { MONID_API_KEY: "mo_secret", FIRECRAWL_API_KEY: "fc_secret", NODE_ENV: "test" };
+const ctx = { workspaceId: "ws-1", sourceId: "src", config: { query: "mcp server", content: "snippet" } };
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+const post = (id: string, title: string, extra: Record<string, unknown> = {}) => ({
+  id, url: `https://www.reddit.com/r/dev/comments/${id}/slug/`, title, text: "body", postedAt: "2026-12-23T10:00:00Z", ...extra,
+});
+
+describe("reddit collector, Monid with Alexandria backup", () => {
+  it("polls a running Monid search and drops posts that do not mention the query", async () => {
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, init });
+      return url.endsWith("/v1/run") ? json({ runId: "r1", status: "RUNNING" }, 202) : json({
+        runId: "r1", status: "COMPLETED",
+        output: { posts: [post("abc1", "My MCP server times out"), post("abc2", "Unrelated cooking post")] },
+      });
+    });
+    const result = await redditCollector.run(ctx, { env: ENV, fetchImpl });
+    expect(calls.map(c => c.url)).toEqual(["https://api.monid.ai/v1/run", "https://api.monid.ai/v1/runs/r1"]);
+    expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({
+      provider: "sft", endpoint: "/free/reddit/search",
+      input: { query: "mcp server", sort: "new", postedWithin: "this-week", limit: 10 },
+    });
+    expect(result.conversations).toEqual([expect.objectContaining({
+      url: "https://www.reddit.com/comments/abc1/", text: "body", postedAt: "2026-12-23T10:00:00.000Z",
+      provenance: { provider: "monid", sourceType: "reddit", mocked: false, query: "mcp server" },
+    })]);
+  });
+
+  it("uses Alexandria when Monid is rate limited, and records why", async () => {
+    const fetchImpl = vi.fn(async (url: string) => url.includes("monid")
+      ? json({ error: "rate limited" }, 429)
+      : json({ success: true, data: { alexandria: [{
+        provider: "scrapecreators", capability: "reddit/search-posts", creditsCost: 1,
+        data: { posts: [{ id: "xyz9", title: "MCP server auth", selftext: "how", created_utc: 1797000000 }] },
+      }] } }));
+    const result = await redditCollector.run(ctx, { env: ENV, fetchImpl });
+    expect(result.partial).toBe(true);
+    expect(result.failures).toEqual(["monid: Monid Reddit search failed (429)"]);
+    expect(result.conversations[0]?.url).toBe("https://www.reddit.com/comments/xyz9/");
+    expect(result.conversations[0]?.provenance.provider).toBe("firecrawl_alexandria");
+    expect(JSON.stringify(result)).not.toContain("_secret");
+  });
+});

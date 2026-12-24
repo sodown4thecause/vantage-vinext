@@ -108,8 +108,8 @@ describe("compactModelMessages tool-result trimming", () => {
     });
   });
 
-  it("trims a large Scavio text tool result to the bound while keeping text shape and identity", () => {
-    const message = toolResultMessage("scavio_search", "call-scavio-1", {
+  it("trims a large provider text tool result to the bound while keeping text shape and identity", () => {
+    const message = toolResultMessage("web_search", "call-web-1", {
       type: "text",
       value: "y".repeat(12_000),
     });
@@ -121,8 +121,8 @@ describe("compactModelMessages tool-result trimming", () => {
       .content[0];
     const output = part.output as { type: string; value: string };
 
-    expect(part.toolCallId).toBe("call-scavio-1");
-    expect(part.toolName).toBe("scavio_search");
+    expect(part.toolCallId).toBe("call-web-1");
+    expect(part.toolName).toBe("web_search");
     expect(output.type).toBe("text");
     expect(output.value.length).toBeLessThanOrEqual(4000);
     expect(output.value).toContain("truncated");
@@ -137,7 +137,7 @@ describe("compactModelMessages tool-result trimming", () => {
       type: "json",
       value: { results: [{ url: "https://example.com", title: "Small" }] },
     });
-    const smallText = toolResultMessage("scavio_search", "call-small-2", {
+    const smallText = toolResultMessage("web_search", "call-small-2", {
       type: "text",
       value: "small result",
     });

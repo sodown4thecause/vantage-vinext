@@ -10,25 +10,25 @@ import { assertSourcesAllowed, isPaidCollector } from "@/lib/jobs/watchlist";
 const DEMO_ENV = { VANTAGE_DEMO_FIXTURES: "true", NODE_ENV: "development" };
 
 describe("collector registry (Slice 10 light subset)", () => {
-  it("registers firecrawl-forum-sweep, the fixture watchlist lane, x, crawl4ai and reddit-tinyfish", () => {
+  it("registers firecrawl-forum-sweep, the fixture watchlist lane, x, crawl4ai and reddit", () => {
     expect(Object.keys(collectors).sort()).toEqual([
-      "crawl4ai", "firecrawl-forum-sweep", "fixture-watchlist", "reddit-tinyfish", "x",
+      "crawl4ai", "firecrawl-forum-sweep", "fixture-watchlist", "reddit", "x",
     ]);
     expect(allCollectors.map(c => c.name).sort()).toEqual([
-      "crawl4ai", "firecrawl-forum-sweep", "fixture-watchlist", "reddit-tinyfish", "x",
+      "crawl4ai", "firecrawl-forum-sweep", "fixture-watchlist", "reddit", "x",
     ]);
     expect(getCollector("x")).toBe(xCollector);
     expect(getCollector("crawl4ai")).toBe(crawl4aiCollector);
-    expect(getCollector("reddit-tinyfish")).toBe(redditCollector);
+    expect(getCollector("reddit")).toBe(redditCollector);
     expect(getCollector("hn")).toBeUndefined();
   });
 
   it("keeps the new network collectors fail-closed as paid sources in the watchlist", () => {
-    for (const name of ["firecrawl-forum-sweep", "x", "reddit-tinyfish", "crawl4ai"]) {
+    for (const name of ["firecrawl-forum-sweep", "x", "reddit", "crawl4ai"]) {
       expect(isPaidCollector(name)).toBe(true);
     }
     expect(isPaidCollector("fixture-watchlist")).toBe(false);
-    for (const collector of ["reddit-tinyfish", "crawl4ai"]) {
+    for (const collector of ["reddit", "crawl4ai"]) {
       expect(() => assertSourcesAllowed([{ collector, sourceId: "s", config: {} }]))
         .toThrow("paid_source_not_enabled");
     }
@@ -38,7 +38,7 @@ describe("collector registry (Slice 10 light subset)", () => {
 describe("fixture provenance policy", () => {
   it("fails closed on fixture data in production unless ALLOW_FIXTURES opts in", () => {
     expect(isFixtureProvider("fixture")).toBe(true);
-    expect(isFixtureProvider("scavio")).toBe(false);
+    expect(isFixtureProvider("anyapi")).toBe(false);
     expect(fixturesAllowed({ NODE_ENV: "production" })).toBe(false);
     expect(fixturesAllowed({ NODE_ENV: "production", ALLOW_FIXTURES: "true" })).toBe(true);
     expect(fixturesAllowed({ NODE_ENV: "development" })).toBe(true);
@@ -46,7 +46,7 @@ describe("fixture provenance policy", () => {
       .toThrow("fixture fallback is disabled in production");
     expect(() => assertRealProvider({ provider: "fixture" }, "x", { NODE_ENV: "production", ALLOW_FIXTURES: "true" }))
       .not.toThrow();
-    expect(() => assertRealProvider({ provider: "scavio" }, "x", { NODE_ENV: "production" })).not.toThrow();
+    expect(() => assertRealProvider({ provider: "anyapi" }, "x", { NODE_ENV: "production" })).not.toThrow();
   });
 });
 
@@ -70,9 +70,9 @@ describe("five-signal scorer provenance parity", () => {
     expect(result.nextState?.cursor).toBeNull();
   });
 
-  it("marks scavio-sourced provenance as unmocked live data", () => {
+  it("marks anyapi-sourced provenance as unmocked live data", () => {
     // Type-level contract: provenance.provider is the adapter name, mocked only for fixtures.
-    const live: CollectedConversation["provenance"] = { provider: "scavio", sourceType: "x", mocked: false };
+    const live: CollectedConversation["provenance"] = { provider: "anyapi", sourceType: "x", mocked: false };
     expect(isFixtureProvider(live.provider)).toBe(false);
   });
 });

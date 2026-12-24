@@ -1,25 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-const xSearch = vi.fn();
-
-vi.mock("scavio", () => {
-  class Scavio {
-    x = { search: xSearch };
-  }
-  return { Scavio };
-});
+import { describe, expect, it, vi } from "vitest";
 
 import upstreamFixture from "@/test/fixtures/x.json";
 import { PaidCallDeniedError, type PaidCallGate } from "@/lib/providers/paid-call";
 import { fetchXPosts, fetchXPostsWithMeta, type XPost } from "@/lib/x/client";
-import { XProviderNotImplementedError } from "@/lib/x/scrape-creators";
 
-const SCAVIO_ENV = { SCAVIO_API_KEY: "sk_test" };
+const ANYAPI_ENV = { ANYAPI_API_KEY: "aa_test" };
 const FIRECRAWL_ENV = { FIRECRAWL_API_KEY: "fc_test", FIRECRAWL_CREDIT_USD: "0.001" };
-
-beforeEach(() => {
-  xSearch.mockReset();
-});
 
 function fakeFetch(payload: unknown, status = 200) {
   const calls: Array<{ url: string; init?: RequestInit }> = [];
@@ -48,81 +34,78 @@ const alexandriaPayload = (tweets: unknown[] = [fiberTweet("456")], cursor = "al
 });
 
 const row = (id: string, extra: Record<string, unknown> = {}) => ({
-  id, text: `post ${id}`, username: "builder", url: `https://x.com/builder/status/${id}`,
-  created_at: "2026-10-06T12:00:00Z", ...extra,
+  id, text: `post ${id}`, authorUsername: "builder", url: `https://x.com/builder/status/${id}`,
+  createdUtc: 1791000000, ...extra,
 });
 
-describe("X mapper (ported link validation + timestamp normalization + dedupe)", () => {
-  it("maps scavio rows to the exact upstream XPost shape", async () => {
-    xSearch.mockResolvedValue({ data: { results: [row("123", { like_count: 5, retweet_count: 2, reply_count: 1 })] } });
-    const { posts, meta } = await fetchXPostsWithMeta({ query: "Brandwatch alternative", searchType: "Latest", env: SCAVIO_ENV });
-    expect(meta.provider).toBe("scavio");
-    expect(posts[0]).toEqual({ id: "123", text: "post 123", url: "https://x.com/builder/status/123",
-      author: "builder", createdAt: "2026-10-06T12:00:00.000Z", likeCount: 5, repostCount: 2, replyCount: 1 });
-    expect(xSearch).toHaveBeenCalledWith({ search: "Brandwatch alternative", search_type: "Latest", cursor: undefined });
-  });
+const anyapi = (items: unknown[], nextCursor: string | null = null) =>
+  ({ output: { found: true, data: { items, nextCursor } }, costUsd: 0.0004 });
 
-  it("builds links from numeric id + author, strips @, and normalizes second/millisecond timestamps", async () => {
-    xSearch.mockResolvedValue({ data: { results: [
-      { tweet_id: "124", full_text: "seconds", screen_name: "@ops", created_at: "1791000000", retweet_count: "2" },
-      { id: "125", text: "millis", handle: "ops", url: "https://twitter.com/ops/status/125", timestamp: "1791000000000" },
-    ] } });
-    const { posts } = await fetchXPostsWithMeta({ env: SCAVIO_ENV });
-    expect(posts[0]).toMatchObject({ id: "124", url: "https://x.com/ops/status/124", author: "ops",
-      createdAt: new Date(1791000000 * 1000).toISOString(), repostCount: 2 });
-    expect(posts[1]).toMatchObject({ id: "125", url: "https://x.com/ops/status/125",
-      createdAt: new Date(1791000000000).toISOString() });
+describe("X mapper (link validation + timestamp normalization + dedupe)", () => {
+  it("maps AnyAPI rows to the XPost shape and sends a capped request", async () => {
+    const { calls, fetchImpl } = fakeFetch(anyapi([row("123", { likeCount: 5, retweetCount: 2, replyCount: 1 })], "cur-1"));
+    const { posts, meta, cursor } = await fetchXPostsWithMeta({ query: "Brandwatch alternative", env: ANYAPI_ENV, fetchImpl });
+    expect(meta).toEqual({ provider: "anyapi" });
+    expect(cursor).toBe("cur-1");
+    expect(posts[0]).toEqual({ id: "123", text: "post 123", url: "https://x.com/builder/status/123",
+      author: "builder", createdAt: new Date(1791000000 * 1000).toISOString(), likeCount: 5, repostCount: 2, replyCount: 1 });
+    expect(calls[0]?.url).toBe("https://api.getanyapi.com/v1/run/twitter.search?max_cost_usd=0.003");
+    expect(new Headers(calls[0]?.init?.headers).get("authorization")).toBe("Bearer aa_test");
+    expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({ query: "Brandwatch alternative" });
+    await fetchXPostsWithMeta({ cursor: "prev-cur", env: ANYAPI_ENV, fetchImpl });
+    expect(JSON.parse(String(calls[1]?.init?.body))).toMatchObject({ cursor: "prev-cur" });
   });
 
   it("drops mismatched ids, invalid authors/hosts, missing fields and duplicates", async () => {
-    xSearch.mockResolvedValue({ data: { results: [
+    const { fetchImpl } = fakeFetch(anyapi([
       row("123"),
-      { id: "999", text: "id mismatch", username: "builder", url: "https://x.com/builder/status/123", created_at: "2026-10-06T12:00:00Z" },
+      row("999", { url: "https://x.com/builder/status/123" }),
       row("124", { url: "https://x.com/i/status/124" }),
       row("125", { url: "https://evil.com/builder/status/125" }),
-      row("126", { url: "https://x.com/builder/status/abc" }),
       row("127", { text: " " }),
-      row("128", { created_at: "not a date" }),
-      row("123", { url: "https://twitter.com/builder/status/123" }), // duplicate of the first
-    ] } });
-    const { posts } = await fetchXPostsWithMeta({ env: SCAVIO_ENV });
+      row("128", { createdUtc: undefined }),
+      row("123", { url: "https://twitter.com/builder/status/123" }),
+    ]));
+    const { posts } = await fetchXPostsWithMeta({ env: ANYAPI_ENV, fetchImpl });
     expect(posts.map(p => p.id)).toEqual(["123"]);
   });
 
   it("fails closed on an unmapped response shape", async () => {
-    xSearch.mockResolvedValue({ data: { results: [{ unexpected: true }] } });
-    await expect(fetchXPostsWithMeta({ env: SCAVIO_ENV }))
-      .rejects.toThrow("X provider unavailable: response shape invalid");
-    xSearch.mockResolvedValue({ data: {} });
-    await expect(fetchXPostsWithMeta({ env: SCAVIO_ENV }))
-      .rejects.toThrow("X provider unavailable: response shape invalid");
+    for (const payload of [anyapi([{ unexpected: true }]), { output: {} }]) {
+      const { calls, fetchImpl } = fakeFetch(payload);
+      await expect(fetchXPostsWithMeta({ env: { ...ANYAPI_ENV, ...FIRECRAWL_ENV }, fetchImpl }))
+        .rejects.toThrow("X provider unavailable: response shape invalid");
+      expect(calls).toHaveLength(1);
+    }
   });
 
-  it("surfaces the incremental next_cursor and validates the limit", async () => {
-    xSearch.mockResolvedValue({ data: { results: [row("123")], next_cursor: "cur-1" } });
-    const { cursor } = await fetchXPostsWithMeta({ env: SCAVIO_ENV });
-    expect(cursor).toBe("cur-1");
-    await expect(fetchXPostsWithMeta({ limit: 0, env: SCAVIO_ENV })).rejects.toThrow(RangeError);
-    await expect(fetchXPostsWithMeta({ limit: 51, env: SCAVIO_ENV })).rejects.toThrow(RangeError);
-    expect((await fetchXPosts({ env: SCAVIO_ENV })).length).toBe(1);
+  it("treats found: false as no posts and validates the limit", async () => {
+    const { fetchImpl } = fakeFetch({ output: { found: false, data: null } });
+    expect(await fetchXPosts({ env: ANYAPI_ENV, fetchImpl })).toEqual([]);
+    await expect(fetchXPostsWithMeta({ limit: 0, env: ANYAPI_ENV })).rejects.toThrow(RangeError);
+    await expect(fetchXPostsWithMeta({ limit: 51, env: ANYAPI_ENV })).rejects.toThrow(RangeError);
   });
 });
 
 describe("X provider ladder", () => {
-  it("falls through a scavio outage to the scrape-creators seam (NotImplemented)", async () => {
-    xSearch.mockRejectedValue(new Error("http 500"));
-    await expect(fetchXPostsWithMeta({ env: SCAVIO_ENV })).rejects.toThrow("X provider unavailable");
+  it("falls back to Alexandria when AnyAPI fails", async () => {
+    const alex = fakeFetch(alexandriaPayload());
+    const hosts: string[] = [];
+    const fetchImpl = async (url: string, init?: RequestInit) => {
+      hosts.push(new URL(url).hostname);
+      return url.includes("getanyapi") ? new Response("boom", { status: 500 }) : alex.fetchImpl(url, init);
+    };
+    const { meta } = await fetchXPostsWithMeta({ env: { ...ANYAPI_ENV, ...FIRECRAWL_ENV }, fetchImpl });
+    expect(hosts).toEqual(["api.getanyapi.com", "api.firecrawl.dev"]);
+    expect(meta).toEqual({ provider: "firecrawl_alexandria" });
   });
 
-  it("exposes the scrape-creators fallback seam when it is the only configured provider", async () => {
-    await expect(fetchXPostsWithMeta({ env: { SCRAPE_CREATORS_API_KEY: "sc_test" } }))
-      .rejects.toThrow(XProviderNotImplementedError);
-  });
-
-  it("keeps paid-call denials terminal — no fallback, no retry", async () => {
-    const gate: PaidCallGate = async () => { throw new PaidCallDeniedError("budget", "scavio"); };
-    await expect(fetchXPostsWithMeta({ env: SCAVIO_ENV, gate })).rejects.toThrow(PaidCallDeniedError);
-    expect(xSearch).not.toHaveBeenCalled();
+  it("keeps paid-call denials terminal: no fallback, no fetch", async () => {
+    const { calls, fetchImpl } = fakeFetch(anyapi([row("123")]));
+    const gate: PaidCallGate = async () => { throw new PaidCallDeniedError("budget", "anyapi"); };
+    await expect(fetchXPostsWithMeta({ env: { ...ANYAPI_ENV, ...FIRECRAWL_ENV }, fetchImpl, gate }))
+      .rejects.toThrow(PaidCallDeniedError);
+    expect(calls).toHaveLength(0);
   });
 
   it("uses the upstream fixture only with explicit non-production demo opt-in", async () => {
@@ -143,7 +126,7 @@ describe("X provider ladder", () => {
   });
 });
 
-describe("X Firecrawl Alexandria primary provider", () => {
+describe("X Firecrawl Alexandria backup provider", () => {
   it("prefers Firecrawl Alexandria when FIRECRAWL_API_KEY is present and maps Fiber AI tweets", async () => {
     const { calls, fetchImpl } = fakeFetch(alexandriaPayload());
     let seenCall: Parameters<PaidCallGate>[0] | undefined;
@@ -165,7 +148,6 @@ describe("X Firecrawl Alexandria primary provider", () => {
       author: "builder", createdAt: "2026-10-06T12:00:00.000Z",
       likeCount: 7, repostCount: 3, replyCount: 2,
     }]);
-    expect(xSearch).not.toHaveBeenCalled();
     expect(seenCall).toMatchObject({
       context: { workspaceId: "ws-1", sourceKey: "x" },
       provider: "firecrawl", action: "x_search", estimateUsd: 20 * 0.001,
@@ -205,18 +187,6 @@ describe("X Firecrawl Alexandria primary provider", () => {
     expect(posts[1]?.author).toBe("ops");
   });
 
-  it("falls back to Scavio when Firecrawl Alexandria fails and Scavio is configured", async () => {
-    const { fetchImpl } = fakeFetch({ error: "boom" }, 500);
-    xSearch.mockResolvedValue({ data: { results: [row("123")], next_cursor: "scav-cur" } });
-    const { posts, meta, cursor } = await fetchXPostsWithMeta({
-      env: { ...FIRECRAWL_ENV, SCAVIO_API_KEY: "sk_test" }, fetchImpl,
-    });
-    expect(meta).toEqual({ provider: "scavio" });
-    expect(posts[0]?.id).toBe("123");
-    expect(cursor).toBe("scav-cur");
-    expect(xSearch).toHaveBeenCalledTimes(1);
-  });
-
   it("throws unavailable when a configured Firecrawl provider fails without a fallback, never masking with fixtures", async () => {
     const { fetchImpl } = fakeFetch({ error: "boom" }, 500);
     await expect(fetchXPostsWithMeta({
@@ -225,7 +195,7 @@ describe("X Firecrawl Alexandria primary provider", () => {
     })).rejects.toThrow("X provider unavailable");
   });
 
-  it("fails closed on an invalid Firecrawl Alexandria shape without falling back to Scavio", async () => {
+  it("fails closed on an invalid Firecrawl Alexandria shape without trying another provider", async () => {
     const { fetchImpl } = fakeFetch({
       success: true,
       data: {
@@ -235,20 +205,17 @@ describe("X Firecrawl Alexandria primary provider", () => {
         }],
       },
     });
-    xSearch.mockResolvedValue({ data: { results: [row("123")] } });
     await expect(fetchXPostsWithMeta({
-      env: { ...FIRECRAWL_ENV, SCAVIO_API_KEY: "sk_test" }, fetchImpl,
+      env: FIRECRAWL_ENV, fetchImpl,
     })).rejects.toThrow("X provider unavailable: response shape invalid");
-    expect(xSearch).not.toHaveBeenCalled();
   });
 
   it("keeps Firecrawl paid-call denials terminal — no fallback, no fetch", async () => {
     const { calls, fetchImpl } = fakeFetch(alexandriaPayload());
     const gate: PaidCallGate = async () => { throw new PaidCallDeniedError("budget", "firecrawl"); };
     await expect(fetchXPostsWithMeta({
-      env: { ...FIRECRAWL_ENV, SCAVIO_API_KEY: "sk_test" }, fetchImpl, gate,
+      env: FIRECRAWL_ENV, fetchImpl, gate,
     })).rejects.toThrow(PaidCallDeniedError);
     expect(calls).toHaveLength(0);
-    expect(xSearch).not.toHaveBeenCalled();
   });
 });

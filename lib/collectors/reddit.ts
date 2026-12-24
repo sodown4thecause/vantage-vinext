@@ -7,7 +7,11 @@ import type {
   CollectorResult,
 } from "@/lib/collectors/types";
 import { crawl4aiMarkdown, hasCrawl4aiConfig } from "@/lib/crawl4ai/client";
-import { tinyfishFetch, tinyfishSearch } from "@/lib/tinyfish/client";
+import { alexandriaRedditSearch } from "@/lib/firecrawl/alexandria";
+import { hasFirecrawlApiKey } from "@/lib/firecrawl/search";
+import { hasMonidKey, monidRedditSearch } from "@/lib/monid/client";
+import { isPaidCallDenied } from "@/lib/providers/paid-call";
+import { tinyfishApiKey, tinyfishFetch, tinyfishSearch } from "@/lib/tinyfish/client";
 
 const MAX_QUERIES = 5;
 const MAX_LIMIT = 20;
@@ -24,6 +28,9 @@ type Candidate = {
   snippet: string;
   query: string;
   postedAt?: string;
+  provider: "monid" | "firecrawl_alexandria" | "tinyfish";
+  /** Full post text when discovery already returned it; no enrichment needed. */
+  body?: string;
 };
 
 function strings(value: unknown, max: number): string[] {
@@ -59,22 +66,124 @@ function errorMessage(error: unknown): string {
 
 function isTerminal(error: unknown, signal?: AbortSignal): boolean {
   signal?.throwIfAborted();
-  return error instanceof Error && error.name === "AbortError";
+  return isPaidCallDenied(error) || (error instanceof Error && error.name === "AbortError");
 }
 
 function isRedditPostUrl(url: string): boolean {
   return url.startsWith("https://www.reddit.com/comments/");
 }
 
+/** Monid matches keywords loosely: keep a post only if every query word appears in it. */
+function mentionsQuery(query: string, text: string): boolean {
+  const haystack = text.toLowerCase();
+  const words = query.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const terms = words.filter(word => word.length > 2);
+  return (terms.length ? terms : words).every(word => haystack.includes(word));
+}
+
+function epochIso(seconds: unknown): string | undefined {
+  const date = new Date(typeof seconds === "number" ? seconds * 1000 : NaN);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : undefined;
+}
+
+function candidate(
+  id: string, title: string, body: string, postedAt: string | undefined, query: string, provider: Candidate["provider"],
+): Candidate {
+  const url = `https://www.reddit.com/comments/${id}/`;
+  return {
+    url, title: title || url, snippet: body || title, query, provider,
+    ...(postedAt ? { postedAt } : {}),
+    ...(body ? { body } : {}),
+  };
+}
+
 /**
- * `reddit-tinyfish` collector: discovers public Reddit threads through the
- * TinyFish search API, canonicalizes/dedupes post URLs, and enriches thread
+ * One query down the provider ladder: Monid (free) -> Firecrawl Alexandria ->
+ * TinyFish search. Only configured providers are tried; a failure moves to the
+ * next one and is recorded. A denied paid call is terminal.
+ */
+async function discover(
+  query: string, limit: number, recencyMinutes: number, ctx: CollectorContext, deps: CollectorDeps, failures: string[],
+): Promise<Candidate[]> {
+  const env = deps.env ?? process.env;
+  const shared = {
+    env,
+    context: { workspaceId: ctx.workspaceId, sourceKey: ctx.sourceId },
+    ...(ctx.signal ? { signal: ctx.signal } : {}),
+    ...(deps.gate ? { gate: deps.gate } : {}),
+    ...(deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}),
+  };
+  const ladder: Array<[string, () => Promise<Candidate[]>]> = [];
+  if (hasMonidKey(env)) {
+    ladder.push(["monid", async () => {
+      const hits = await monidRedditSearch(query, {
+        ...shared,
+        postedWithin: recencyMinutes <= 1_440 ? "yesterday" : recencyMinutes <= 10_080 ? "this-week" : "this-month",
+      });
+      return hits.filter(hit => mentionsQuery(query, `${hit.title} ${hit.body}`))
+        .map(hit => candidate(hit.id, hit.title, hit.body, hit.postedAt, query, "monid"));
+    }]);
+  }
+  if (hasFirecrawlApiKey(env)) {
+    ladder.push(["alexandria", async () => {
+      const rows = await alexandriaRedditSearch(query,
+        recencyMinutes <= 1_440 ? "day" : recencyMinutes <= 10_080 ? "week" : "month", shared);
+      return rows.flatMap(row => {
+        const id = typeof row.id === "string" ? row.id.replace(/^t3_/, "").toLowerCase() : "";
+        if (!/^[a-z0-9]+$/.test(id)) return [];
+        const title = typeof row.title === "string" ? row.title.trim() : "";
+        const body = typeof row.selftext === "string" ? row.selftext.trim() : "";
+        const postedAt = epochIso(row.created_utc);
+        return [candidate(id, title, body, postedAt, query, "firecrawl_alexandria")];
+      });
+    }]);
+  }
+  if (tinyfishApiKey(env) || !ladder.length) {
+    ladder.push(["search", async () => {
+      const response = await tinyfishSearch(query, {
+        includeDomains: "reddit.com",
+        recencyMinutes,
+        limit,
+        env,
+        ...(ctx.signal ? { signal: ctx.signal } : {}),
+        ...(deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}),
+      });
+      return response.results.flatMap(item => {
+        const url = canonicalUrl(item.url);
+        if (!url || !isRedditPostUrl(url)) return [];
+        const postedAt = parseDate(item.date);
+        return [{
+          url,
+          title: item.title.trim() || url,
+          snippet: item.snippet.trim() || item.title.trim(),
+          query,
+          provider: "tinyfish" as const,
+          ...(postedAt ? { postedAt } : {}),
+        }];
+      });
+    }]);
+  }
+
+  for (const [name, search] of ladder) {
+    try {
+      return await search();
+    } catch (error) {
+      if (isTerminal(error, ctx.signal)) throw error;
+      failures.push(`${name}: ${errorMessage(error)}`);
+    }
+  }
+  return [];
+}
+
+/**
+ * `reddit` collector: discovers public Reddit threads (see `discover`),
+ * canonicalizes/dedupes post URLs, and enriches posts that came without body
  * text through Crawl4AI MCP -> TinyFish Fetch -> search snippet in order.
  * Search snippets remain valid evidence when enrichment fails; failures are
  * recorded and the result is marked partial.
  */
 export const redditCollector: Collector = {
-  name: "reddit-tinyfish",
+  name: "reddit",
   async run(ctx: CollectorContext, deps: CollectorDeps = {}): Promise<CollectorResult> {
     ctx.signal?.throwIfAborted();
     const queries = strings(ctx.config.queries ?? ctx.config.query, MAX_QUERIES);
@@ -95,41 +204,20 @@ export const redditCollector: Collector = {
     const byUrl = new Map<string, Candidate>();
     for (const query of queries) {
       if (byUrl.size >= limit) break;
-      try {
-        const response = await tinyfishSearch(query, {
-          includeDomains: "reddit.com",
-          recencyMinutes,
-          limit,
-          env,
-          ...(ctx.signal ? { signal: ctx.signal } : {}),
-          ...(deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}),
-        });
-        for (const item of response.results) {
-          if (byUrl.size >= limit) break;
-          const url = canonicalUrl(item.url);
-          if (!url || !isRedditPostUrl(url) || byUrl.has(url)) continue;
-          const postedAt = parseDate(item.date);
-          byUrl.set(url, {
-            url,
-            title: item.title.trim() || url,
-            snippet: item.snippet.trim() || item.title.trim(),
-            query,
-            ...(postedAt ? { postedAt } : {}),
-          });
-        }
-      } catch (error) {
-        if (isTerminal(error, ctx.signal)) throw error;
-        failures.push(`search: ${errorMessage(error)}`);
+      for (const found of await discover(query, limit, recencyMinutes, ctx, deps, failures)) {
+        if (byUrl.size >= limit) break;
+        if (!byUrl.has(found.url)) byUrl.set(found.url, found);
       }
     }
 
     const candidates = [...byUrl.values()];
     const texts = new Map<string, string>();
-    if (mode !== "snippet" && candidates.length) {
+    const bare = candidates.filter(item => !item.body);
+    if (mode !== "snippet" && bare.length) {
       const pending: Candidate[] = [];
       if (mode === "auto" || mode === "crawl4ai") {
         if (hasCrawl4aiConfig(env)) {
-          for (const candidate of candidates) {
+          for (const candidate of bare) {
             try {
               const result = await crawl4aiMarkdown(candidate.url, {
                 env,
@@ -152,10 +240,10 @@ export const redditCollector: Collector = {
           if (mode === "crawl4ai") {
             failures.push("crawl4ai: CRAWL4AI_MCP_URL and CRAWL4AI_AUTH_TOKEN are required");
           }
-          pending.push(...candidates);
+          pending.push(...bare);
         }
       } else {
-        pending.push(...candidates);
+        pending.push(...bare);
       }
 
       if (pending.length) {
@@ -194,7 +282,7 @@ export const redditCollector: Collector = {
       text: texts.get(candidate.url) ?? candidate.snippet ?? candidate.title,
       ...(candidate.postedAt ? { postedAt: candidate.postedAt } : {}),
       provenance: {
-        provider: "tinyfish",
+        provider: candidate.provider,
         sourceType: "reddit",
         mocked: false,
         query: candidate.query,

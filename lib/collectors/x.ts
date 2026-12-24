@@ -3,7 +3,7 @@ import type { CollectedConversation, Collector, CollectorContext, CollectorDeps,
 import { fetchXPostsWithMeta } from "@/lib/x/client";
 
 /**
- * `x` collector (issue #10): scavio primary, scrape-creators fallback seam,
+ * `x` collector (issue #10): AnyAPI primary, Alexandria backup,
  * fixture only with explicit demo opt-in (fail-closed in production via
  * `assertRealProvider`). Incremental `next_cursor` cursors keep frequent
  * scanning cheap; the daily-budget gate slots in via `deps.gate`.
@@ -13,15 +13,11 @@ export const xCollector: Collector = {
   async run(ctx: CollectorContext, deps: CollectorDeps = {}): Promise<CollectorResult> {
     const query = typeof ctx.config.query === "string" ? ctx.config.query : undefined;
     const limit = Number(ctx.config.limit ?? 20);
-    const searchTypeRaw = typeof ctx.config.searchType === "string" ? ctx.config.searchType : undefined;
-    const searchType = searchTypeRaw === "Top" || searchTypeRaw === "Latest" || searchTypeRaw === "People"
-      || searchTypeRaw === "Photos" || searchTypeRaw === "Videos" ? searchTypeRaw : undefined;
     const { posts, meta, cursor } = await fetchXPostsWithMeta({
       ctx: { workspaceId: ctx.workspaceId, sourceKey: "x" },
       ...(query !== undefined ? { query } : {}),
       limit,
       ...(ctx.cursor != null ? { cursor: ctx.cursor } : {}),
-      ...(searchType ? { searchType } : {}),
       ...(ctx.signal ? { signal: ctx.signal } : {}),
       ...(deps.gate ? { gate: deps.gate } : {}),
       ...(deps.env ? { env: deps.env } : {}),

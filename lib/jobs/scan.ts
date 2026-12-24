@@ -20,6 +20,7 @@ import {
   type WatchlistProblem,
   type WatchlistResolution,
 } from "@/lib/jobs/watchlist";
+import { saveScanPicks } from "@/lib/threads/store";
 
 /** Free-plan cadence. Plans are not modelled in this repo yet. */
 export const DUE_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -247,6 +248,15 @@ export async function finishScanRun(
   runId: string,
   result: ScanExecution,
 ): Promise<void> {
+  // Save the threads before marking the run finished, so a finished run is never
+  // missing them. The workspace comes from the run row, not from the caller.
+  if (result.detail?.queue.length) {
+    const [run] = await getDb()
+      .select({ workspaceId: scanRuns.workspaceId })
+      .from(scanRuns)
+      .where(and(eq(scanRuns.id, runId), eq(scanRuns.status, "running")));
+    if (run) await saveScanPicks(run.workspaceId, runId, result.detail.queue);
+  }
   await getDb()
     .update(scanRuns)
     .set({
