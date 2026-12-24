@@ -30,8 +30,8 @@ describe("reddit collector, Monid with Alexandria backup", () => {
     })]);
   });
 
-  it("treats Monid's no-match 404 as an empty search, not a failure", async () => {
-    const fetchImpl = vi.fn(async () => json({ status: "COMPLETED", providerResponse: { httpStatus: 404 } }));
+  it.each([200, 404])("treats a no-match 404 (HTTP %i) as an empty search, not a failure", async (status) => {
+    const fetchImpl = vi.fn(async () => json({ status: "COMPLETED", providerResponse: { httpStatus: 404 } }, status));
     const result = await redditCollector.run(ctx, { env: { MONID_API_KEY: "mo_secret", NODE_ENV: "test" }, fetchImpl });
     expect(result.conversations).toEqual([]);
     expect(result.failures ?? []).toEqual([]);
