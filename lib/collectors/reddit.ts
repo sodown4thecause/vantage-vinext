@@ -1,3 +1,4 @@
+import { isPromoSpam, mentionsQuery } from "@/lib/collectors/relevance";
 import { canonicalUrl } from "@/lib/collectors/firecrawl-forum-sweep";
 import type {
   CollectedConversation,
@@ -71,14 +72,6 @@ function isTerminal(error: unknown, signal?: AbortSignal): boolean {
 
 function isRedditPostUrl(url: string): boolean {
   return url.startsWith("https://www.reddit.com/comments/");
-}
-
-/** Monid matches keywords loosely: keep a post only if every query word appears in it. */
-function mentionsQuery(query: string, text: string): boolean {
-  const haystack = text.toLowerCase();
-  const words = query.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  const terms = words.filter(word => word.length > 2);
-  return (terms.length ? terms : words).every(word => haystack.includes(word));
 }
 
 function epochIso(seconds: unknown): string | undefined {
@@ -211,7 +204,10 @@ export const redditCollector: Collector = {
       }
     }
 
-    const candidates = [...byUrl.values()];
+    const found = [...byUrl.values()];
+    const candidates = ctx.config.openings === true
+      ? found.filter(item => !isPromoSpam(`${item.title} ${item.body ?? item.snippet}`))
+      : found;
     const texts = new Map<string, string>();
     const bare = candidates.filter(item => !item.body);
     if (mode !== "snippet" && bare.length) {
@@ -292,6 +288,7 @@ export const redditCollector: Collector = {
 
     return {
       conversations,
+      dropped: found.length - candidates.length,
       ...(failures.length ? { partial: true, failures } : {}),
       nextState: { cursor: null },
     };

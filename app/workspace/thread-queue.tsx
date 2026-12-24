@@ -13,7 +13,7 @@ export const SKIP_LABELS = {
   "insufficient-evidence": "Not enough to go on",
 } as const;
 
-const CHOICE_LABELS: Record<string, string> = { use: "Using", edit: "Own reply saved", skip: "Skipped" };
+const CHOICE_LABELS: Record<string, string> = { use: "Using", not_for_me: "Good, not for me", edit: "Own reply saved", skip: "Skipped" };
 
 export type QueueThread = {
   threadId: string;
@@ -31,6 +31,7 @@ export type QueueThread = {
 
 export type Choice =
   | { action: "use" }
+  | { action: "not_for_me" }
   | { action: "edit"; replyText: string }
   | { action: "skip"; skipReason: string };
 
@@ -65,6 +66,12 @@ export function ThreadCard({ thread, onChoose, saving = false }: {
           onChoose({ action: "use" });
         }}>
           Use
+        </button>
+        <button type="button" className={button} aria-pressed={thread.action === "not_for_me"} disabled={saving} onClick={() => {
+          setEditing(false);
+          onChoose({ action: "not_for_me" });
+        }}>
+          Good, not for me
         </button>
         <button type="button" className={button} aria-pressed={thread.action === "edit"} aria-expanded={editing} disabled={saving} onClick={() => {
           // Start from what is saved, not from text typed before the last choice.

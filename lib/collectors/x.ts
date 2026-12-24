@@ -1,4 +1,5 @@
 import { assertRealProvider } from "@/lib/collectors/provenance";
+import { hasLink, isPromoSpam, liveXQuery, MAX_X_OPENING_CHARS, mentionsQuery } from "@/lib/collectors/relevance";
 import type { CollectedConversation, Collector, CollectorContext, CollectorDeps, CollectorResult } from "@/lib/collectors/types";
 import { fetchXPostsWithMeta } from "@/lib/x/client";
 
@@ -13,9 +14,10 @@ export const xCollector: Collector = {
   async run(ctx: CollectorContext, deps: CollectorDeps = {}): Promise<CollectorResult> {
     const query = typeof ctx.config.query === "string" ? ctx.config.query : undefined;
     const limit = Number(ctx.config.limit ?? 20);
+    const openings = ctx.config.openings === true && query !== undefined;
     const { posts, meta, cursor } = await fetchXPostsWithMeta({
       ctx: { workspaceId: ctx.workspaceId, sourceKey: "x" },
-      ...(query !== undefined ? { query } : {}),
+      ...(query !== undefined ? { query: openings ? liveXQuery(query) : query } : {}),
       limit,
       ...(ctx.cursor != null ? { cursor: ctx.cursor } : {}),
       ...(ctx.signal ? { signal: ctx.signal } : {}),
@@ -25,7 +27,12 @@ export const xCollector: Collector = {
     });
     const env = deps.env ?? process.env;
     assertRealProvider(meta, "x", env);
-    const conversations: CollectedConversation[] = posts.map(post => ({
+    // The operators are a request, not a guarantee, so check what came back too.
+    const kept = openings
+      ? posts.filter(post => post.text.length <= MAX_X_OPENING_CHARS && !hasLink(post.text)
+        && !isPromoSpam(post.text) && mentionsQuery(query, post.text))
+      : posts;
+    const conversations: CollectedConversation[] = kept.map(post => ({
       url: post.url,
       title: post.text.slice(0, 120),
       text: post.author ? `@${post.author.replace(/^@/, "")}\n\n${post.text}` : post.text,
@@ -37,6 +44,6 @@ export const xCollector: Collector = {
         ...(query !== undefined ? { query } : {}),
         ...(meta.significanceModel ? { significanceModel: meta.significanceModel } : {}) },
     }));
-    return { conversations, nextState: { cursor } };
+    return { conversations, dropped: posts.length - kept.length, nextState: { cursor } };
   },
 };

@@ -52,10 +52,10 @@ function liveSources(topics: string[], env: AdapterEnv): ScanSource[] {
   return [
     ...(has("MONID_API_KEY", "FIRECRAWL_API_KEY")
       // "snippet": page enrichment is not metered yet, so live scans skip it.
-      ? [{ collector: "reddit", sourceId: "reddit", config: { queries: topics, limit: MAX_QUEUE_ITEMS, lookbackHours: LIVE_WINDOW_HOURS, content: "snippet", unmetered: false } }]
+      ? [{ collector: "reddit", sourceId: "reddit", config: { queries: topics, limit: MAX_QUEUE_ITEMS, lookbackHours: LIVE_WINDOW_HOURS, content: "snippet", unmetered: false, openings: true } }]
       : []),
     ...(has("ANYAPI_API_KEY", "FIRECRAWL_API_KEY")
-      ? topics.map((query, index) => ({ collector: "x", sourceId: `x-${index + 1}`, config: { query, limit: MAX_QUEUE_ITEMS } }))
+      ? topics.map((query, index) => ({ collector: "x", sourceId: `x-${index + 1}`, config: { query, limit: MAX_QUEUE_ITEMS, openings: true } }))
       : []),
   ];
 }

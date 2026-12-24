@@ -22,12 +22,29 @@ describe("reddit collector, Monid with Alexandria backup", () => {
     expect(calls.map(c => c.url)).toEqual(["https://api.monid.ai/v1/run", "https://api.monid.ai/v1/runs/r1"]);
     expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({
       provider: "sft", endpoint: "/free/reddit/search",
-      input: { query: "mcp server", sort: "new", postedWithin: "this-week", limit: 10 },
+      input: { body: { query: "mcp server", sort: "new", postedWithin: "this-week", limit: 10 } },
     });
     expect(result.conversations).toEqual([expect.objectContaining({
       url: "https://www.reddit.com/comments/abc1/", text: "body", postedAt: "2026-12-23T10:00:00.000Z",
       provenance: { provider: "monid", sourceType: "reddit", mocked: false, query: "mcp server" },
     })]);
+  });
+
+  it("treats Monid's no-match 404 as an empty search, not a failure", async () => {
+    const fetchImpl = vi.fn(async () => json({ status: "COMPLETED", providerResponse: { httpStatus: 404 } }, 404));
+    const result = await redditCollector.run(ctx, { env: { MONID_API_KEY: "mo_secret", NODE_ENV: "test" }, fetchImpl });
+    expect(result.conversations).toEqual([]);
+    expect(result.failures ?? []).toEqual([]);
+  });
+
+  it("drops crypto and giveaway posts on a live scan", async () => {
+    const fetchImpl = vi.fn(async () => json({ status: "COMPLETED", output: { posts: [
+      post("abc1", "MCP server crypto airdrop"), post("abc2", "MCP server times out"),
+    ] } }));
+    const result = await redditCollector.run({ ...ctx, config: { ...ctx.config, openings: true } },
+      { env: { MONID_API_KEY: "mo_secret", NODE_ENV: "test" }, fetchImpl });
+    expect(result.conversations.map(c => c.url)).toEqual(["https://www.reddit.com/comments/abc2/"]);
+    expect(result.dropped).toBe(1);
   });
 
   it("uses Alexandria when Monid is rate limited, and records why", async () => {

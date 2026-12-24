@@ -135,6 +135,7 @@ export async function runScan(request: ScanRequest, deps: ScanDeps): Promise<Sca
   }
 
   const failures: string[] = [];
+  const sources: string[] = [];
   const cursors: Record<string, string | null> = {};
   const ranked: RankedConversation[] = [];
   let collected = 0;
@@ -187,13 +188,15 @@ export async function runScan(request: ScanRequest, deps: ScanDeps): Promise<Sca
               });
           batch.push({ conversation, score, operationId: request.operationId, rankedAt: isoNow(deps) });
         }
+        collected += result.dropped ?? 0;
+        sources.push(`${source.sourceId}: kept ${result.conversations.length} of ${result.conversations.length + (result.dropped ?? 0)}`);
         for (const row of batch) conversations.upsertRanked(row);
         ranked.push(...batch);
         scored += batch.length;
         if (result.nextState?.cursor !== undefined) {
           cursors[source.sourceId] = result.nextState.cursor;
         }
-        if (result.failures?.length) failures.push(...result.failures);
+        if (result.failures?.length) failures.push(...result.failures.map(reason => `${source.sourceId}: ${reason}`));
         runs.addMilestone(request.operationId, {
           key: milestoneKey,
           at: isoNow(deps),
@@ -223,6 +226,7 @@ export async function runScan(request: ScanRequest, deps: ScanDeps): Promise<Sca
       ranked,
       partial: failures.length > 0,
       failures,
+      sources,
       cursors,
       replayed: false,
       ...problem,
