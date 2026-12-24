@@ -52,6 +52,8 @@ describe("X mapper (link validation + timestamp normalization + dedupe)", () => 
     expect(calls[0]?.url).toBe("https://api.getanyapi.com/v1/run/twitter.search?max_cost_usd=0.003");
     expect(new Headers(calls[0]?.init?.headers).get("authorization")).toBe("Bearer aa_test");
     expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({ query: "Brandwatch alternative" });
+    await fetchXPostsWithMeta({ cursor: "prev-cur", env: ANYAPI_ENV, fetchImpl });
+    expect(JSON.parse(String(calls[1]?.init?.body))).toMatchObject({ cursor: "prev-cur" });
   });
 
   it("drops mismatched ids, invalid authors/hosts, missing fields and duplicates", async () => {
@@ -70,9 +72,10 @@ describe("X mapper (link validation + timestamp normalization + dedupe)", () => 
 
   it("fails closed on an unmapped response shape", async () => {
     for (const payload of [anyapi([{ unexpected: true }]), { output: {} }]) {
-      const { fetchImpl } = fakeFetch(payload);
-      await expect(fetchXPostsWithMeta({ env: ANYAPI_ENV, fetchImpl }))
+      const { calls, fetchImpl } = fakeFetch(payload);
+      await expect(fetchXPostsWithMeta({ env: { ...ANYAPI_ENV, ...FIRECRAWL_ENV }, fetchImpl }))
         .rejects.toThrow("X provider unavailable: response shape invalid");
+      expect(calls).toHaveLength(1);
     }
   });
 

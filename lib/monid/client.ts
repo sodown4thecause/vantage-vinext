@@ -1,7 +1,7 @@
 import type { CostContext } from "@/lib/costs/meter";
 import type { AdapterEnv } from "@/lib/env";
 import { fetchPublicText } from "@/lib/http/public-fetch";
-import { ungatedPaidCall, type PaidCallGate } from "@/lib/providers/paid-call";
+import { PaidCallDeniedError, ungatedPaidCall, type PaidCallGate } from "@/lib/providers/paid-call";
 
 /**
  * Monid free Reddit search (`sft` `/free/reddit/search`). Free calls share the
@@ -10,7 +10,7 @@ import { ungatedPaidCall, type PaidCallGate } from "@/lib/providers/paid-call";
  */
 export const MONID_RUN_URL = "https://api.monid.ai/v1/run";
 export const MONID_SEARCH_LIMIT = 10;
-const POLL_ATTEMPTS = 10;
+const POLL_ATTEMPTS = 40; // about a minute; Monid runs can take longer than one request
 
 export type RedditHit = { id: string; title: string; body: string; postedAt?: string };
 
@@ -61,11 +61,14 @@ export async function monidRedditSearch(query: string, opts: {
         input: { query, sort: "new", postedWithin: opts.postedWithin, limit: Math.min(opts.limit ?? MONID_SEARCH_LIMIT, MONID_SEARCH_LIMIT) },
       }),
     });
-    for (let i = 0; i < POLL_ATTEMPTS && (run.status === "READY" || run.status === "RUNNING"); i++) {
+    for (let i = 0; i < POLL_ATTEMPTS && ["READY", "RUNNING", "STOPPING"].includes(str(run.status)) && str(run.runId); i++) {
       await new Promise(resolve => setTimeout(resolve, opts.pollMs ?? 1500));
       opts.signal?.throwIfAborted();
       run = await call(`${MONID_RUN_URL.replace(/\/run$/, "/runs")}/${encodeURIComponent(str(run.runId))}`, { method: "GET" });
     }
+    opts.signal?.throwIfAborted();
+    // A workspace control refused the run: do not route around it with a paid provider.
+    if (run.status === "BLOCKED") throw new PaidCallDeniedError("Monid blocked the Reddit search", "monid");
     const posts = isRecord(run.output) ? run.output.posts : undefined;
     if (run.status !== "COMPLETED" || !Array.isArray(posts)) throw new Error("Monid Reddit search did not complete");
     return { value: posts.filter(isRecord).map(toHit).filter(hit => hit !== undefined), costUsd: 0 };

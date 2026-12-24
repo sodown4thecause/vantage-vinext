@@ -39,7 +39,6 @@ export type QueueItem = {
   score: FiveSignalScore;
   provider: string;
   mocked: boolean;
-  author?: string;
   /** Short excerpt only; full copies of other people's posts are not kept. */
   excerpt: string;
 };
@@ -191,8 +190,8 @@ export function planQueue(
         score: chosen.row.score,
         provider: chosen.row.conversation.provenance.provider,
         mocked: chosen.row.conversation.provenance.mocked,
-        ...(chosen.row.conversation.author ? { author: chosen.row.conversation.author } : {}),
-        excerpt: chosen.row.conversation.text.slice(0, 500),
+        // Author handles are not kept; the X collector prefixes one to the text.
+        excerpt: chosen.row.conversation.text.replace(/^@\w+\n+/, "").slice(0, 500),
       },
       draftable: chosen.row.score.draftable,
     });

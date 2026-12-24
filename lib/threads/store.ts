@@ -18,14 +18,16 @@ export async function saveScanPicks(workspaceId: string, runId: string, items: Q
       url: item.url,
       title: item.title.slice(0, 300),
       source: item.provider,
-      author: item.author ?? null,
       excerpt: item.excerpt,
       mocked: item.mocked,
       postedAt: new Date(item.postedAt),
     })))
     .onConflictDoUpdate({
       target: [threads.workspaceId, threads.threadKey],
-      set: { title: sql`excluded.title`, excerpt: sql`excluded.excerpt` },
+      set: {
+        url: sql`excluded.url`, title: sql`excluded.title`, source: sql`excluded.source`,
+        excerpt: sql`excluded.excerpt`, mocked: sql`excluded.mocked`, postedAt: sql`excluded.posted_at`,
+      },
     })
     .returning({ id: threads.id, key: threads.threadKey });
   const ids = new Map(saved.map(row => [row.key, row.id]));
@@ -45,20 +47,19 @@ export async function saveScanPicks(workspaceId: string, runId: string, items: Q
     .onConflictDoNothing();
 }
 
-/** The newest scan that picked anything, in rank order. */
+/** The newest completed scan's picks, in rank order. Empty when that scan picked nothing. */
 export async function listLatestPicks(workspaceId: string) {
   const [latest] = await getDb()
-    .select({ runId: scanPicks.runId })
-    .from(scanPicks)
-    .innerJoin(scanRuns, eq(scanRuns.id, scanPicks.runId))
-    .where(eq(scanPicks.workspaceId, workspaceId))
+    .select({ runId: scanRuns.id })
+    .from(scanRuns)
+    .where(and(eq(scanRuns.workspaceId, workspaceId), sql`${scanRuns.status} in ('done', 'partial')`))
     .orderBy(desc(scanRuns.createdAt))
     .limit(1);
   if (!latest) return [];
   return getDb()
     .select({
       threadId: threads.id, runId: scanPicks.runId, rank: scanPicks.rank,
-      url: threads.url, title: threads.title, source: threads.source, author: threads.author,
+      url: threads.url, title: threads.title, source: threads.source,
       excerpt: threads.excerpt, mocked: threads.mocked, postedAt: threads.postedAt,
       score: scanPicks.score, model: scanPicks.model, reason: scanPicks.reason,
       intent: scanPicks.intent, window: scanPicks.window,

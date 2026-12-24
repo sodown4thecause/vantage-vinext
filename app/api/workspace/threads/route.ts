@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { listLatestPicks } from "@/lib/threads/store";
-import { authorizeWorkspace } from "@/lib/workspace/access";
+import { authorizeWorkspace, memoryBackend } from "@/lib/workspace/access";
 
 const querySchema = z.strictObject({ workspaceId: z.uuid() });
 
@@ -20,7 +20,9 @@ export async function GET(req: Request): Promise<Response> {
   try {
     const authorization = await authorizeWorkspace(parsed.data.workspaceId, req);
     if (!authorization.ok) return respond({ error: "forbidden" }, authorization.status);
-    return respond({ threads: await listLatestPicks(authorization.workspaceId) }, 200);
+    // The in-memory backend runs no saved scans.
+    const threads = memoryBackend() ? [] : await listLatestPicks(authorization.workspaceId);
+    return respond({ threads }, 200);
   } catch {
     return respond({ error: "request_failed" }, 500);
   }

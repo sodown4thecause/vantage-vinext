@@ -6,7 +6,6 @@ CREATE TABLE "threads" (
 	"url" text NOT NULL,
 	"title" text NOT NULL,
 	"source" text NOT NULL,
-	"author" text,
 	"excerpt" text NOT NULL,
 	"mocked" boolean DEFAULT false NOT NULL,
 	"posted_at" timestamp with time zone NOT NULL,
@@ -17,6 +16,8 @@ CREATE TABLE "threads" (
 CREATE UNIQUE INDEX "threads_workspace_key_uidx" ON "threads" ("workspace_id", "thread_key");
 --> statement-breakpoint
 CREATE UNIQUE INDEX "threads_workspace_id_uidx" ON "threads" ("workspace_id", "id");
+--> statement-breakpoint
+CREATE UNIQUE INDEX "scan_runs_workspace_id_uidx" ON "scan_runs" ("workspace_id", "id");
 --> statement-breakpoint
 CREATE TABLE "scan_picks" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
@@ -30,7 +31,7 @@ CREATE TABLE "scan_picks" (
 	"intent" text NOT NULL,
 	"window" text NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "scan_picks_run_id_scan_runs_id_fk" FOREIGN KEY ("run_id") REFERENCES "public"."scan_runs" ("id") ON DELETE cascade,
+	CONSTRAINT "scan_picks_run_fk" FOREIGN KEY ("workspace_id", "run_id") REFERENCES "public"."scan_runs" ("workspace_id", "id") ON DELETE cascade,
 	CONSTRAINT "scan_picks_thread_fk" FOREIGN KEY ("workspace_id", "thread_id") REFERENCES "public"."threads" ("workspace_id", "id") ON DELETE cascade
 );
 --> statement-breakpoint

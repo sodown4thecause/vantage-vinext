@@ -399,6 +399,7 @@ export const scanRuns = pgTable(
   (table) => [
     index("scan_runs_workspace_idx").on(table.workspaceId, table.createdAt),
     index("scan_runs_status_idx").on(table.status, table.createdAt),
+    uniqueIndex("scan_runs_workspace_id_uidx").on(table.workspaceId, table.id),
     uniqueIndex("scan_runs_active_unique")
       .on(table.workspaceId)
       .where(sql`${table.status} in ('queued', 'running')`),
@@ -417,7 +418,6 @@ export const threads = pgTable(
     url: text("url").notNull(),
     title: text("title").notNull(),
     source: text("source").notNull(),
-    author: text("author"),
     excerpt: text("excerpt").notNull(),
     mocked: boolean("mocked").notNull().default(false),
     postedAt: timestamp("posted_at", { withTimezone: true }).notNull(),
@@ -435,9 +435,7 @@ export const scanPicks = pgTable(
   {
     id: uuid("id").defaultRandom().primaryKey(),
     workspaceId: uuid("workspace_id").notNull(),
-    runId: uuid("run_id")
-      .notNull()
-      .references(() => scanRuns.id, { onDelete: "cascade" }),
+    runId: uuid("run_id").notNull(),
     threadId: uuid("thread_id").notNull(),
     rank: integer("rank").notNull(),
     score: real("score").notNull(),
@@ -448,6 +446,11 @@ export const scanPicks = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
+    foreignKey({
+      name: "scan_picks_run_fk",
+      columns: [table.workspaceId, table.runId],
+      foreignColumns: [scanRuns.workspaceId, scanRuns.id],
+    }).onDelete("cascade"),
     foreignKey({
       name: "scan_picks_thread_fk",
       columns: [table.workspaceId, table.threadId],
