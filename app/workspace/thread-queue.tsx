@@ -37,7 +37,11 @@ export type Choice =
 const button =
   "rounded-md border border-white/15 px-3 py-1 text-xs font-medium text-neutral-200 hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 aria-pressed:bg-white aria-pressed:text-neutral-900";
 
-export function ThreadCard({ thread, onChoose }: { thread: QueueThread; onChoose: (choice: Choice) => void }) {
+export function ThreadCard({ thread, onChoose, saving = false }: {
+  thread: QueueThread;
+  onChoose: (choice: Choice) => void;
+  saving?: boolean;
+}) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(thread.replyText ?? "");
   return (
@@ -56,17 +60,29 @@ export function ThreadCard({ thread, onChoose }: { thread: QueueThread; onChoose
       </p>
       <p className="mt-2 line-clamp-3 text-sm text-neutral-300">{thread.excerpt}</p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <button type="button" className={button} aria-pressed={thread.action === "use"} onClick={() => onChoose({ action: "use" })}>
+        <button type="button" className={button} aria-pressed={thread.action === "use"} disabled={saving} onClick={() => {
+          setEditing(false);
+          onChoose({ action: "use" });
+        }}>
           Use
         </button>
-        <button type="button" className={button} aria-pressed={thread.action === "edit"} aria-expanded={editing} onClick={() => setEditing(!editing)}>
+        <button type="button" className={button} aria-pressed={thread.action === "edit"} aria-expanded={editing} disabled={saving} onClick={() => {
+          // Start from what is saved, not from text typed before the last choice.
+          if (!editing) setDraft(thread.replyText ?? "");
+          setEditing(!editing);
+        }}>
           Edit
         </button>
         <select
           aria-label="Skip with a reason"
+          disabled={saving}
           className="rounded-md border border-white/15 bg-[#0c0d10] px-2 py-1 text-xs text-neutral-200"
           value={thread.action === "skip" ? thread.skipReason ?? "" : ""}
-          onChange={(event) => event.target.value && onChoose({ action: "skip", skipReason: event.target.value })}
+          onChange={(event) => {
+            if (!event.target.value) return;
+            setEditing(false);
+            onChoose({ action: "skip", skipReason: event.target.value });
+          }}
         >
           <option value="">Skip…</option>
           {Object.entries(SKIP_LABELS).map(([value, label]) => (
@@ -86,7 +102,7 @@ export function ThreadCard({ thread, onChoose }: { thread: QueueThread; onChoose
           <button
             type="button"
             className={button}
-            disabled={!draft.trim()}
+            disabled={saving || !draft.trim()}
             onClick={() => {
               onChoose({ action: "edit", replyText: draft });
               setEditing(false);
@@ -107,6 +123,8 @@ export function ThreadQueue({ workspaceId }: { workspaceId: string }) {
   const [run, setRun] = useState<FirstScanRunView | null>(null);
   const [error, setError] = useState("");
   const [polls, setPolls] = useState(0);
+  // One save per thread at a time, so an earlier request cannot overwrite a later choice.
+  const [saving, setSaving] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const query = `?workspaceId=${encodeURIComponent(workspaceId)}`;
@@ -136,6 +154,7 @@ export function ThreadQueue({ workspaceId }: { workspaceId: string }) {
   }, [run, polls]);
 
   async function choose(thread: QueueThread, choice: Choice) {
+    setSaving(thread.threadId);
     try {
       const res = await fetch("/api/workspace/threads", {
         method: "POST",
@@ -146,6 +165,8 @@ export function ThreadQueue({ workspaceId }: { workspaceId: string }) {
       await load();
     } catch {
       setError("Could not save your choice. Please try again.");
+    } finally {
+      setSaving(null);
     }
   }
 
@@ -166,7 +187,7 @@ export function ThreadQueue({ workspaceId }: { workspaceId: string }) {
       {threads.length ? (
         <ul className="flex flex-col gap-2">
           {threads.map((thread) => (
-            <ThreadCard key={thread.threadId} thread={thread} onChoose={(choice) => void choose(thread, choice)} />
+            <ThreadCard key={thread.threadId} thread={thread} saving={saving !== null} onChoose={(choice) => void choose(thread, choice)} />
           ))}
         </ul>
       ) : (

@@ -19,7 +19,8 @@ CREATE TABLE "thread_decisions" (
 	"reply_text" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "thread_decisions_thread_fk" FOREIGN KEY ("workspace_id", "thread_id") REFERENCES "public"."threads" ("workspace_id", "id") ON DELETE cascade
+	CONSTRAINT "thread_decisions_thread_fk" FOREIGN KEY ("workspace_id", "thread_id") REFERENCES "public"."threads" ("workspace_id", "id") ON DELETE cascade,
+	CONSTRAINT "thread_decisions_run_fk" FOREIGN KEY ("workspace_id", "run_id") REFERENCES "public"."scan_runs" ("workspace_id", "id") ON DELETE cascade
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX "thread_decisions_thread_uidx" ON "thread_decisions" ("workspace_id", "thread_id");

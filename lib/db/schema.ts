@@ -488,6 +488,11 @@ export const threadDecisions = pgTable(
       columns: [table.workspaceId, table.threadId],
       foreignColumns: [threads.workspaceId, threads.id],
     }).onDelete("cascade"),
+    foreignKey({
+      name: "thread_decisions_run_fk",
+      columns: [table.workspaceId, table.runId],
+      foreignColumns: [scanRuns.workspaceId, scanRuns.id],
+    }).onDelete("cascade"),
     uniqueIndex("thread_decisions_thread_uidx").on(table.workspaceId, table.threadId),
   ],
 );

@@ -23,7 +23,9 @@ export type ShadowDeps = {
 };
 
 function platformOf(url: string): GatePlatform {
-  return new URL(url).hostname.endsWith("reddit.com") ? "reddit" : "x";
+  const host = new URL(url).hostname.replace(/^www\./, "");
+  if (host === "news.ycombinator.com") return "hn";
+  return host === "reddit.com" || host.endsWith(".reddit.com") ? "reddit" : "x";
 }
 
 export async function shadowJudgePicks(workspaceId: string, runId: string, deps: ShadowDeps = {}): Promise<void> {
