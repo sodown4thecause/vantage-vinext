@@ -138,7 +138,8 @@ async function discover(
       });
     }]);
   }
-  if (tinyfishApiKey(env) || !ladder.length) {
+  // TinyFish search is not metered, so capped live scans turn it off.
+  if (ctx.config.unmetered !== false && (tinyfishApiKey(env) || !ladder.length)) {
     ladder.push(["search", async () => {
       const response = await tinyfishSearch(query, {
         includeDomains: "reddit.com",

@@ -14,12 +14,15 @@ import {
   resolveProblemRuntimeDeps,
 } from "@/lib/queue/problem-runtime";
 import {
+  CAPPED_COLLECTORS,
+  isClientZero,
   isPaidCollector,
   loadWatchlist,
   type Watchlist,
   type WatchlistProblem,
   type WatchlistResolution,
 } from "@/lib/jobs/watchlist";
+import { createDailyCapGate, type SpendStore } from "@/lib/jobs/spend-cap";
 import { saveScanPicks } from "@/lib/threads/store";
 
 /** Free-plan cadence. Plans are not modelled in this repo yet. */
@@ -68,6 +71,8 @@ export type ExecuteScanDeps = {
   /** Run store; sharing it across calls is what makes a replay a replay. */
   runs?: RunStore;
   collectorDeps?: CollectorDeps;
+  /** Test seam for the daily cap; production records spend in Neon. */
+  spendStore?: SpendStore;
   now?: () => Date;
   problemAnalysis?: ProblemPipelineDeps;
 };
@@ -292,31 +297,31 @@ export async function failScanRun(runId: string, error: unknown): Promise<void> 
  * Order of operations is the safety story. The watchlist is resolved first and
  * a workspace with no topics or no approved source throws, so an unconfigured
  * job fails loudly instead of recording an empty "done" scan. A metered source
- * is then refused outright — this slice has no trusted spend gate, so it does
- * not matter what gate a caller passes: paid collectors cannot run here, and
- * "can this gate be trusted" is not a question this function tries to answer
- * from a function's identity. Collection, scoring and ranking are the existing
- * `runScan` core; this function adds the watchlist gate and the queue plan.
- *
- * `costUsd` stays "0" because the only source that can run cannot bill.
+ * runs only for the Client Zero workspace, only for `CAPPED_COLLECTORS`, and
+ * always behind the daily cap gate built here: a gate passed by the caller never
+ * unlocks one. Collection, scoring and ranking are the existing `runScan` core.
  */
 export async function executeScan(
   job: ScanJob,
   deps: ExecuteScanDeps = {},
 ): Promise<ScanExecution> {
-  const resolve = deps.loadWatchlist ?? ((id) => loadWatchlist(id));
+  const env = deps.collectorDeps?.env ?? (await readProblemRuntimeEnv()) as Record<string, string | undefined>;
+  const resolve = deps.loadWatchlist ?? ((id) => loadWatchlist(id, env));
   const resolution = await resolve(job.workspaceId);
   if (!resolution.ok) throw new WatchlistIncompleteError(resolution.problems);
 
   const watchlist: Watchlist = resolution.watchlist;
   const paid = watchlist.sources.filter((source) => isPaidCollector(source.collector));
-  if (paid.length) {
+  const cappedAllowed = isClientZero(job.workspaceId, env)
+    && paid.every((source) => (CAPPED_COLLECTORS as readonly string[]).includes(source.collector));
+  if (paid.length && !cappedAllowed) {
     throw new WatchlistIncompleteError(["paid_source_not_enabled"]);
   }
-  const runnable = watchlist.sources.filter((source) => !isPaidCollector(source.collector));
-  if (!runnable.length) {
+  if (!watchlist.sources.length) {
     throw new WatchlistIncompleteError(["no_approved_source"]);
   }
+  const cap = paid.length ? createDailyCapGate(job.workspaceId, env, deps.spendStore) : undefined;
+  const collectorDeps = cap ? { ...deps.collectorDeps, env, gate: cap.gate } : deps.collectorDeps;
 
   const now = deps.now ?? (() => new Date());
   const problemAnalysis = resolveProblemRuntimeDeps(
@@ -324,13 +329,13 @@ export async function executeScan(
     await readProblemRuntimeEnv(),
   );
   const result = await runScan(
-    { workspaceId: job.workspaceId, operationId: job.runId, sources: runnable },
+    { workspaceId: job.workspaceId, operationId: job.runId, sources: watchlist.sources },
     {
       conversations: deps.conversations ?? new InMemoryConversationStore(),
       runs: deps.runs ?? new InMemoryRunStore(),
       profile: watchlist.profile,
       now,
-      ...(deps.collectorDeps ? { collectorDeps: deps.collectorDeps } : {}),
+      ...(collectorDeps ? { collectorDeps } : {}),
       problemAnalysis,
     },
   );
@@ -355,8 +360,8 @@ export async function executeScan(
     read: result.collected,
     relevant: result.scored,
     picked: plan.items.length,
-    costUsd: "0",
-    capped: plan.capped,
+    costUsd: cap ? cap.spentUsd().toFixed(6) : "0",
+    capped: plan.capped || Boolean(cap?.capped()),
     detail: {
       queue: plan.items,
       isolated: plan.isolated,
