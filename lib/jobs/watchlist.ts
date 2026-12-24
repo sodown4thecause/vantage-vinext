@@ -46,6 +46,25 @@ export const FIXTURE_COLLECTOR = "fixture-watchlist";
  * free. Enabling them needs a trusted spend gate and the durable queue first.
  */
 export const PAID_COLLECTORS = ["firecrawl-forum-sweep", "x", "reddit", "crawl4ai"] as const;
+/** Live sources the Client Zero workspace may run, behind the daily cap (`lib/jobs/spend-cap.ts`). */
+export const CAPPED_COLLECTORS = ["reddit", "x"] as const;
+
+export function isClientZero(workspaceId: string | undefined, env: AdapterEnv): boolean {
+  return Boolean(workspaceId) && env.CLIENT_ZERO_WORKSPACE_ID?.trim() === workspaceId;
+}
+
+function liveSources(topics: string[], env: AdapterEnv): ScanSource[] {
+  const has = (...keys: string[]) => keys.some(key => env[key]?.trim());
+  return [
+    ...(has("MONID_API_KEY", "FIRECRAWL_API_KEY")
+      // "snippet": page enrichment is not metered yet, so live scans skip it.
+      ? [{ collector: "reddit", sourceId: "reddit", config: { queries: topics, limit: MAX_QUEUE_ITEMS, lookbackHours: LIVE_WINDOW_HOURS, content: "snippet" } }]
+      : []),
+    ...(has("ANYAPI_API_KEY", "FIRECRAWL_API_KEY")
+      ? topics.map((query, index) => ({ collector: "x", sourceId: `x-${index + 1}`, config: { query, limit: MAX_QUEUE_ITEMS } }))
+      : []),
+  ];
+}
 
 const ALLOWED_COLLECTORS = [FIXTURE_COLLECTOR] as const;
 const ALLOWED_PACKAGES = [...Object.keys(FORUM_PACKAGES_BY_ID), "gtm-subreddits"];
@@ -105,13 +124,14 @@ function cleanList(value: unknown, max: number, maxLength: number): string[] {
 /**
  * Turn a workspace-context row into sources, or explain why it cannot.
  *
- * The only source this slice may resolve is the free fixture lane, and only
- * outside production. Every other outcome is a problem, so an unconfigured or
- * production workspace fails closed rather than scanning with defaults.
+ * The Client Zero workspace gets Reddit and X when their provider keys are set.
+ * Every other workspace gets only the free fixture lane, and only outside
+ * production, so an unconfigured workspace fails closed.
  */
 export function resolveWatchlist(
   row: WorkspaceContextRow | null,
   env: AdapterEnv = process.env,
+  workspaceId?: string,
 ): WatchlistResolution {
   const problems = new Set<WatchlistProblem>();
   const topics = cleanList(row?.topics, MAX_QUERIES, 100);
@@ -126,7 +146,9 @@ export function resolveWatchlist(
 
   const sources: ScanSource[] = [];
 
-  if (fixturesAllowed(env)) {
+  if (isClientZero(workspaceId, env)) {
+    sources.push(...liveSources(topics, env));
+  } else if (fixturesAllowed(env)) {
     sources.push({
       collector: FIXTURE_COLLECTOR,
       sourceId: "fixture",
@@ -202,5 +224,5 @@ export async function loadWatchlist(
   env: AdapterEnv = process.env,
 ): Promise<WatchlistResolution> {
   const row = await loadWorkspaceContextRow(workspaceId);
-  return resolveWatchlist(row, env);
+  return resolveWatchlist(row, env, workspaceId);
 }
