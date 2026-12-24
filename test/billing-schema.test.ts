@@ -20,11 +20,11 @@ describe("billing schema and pinned migration", () => {
     const journal = JSON.parse(
       readFileSync("drizzle/meta/_journal.json", "utf8"),
     ) as { entries: Array<{ tag: string }> };
-    expect(journal.entries.map((entry) => entry.tag)).not.toContain("0009_billing");
+    expect(journal.entries.map((entry) => entry.tag)).not.toContain("0010_billing");
   });
 
   it("ships the pending SQL needed for subscriptions, orders, webhook claims and usage", () => {
-    const sql = readFileSync("drizzle/pending/0009_billing.sql", "utf8");
+    const sql = readFileSync("drizzle/pending/0010_billing.sql", "utf8");
     expect(sql).toContain("PINNED UNAPPLIED");
     for (const table of [
       "billing_subscriptions",

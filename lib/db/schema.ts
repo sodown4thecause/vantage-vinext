@@ -405,6 +405,59 @@ export const scanRuns = pgTable(
   ],
 );
 
+/** Threads a scan picked (issue #179, drizzle/0009_threads.sql). One row per thread per workspace. */
+export const threads = pgTable(
+  "threads",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    threadKey: text("thread_key").notNull(),
+    url: text("url").notNull(),
+    title: text("title").notNull(),
+    source: text("source").notNull(),
+    author: text("author"),
+    excerpt: text("excerpt").notNull(),
+    mocked: boolean("mocked").notNull().default(false),
+    postedAt: timestamp("posted_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("threads_workspace_key_uidx").on(table.workspaceId, table.threadKey),
+    uniqueIndex("threads_workspace_id_uidx").on(table.workspaceId, table.id),
+  ],
+);
+
+/** Why one scan run picked a thread, and where it ranked. */
+export const scanPicks = pgTable(
+  "scan_picks",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => scanRuns.id, { onDelete: "cascade" }),
+    threadId: uuid("thread_id").notNull(),
+    rank: integer("rank").notNull(),
+    score: real("score").notNull(),
+    model: text("model").notNull(),
+    reason: text("reason").notNull(),
+    intent: text("intent").notNull(),
+    window: text("window").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    foreignKey({
+      name: "scan_picks_thread_fk",
+      columns: [table.workspaceId, table.threadId],
+      foreignColumns: [threads.workspaceId, threads.id],
+    }).onDelete("cascade"),
+    uniqueIndex("scan_picks_run_thread_uidx").on(table.runId, table.threadId),
+    index("scan_picks_workspace_created_idx").on(table.workspaceId, table.createdAt),
+  ],
+);
+
 /* -------------------------------------------------------------------------- */
 /* Metering                                                                    */
 /* -------------------------------------------------------------------------- */

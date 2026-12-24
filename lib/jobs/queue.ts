@@ -39,6 +39,9 @@ export type QueueItem = {
   score: FiveSignalScore;
   provider: string;
   mocked: boolean;
+  author?: string;
+  /** Short excerpt only; full copies of other people's posts are not kept. */
+  excerpt: string;
 };
 
 export type IsolatedEntry = {
@@ -188,6 +191,8 @@ export function planQueue(
         score: chosen.row.score,
         provider: chosen.row.conversation.provenance.provider,
         mocked: chosen.row.conversation.provenance.mocked,
+        ...(chosen.row.conversation.author ? { author: chosen.row.conversation.author } : {}),
+        excerpt: chosen.row.conversation.text.slice(0, 500),
       },
       draftable: chosen.row.score.draftable,
     });
