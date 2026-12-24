@@ -51,7 +51,7 @@ export function isClientZero(workspaceId: string | undefined, env: AdapterEnv): 
 function liveSources(topics: string[], env: AdapterEnv): ScanSource[] {
   const has = (...keys: string[]) => keys.some(key => env[key]?.trim());
   return [
-    ...(has("MONID_API_KEY", "FIRECRAWL_API_KEY")
+    ...(has("ANYAPI_API_KEY", "FIRECRAWL_API_KEY")
       // "snippet": page enrichment is not metered yet, so live scans skip it.
       ? [{ collector: "reddit", sourceId: "reddit", config: { queries: topics, limit: MAX_QUEUE_ITEMS, lookbackHours: LIVE_WINDOW_HOURS, content: "snippet", unmetered: false, openings: true } }]
       : []),

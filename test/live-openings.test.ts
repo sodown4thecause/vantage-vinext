@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { liveXQuery, mentionsQuery, plainQuery, queryTerms } from "@/lib/collectors/relevance";
+import { liveXQuery, mentionsQuery, plainQuery, redditQuery, queryTerms } from "@/lib/collectors/relevance";
 import { redditCollector } from "@/lib/collectors/reddit";
 import { xCollector } from "@/lib/collectors/x";
 
@@ -47,19 +47,20 @@ describe("topics with alternatives", () => {
     expect(mentionsQuery(topic, "My first users love it")).toBe(false);
   });
 
-  it("searches Reddit with plain words and holds results to the full topic", async () => {
+  it("searches Reddit with the whole topic and holds results to it", async () => {
     let sent = "";
-    const post = (id: string, title: string) => ({ id, url: `https://www.reddit.com/comments/${id}/x/`, title, text: "" });
+    const post = (id: string, title: string) => ({ id, title, selftext: "" });
     const result = await redditCollector.run(
       { workspaceId: "ws-1", sourceId: "reddit", config: { queries: [topic], content: "snippet", unmetered: false, openings: true } },
-      { env: { MONID_API_KEY: "mo_test", NODE_ENV: "test" }, fetchImpl: async (_url: string, init?: RequestInit) => {
-        sent = JSON.parse(String(init?.body)).input.body.query;
-        return new Response(JSON.stringify({ status: "COMPLETED", output: { posts: [
+      { env: { ANYAPI_API_KEY: "aa_test", NODE_ENV: "test" }, fetchImpl: async (_url: string, init?: RequestInit) => {
+        sent = JSON.parse(String(init?.body)).query;
+        return new Response(JSON.stringify({ output: { found: true, data: { posts: [
           post("abc1", "How did you get your first users?"), post("abc2", "My first users love it"),
-        ] } }));
+        ] } } }));
       } },
     );
-    expect(sent).toBe("first users");
+    expect(sent).toBe('("how did you get" OR "how do I get") AND ("first users" OR "first customers")');
+    expect(redditQuery("first users tool")).toBe("first users tool");
     expect(result.conversations.map(c => c.url)).toEqual(["https://www.reddit.com/comments/abc1/"]);
     expect(result.dropped).toBe(1);
   });

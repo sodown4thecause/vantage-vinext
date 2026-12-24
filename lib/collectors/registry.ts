@@ -13,7 +13,7 @@ import { xCollector } from "@/lib/collectors/x";
  * collectors (hn, rss, …) register here as their slices land.
  */
 export const collectors = {
-  // Reddit discovery (Monid, then Alexandria, then TinyFish) with optional Crawl4AI/TinyFish enrichment.
+  // Reddit discovery (AnyAPI, then Alexandria, then TinyFish) with optional Crawl4AI/TinyFish enrichment.
   reddit: redditCollector,
   // Explicit-URL markdown crawl through the Crawl4AI MCP server.
   crawl4ai: crawl4aiCollector,

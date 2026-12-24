@@ -40,7 +40,16 @@ export function queryTerms(query: string): string[] {
 
 const FILLER = new Set(["how", "did", "does", "you", "get", "where", "can", "the", "for"]);
 
-/** Reddit search has no OR, so ask it for the first alternative of each group, without filler. */
+/** The same topic in Reddit's boolean syntax, for providers that support it. */
+export function redditQuery(query: string): string {
+  if (!/[("]/.test(query)) return query;
+  return groups(query).map(any => {
+    const terms = any.map(term => `"${term}"`).join(" OR ");
+    return any.length > 1 ? `(${terms})` : terms;
+  }).join(" AND ");
+}
+
+/** For searches without OR, ask for the first alternative of each group, without filler. */
 export function plainQuery(query: string): string {
   if (!/[("]/.test(query)) return query;
   return groups(query).flatMap(([first]) => first!.split(/\s+/))

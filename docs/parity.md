@@ -190,7 +190,7 @@ Nothing below is created yet. This is the exact set a first `vantage-vinext-stag
 - `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `AUTH_SECRET`, `AUTH_EMAIL_FROM` — secret/var.
 - `NEXT_PUBLIC_APP_URL` — var (build-time).
 - `RESEND_API_KEY` — secret (sign-in OTP; must be set before any production sign-in).
-- `FIRECRAWL_API_KEY`, `FIRECRAWL_CREDIT_USD`, `ANYAPI_API_KEY`, `MONID_API_KEY`, `TINYFISH_API_KEY` — secrets/vars for collection.
+- `FIRECRAWL_API_KEY`, `FIRECRAWL_CREDIT_USD`, `ANYAPI_API_KEY`, `TINYFISH_API_KEY` — secrets/vars for collection.
 - `POSTHOG_PROJECT_TOKEN` — secret; analytics is a no-op until it is set (no client is built). `POSTHOG_HOST` — var, defaults to `https://us.i.posthog.com`.
 - `ENABLE_PUBLIC_PING` — var, **must stay unset/false** outside test/staging (fail-closed 404).
 - `VANTAGE_BACKEND` (`memory` only for tests; unset in staging → fail-closed until Neon is wired).

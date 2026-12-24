@@ -1,6 +1,6 @@
 # ContextForDev product frame
 
-> **24 December 2026: this is now a personal Client Zero test.** Finding developer threads worth answering is the product, with Reddit (Monid) and X (AnyAPI), and Firecrawl Alexandria as backup. The order of work is in [issue #181](https://github.com/sodown4thecause/vantage-vinext/issues/181); billing, customer cutover and the lead magnet below wait for the verdict on 1 February 2027. Where the older pilot text limits source use (including Reddit through a provider), this plan replaces it for the Client Zero workspace; author handles are still not stored.
+> **24 December 2026: this is now a personal Client Zero test.** Finding developer threads worth answering is the product, with Reddit and X through AnyAPI, and Firecrawl Alexandria as backup. The order of work is in [issue #181](https://github.com/sodown4thecause/vantage-vinext/issues/181); billing, customer cutover and the lead magnet below wait for the verdict on 1 February 2027. Where the older pilot text limits source use (including Reddit through a provider), this plan replaces it for the Client Zero workspace; author handles are still not stored.
 
 **Active plan:** [GitHub Project](https://github.com/users/sodown4thecause/projects/4) and its linked issues. [Cutover runbook](cutover.md) is a separate release gate. Vantage is the internal product/repo name; contextfor.dev is the hosted service. No customer-managed keys or self-hosting required for the hosted offer.
 

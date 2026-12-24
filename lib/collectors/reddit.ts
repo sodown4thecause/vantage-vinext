@@ -1,4 +1,4 @@
-import { isPromoSpam, mentionsQuery, plainQuery } from "@/lib/collectors/relevance";
+import { isPromoSpam, mentionsQuery, plainQuery, redditQuery } from "@/lib/collectors/relevance";
 import { canonicalUrl } from "@/lib/collectors/firecrawl-forum-sweep";
 import type {
   CollectedConversation,
@@ -7,10 +7,10 @@ import type {
   CollectorDeps,
   CollectorResult,
 } from "@/lib/collectors/types";
+import { anyapiRedditSearch, hasAnyapiKey } from "@/lib/anyapi/client";
 import { crawl4aiMarkdown, hasCrawl4aiConfig } from "@/lib/crawl4ai/client";
 import { alexandriaRedditSearch } from "@/lib/firecrawl/alexandria";
 import { hasFirecrawlApiKey } from "@/lib/firecrawl/search";
-import { hasMonidKey, monidRedditSearch } from "@/lib/monid/client";
 import { isPaidCallDenied } from "@/lib/providers/paid-call";
 import { tinyfishApiKey, tinyfishFetch, tinyfishSearch } from "@/lib/tinyfish/client";
 
@@ -30,7 +30,7 @@ type Candidate = {
   query: string;
   author?: string;
   postedAt?: string;
-  provider: "monid" | "firecrawl_alexandria" | "tinyfish";
+  provider: "anyapi" | "firecrawl_alexandria" | "tinyfish";
   /** Full post text when discovery already returned it; no enrichment needed. */
   body?: string;
 };
@@ -92,8 +92,19 @@ function candidate(
   };
 }
 
+/** AnyAPI and Alexandria rows differ only in the name of the timestamp. */
+function redditRow(
+  row: object, createdUtc: unknown, query: string, provider: Candidate["provider"],
+): Candidate | undefined {
+  const { id: rawId, title, selftext, author } = row as Record<string, unknown>;
+  const id = typeof rawId === "string" ? rawId.replace(/^t3_/, "").toLowerCase() : "";
+  if (!/^[a-z0-9]+$/.test(id)) return;
+  const text = (value: unknown) => typeof value === "string" ? value.trim() : "";
+  return candidate(id, text(title), text(selftext), epochIso(createdUtc), query, provider, text(author) || undefined);
+}
+
 /**
- * One query down the provider ladder: Monid (free) -> Firecrawl Alexandria ->
+ * One query down the provider ladder: AnyAPI -> Firecrawl Alexandria ->
  * TinyFish search. Only configured providers are tried; a failure moves to the
  * next one and is recorded. A denied paid call is terminal.
  */
@@ -110,15 +121,16 @@ async function discover(
     ...(deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}),
   };
   const ladder: Array<[string, () => Promise<Candidate[]>]> = [];
-  if (hasMonidKey(env)) {
-    ladder.push(["monid", async () => {
-      const hits = await monidRedditSearch(plainQuery(query), {
+  if (hasAnyapiKey(env)) {
+    ladder.push(["anyapi", async () => {
+      const rows = await anyapiRedditSearch(redditQuery(query), {
         ...shared,
-        postedWithin: recencyMinutes <= 1_440 ? "yesterday" : recencyMinutes <= 10_080 ? "this-week" : "this-month",
+        timeframe: recencyMinutes <= 1_440 ? "day" : recencyMinutes <= 10_080 ? "week" : "month",
       });
-      return hits.flatMap(hit => {
-        const found = candidate(hit.id, hit.title, hit.body, hit.postedAt, query, "monid", hit.author);
-        if (mentionsQuery(query, `${hit.title} ${hit.body}`)) return [found];
+      return rows.flatMap(row => {
+        const found = redditRow(row, row.createdUtc, query, "anyapi");
+        if (!found) return [];
+        if (mentionsQuery(query, `${found.title} ${found.body ?? ""}`)) return [found];
         offTopic.add(found.url);
         return [];
       });
@@ -129,13 +141,8 @@ async function discover(
       const rows = await alexandriaRedditSearch(plainQuery(query),
         recencyMinutes <= 1_440 ? "day" : recencyMinutes <= 10_080 ? "week" : "month", shared);
       return rows.flatMap(row => {
-        const id = typeof row.id === "string" ? row.id.replace(/^t3_/, "").toLowerCase() : "";
-        if (!/^[a-z0-9]+$/.test(id)) return [];
-        const title = typeof row.title === "string" ? row.title.trim() : "";
-        const body = typeof row.selftext === "string" ? row.selftext.trim() : "";
-        const author = typeof row.author === "string" ? row.author.trim() : "";
-        const postedAt = epochIso(row.created_utc);
-        return [candidate(id, title, body, postedAt, query, "firecrawl_alexandria", author || undefined)];
+        const found = redditRow(row, row.created_utc, query, "firecrawl_alexandria");
+        return found ? [found] : [];
       });
     }]);
   }
