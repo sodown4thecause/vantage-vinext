@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { liveXQuery, mentionsQuery, plainQuery, queryTerms } from "@/lib/collectors/relevance";
+import { redditCollector } from "@/lib/collectors/reddit";
 import { xCollector } from "@/lib/collectors/x";
 
 const row = (id: string, text: string) => ({
@@ -46,9 +47,28 @@ describe("topics with alternatives", () => {
     expect(mentionsQuery(topic, "My first users love it")).toBe(false);
   });
 
-  it("asks Reddit for plain words and ranks on every phrase", () => {
+  it("searches Reddit with plain words and holds results to the full topic", async () => {
+    let sent = "";
+    const post = (id: string, title: string) => ({ id, url: `https://www.reddit.com/comments/${id}/x/`, title, text: "" });
+    const result = await redditCollector.run(
+      { workspaceId: "ws-1", sourceId: "reddit", config: { queries: [topic], content: "snippet", unmetered: false, openings: true } },
+      { env: { MONID_API_KEY: "mo_test", NODE_ENV: "test" }, fetchImpl: async (_url: string, init?: RequestInit) => {
+        sent = JSON.parse(String(init?.body)).input.body.query;
+        return new Response(JSON.stringify({ status: "COMPLETED", output: { posts: [
+          post("abc1", "How did you get your first users?"), post("abc2", "My first users love it"),
+        ] } }));
+      } },
+    );
+    expect(sent).toBe("first users");
+    expect(result.conversations.map(c => c.url)).toEqual(["https://www.reddit.com/comments/abc1/"]);
+    expect(result.dropped).toBe(1);
+  });
+
+  it("asks for plain words and ranks on every phrase", () => {
     expect(plainQuery(topic)).toBe("first users");
     expect(plainQuery("first users tool")).toBe("first users tool");
+    expect(queryTerms("go-to-market AI")).toEqual(["go-to-market AI"]);
+    expect(mentionsQuery("AI UX", "I use AI for UX")).toBe(true);
     expect(queryTerms(topic)).toEqual(["how did you get", "how do I get", "first users", "first customers"]);
   });
 

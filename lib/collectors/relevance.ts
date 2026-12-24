@@ -7,6 +7,7 @@
  */
 function groups(query: string): string[][] {
   const found: string[][] = [];
+  const short: string[][] = [];
   for (const [, group, phrase, word] of query.matchAll(/\(([^)]*)\)|"([^"]*)"|([^\s()"]+)/g)) {
     if (group !== undefined) {
       const any = group.split(/\s+OR\s+/).map(part => part.replace(/"/g, "").trim()).filter(Boolean);
@@ -15,10 +16,11 @@ function groups(query: string): string[][] {
       if (phrase.trim()) found.push([phrase.trim()]);
     } else if (word && word !== "OR" && !word.startsWith("-") && !word.includes(":")) {
       // Plain words match one by one; very short ones are too common to mean anything.
-      for (const part of word.split(/[^\p{L}\p{N}]+/u)) if (part.length > 2) found.push([part]);
+      for (const part of word.split(/[^\p{L}\p{N}]+/u).filter(Boolean)) (part.length > 2 ? found : short).push([part]);
     }
   }
-  return found;
+  // A topic made only of short words ("AI UX") is matched on those.
+  return found.length ? found : short;
 }
 
 const normalize = (text: string): string => text.toLowerCase().replace(/’/g, "'").replace(/\s+/g, " ");
@@ -32,7 +34,8 @@ export function mentionsQuery(query: string, text: string): boolean {
 
 /** Every word and phrase in a topic, for ranking against a post. */
 export function queryTerms(query: string): string[] {
-  return groups(query).flat();
+  // A plain topic stays one phrase, as it was ranked before.
+  return /[("]/.test(query) ? groups(query).flat() : [query];
 }
 
 const FILLER = new Set(["how", "did", "does", "you", "get", "where", "can", "the", "for"]);

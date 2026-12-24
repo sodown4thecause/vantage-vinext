@@ -207,7 +207,9 @@ export const redditCollector: Collector = {
       for (const found of await discover(query, limit, recencyMinutes, ctx, deps, failures, rejected)) {
         if (byUrl.size >= limit) break;
         // Before the cap, so promotion cannot take the places of later topics.
-        if (ctx.config.openings === true && isPromoSpam(`${found.title} ${found.body ?? found.snippet}`)) {
+        // Every provider is asked for plain words, so hold each result to the full topic.
+        const text = `${found.title} ${found.body ?? found.snippet}`;
+        if (ctx.config.openings === true && (isPromoSpam(text) || !mentionsQuery(query, text))) {
           rejected.add(found.url);
           continue;
         }
