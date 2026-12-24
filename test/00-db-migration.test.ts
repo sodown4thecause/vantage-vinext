@@ -25,9 +25,9 @@ function requireTestDatabase(): string {
 }
 
 describe("migration journal", () => {
-  it("parses all approved migrations 0000..0009, 0011 and 0012 in strict timestamp order with unique prefixes", () => {
+  it("parses all approved migrations 0000..0009, 0011..0013 in strict timestamp order with unique prefixes", () => {
     const migrations = readMigrationFiles({ migrationsFolder: "./drizzle" });
-    expect(migrations).toHaveLength(12);
+    expect(migrations).toHaveLength(13);
 
     for (let i = 1; i < migrations.length; i += 1) {
       expect(migrations[i]!.folderMillis).toBeGreaterThan(
@@ -54,6 +54,7 @@ describe("migration journal", () => {
       "0009_threads",
       "0011_thread_decisions",
       "0012_thread_decision_fields",
+      "0013_learning_one_promoted",
     ]);
 
     const rootDir = path.join(process.cwd(), "drizzle");

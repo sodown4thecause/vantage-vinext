@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { getExemplarStore, splitForThread } from "@/lib/exemplars/store";
 import { getLearningEngine, memoryLearningEngine, threadKey } from "@/lib/learning/engine";
@@ -74,12 +74,19 @@ async function approveAndScoreProposal(
 describeWithDb("Neon learning engine", () => {
   let owner: TestSession;
   let outsider: TestSession;
+  let previousBackend: string | undefined;
 
   beforeAll(async () => {
+    previousBackend = process.env.VANTAGE_BACKEND;
     process.env.VANTAGE_BACKEND = "neon";
     owner = await signInTestUser();
     outsider = await signInTestUser();
   }, 60_000);
+
+  afterAll(() => {
+    if (previousBackend === undefined) delete process.env.VANTAGE_BACKEND;
+    else process.env.VANTAGE_BACKEND = previousBackend;
+  });
 
   it("selects the Neon engine outside the memory backend", () => {
     expect(getLearningEngine()).not.toBe(memoryLearningEngine);

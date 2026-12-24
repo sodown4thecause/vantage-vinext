@@ -1,4 +1,4 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import {
@@ -198,22 +198,36 @@ export const neonLearningEngine: LearningEngine = {
       parentVersionId = scope.find((row) => row.status === "promoted")?.id ?? null;
     }
     const version = scope.reduce((max, row) => Math.max(max, row.version), 0) + 1;
-    const [row] = await getDb()
-      .insert(learningSkillVersions)
-      .values({
-        workspaceId,
-        community,
-        version,
-        parentVersionId,
-        kind,
-        diff,
-        exemplarIds: [...exemplarIds],
-        rationale,
-        status: "proposed",
-      })
-      .returning();
-    if (!row) throw new Error("learning skill version insert returned no row");
-    return toSkillVersion(row);
+    try {
+      const [row] = await getDb()
+        .insert(learningSkillVersions)
+        .values({
+          workspaceId,
+          community,
+          version,
+          parentVersionId,
+          kind,
+          diff,
+          exemplarIds: [...exemplarIds],
+          rationale,
+          status: "proposed",
+        })
+        .returning();
+      if (!row) throw new Error("learning skill version insert returned no row");
+      return toSkillVersion(row);
+    } catch (error) {
+      const dbError = ((error as Error | undefined)?.cause ?? error) as
+        | { code?: string; constraint?: string }
+        | undefined;
+      if (
+        dbError?.code === "23505" &&
+        (dbError.constraint === undefined ||
+          dbError.constraint === "learning_skill_versions_scope_version_uidx")
+      ) {
+        throw new LearningError("conflict", "concurrent proposal version");
+      }
+      throw error;
+    }
   },
 
   async listProposals(workspaceId) {
@@ -441,18 +455,32 @@ export const neonLearningEngine: LearningEngine = {
           eq(learningSkillVersions.status, "promoted"),
         ),
       );
-    const [row] = await getDb()
-      .update(learningSkillVersions)
-      .set({
-        status: "promoted",
-        promotedAt: new Date(),
-        promotedBy: actor,
-        evalRunId: latestRow!.id,
-      })
-      .where(workspaceVersion(workspaceId, proposalId))
-      .returning();
-    if (!row) throw new LearningError("not_found");
-    return toSkillVersion(row);
+    try {
+      const [row] = await getDb()
+        .update(learningSkillVersions)
+        .set({
+          status: "promoted",
+          promotedAt: new Date(),
+          promotedBy: actor,
+          evalRunId: latestRow!.id,
+        })
+        .where(workspaceVersion(workspaceId, proposalId))
+        .returning();
+      if (!row) throw new LearningError("not_found");
+      return toSkillVersion(row);
+    } catch (error) {
+      const dbError = ((error as Error | undefined)?.cause ?? error) as
+        | { code?: string; constraint?: string }
+        | undefined;
+      if (
+        dbError?.code === "23505" &&
+        (dbError.constraint === undefined ||
+          dbError.constraint === "learning_skill_versions_one_promoted_uidx")
+      ) {
+        throw new LearningError("conflict", "another version is already active");
+      }
+      throw error;
+    }
   },
 
   async rollback(workspaceId, community, actor) {
@@ -480,27 +508,40 @@ export const neonLearningEngine: LearningEngine = {
       (parentRow.status === "superseded" || parentRow.status === "rolled_back")
         ? parentRow
         : null;
-    // Instant restore; lineage is kept, not deleted.
-    const [rolledRow] = await getDb()
-      .update(learningSkillVersions)
-      .set({
-        status: "rolled_back",
-        rolledBackAt: new Date(),
-        rolledBackBy: actor,
-      })
-      .where(workspaceVersion(workspaceId, activeRow.id))
-      .returning();
-    if (!rolledRow) throw new Error("learning rollback update returned no row");
-    let restored: SkillVersion | null = null;
-    if (restorable) {
-      const [restoredRow] = await getDb()
-        .update(learningSkillVersions)
-        .set({ status: "promoted" })
-        .where(workspaceVersion(workspaceId, restorable.id))
-        .returning();
-      if (restoredRow) restored = toSkillVersion(restoredRow);
-    }
-    return { active: restored, rolledBack: toSkillVersion(rolledRow) };
+    // Instant restore; lineage is kept, not deleted. Both updates run in one
+    // statement so a failed parent restore cannot leave the rule rolled back.
+    const restorableId = restorable?.id ?? null;
+    const result = await getDb().execute(sql`
+      with active as (
+        update learning_skill_versions
+           set status = 'rolled_back', rolled_back_at = now(), rolled_back_by = ${actor}
+         where workspace_id = ${workspaceId} and id = ${activeRow.id} and status = 'promoted'
+         returning id
+      ), restored as (
+        update learning_skill_versions
+           set status = 'promoted'
+         where ${restorableId}::uuid is not null
+           and workspace_id = ${workspaceId}
+           and id = ${restorableId}::uuid
+           and status in ('superseded', 'rolled_back')
+         returning id
+      )
+      select (select id from active) as rolled_id, (select id from restored) as restored_id
+    `);
+    const rows = (result as { rows?: Array<Record<string, unknown>> }).rows ??
+      (result as unknown as Array<Record<string, unknown>>);
+    const rolledId = rows?.[0]?.rolled_id;
+    if (typeof rolledId !== "string") throw new LearningError("conflict", "no active version");
+    const rolledRow = await loadVersionRow(workspaceId, rolledId);
+    if (!rolledRow) throw new Error("learning rollback row unavailable");
+    const restoredId = rows?.[0]?.restored_id;
+    const restoredRow = typeof restoredId === "string"
+      ? await loadVersionRow(workspaceId, restoredId)
+      : null;
+    return {
+      active: restoredRow ? toSkillVersion(restoredRow) : null,
+      rolledBack: toSkillVersion(rolledRow),
+    };
   },
 
   async activeVersion(workspaceId, community) {
