@@ -19,7 +19,7 @@ Every page, API route, job and integration in `sodown4thecause/vantage` (OpenNex
 | Pages (`page.tsx`) | 24 | 5 | plus 4 vinext-only console pages |
 | Routes (`route.ts`) | 51 (42 under `app/api`, 9 elsewhere) | 13 | route tree is smaller by design (see gaps) |
 | Background jobs | hourly tick, digest cron, scan workflow, embed queue | 2 of 4 | workflow + hourly tick ported; digest and embed queue pending |
-| Integrations | Neon, Better Auth, WorkOS, Firecrawl, X/Scavio, DataForSEO, Workers AI, R2, Vectorize, Polar, PostHog, Resend | 6 | see integrations table |
+| Integrations | Neon, Better Auth, WorkOS, Firecrawl, X/AnyAPI, DataForSEO, Workers AI, R2, Vectorize, Polar, PostHog, Resend | 6 | see integrations table |
 
 ## Pinned contract routes (8)
 
@@ -144,7 +144,7 @@ Generated from the OpenNext build. `Auth` is the guard the baseline source appli
 | Better Auth (Neon Auth fallback) | human sessions + OTP | `lib/auth` (Better Auth + Resend OTP) | **ported** |
 | WorkOS AuthKit | primary human auth (D3) | — | not ported (checkpoint: WorkOS org) |
 | Firecrawl | forum/dev-community sweep | `lib/firecrawl` | **ported** |
-| X ladder (Scavio primary) | X collection without official API | `lib/x` (`client`, `gateway`, `scrape-creators`) + `lib/scavio` | **ported** |
+| X ladder (AnyAPI primary) | X collection without official API | `lib/x` (`client`, `gateway`) + `lib/anyapi` | **ported** |
 | Workers AI | embeddings + `bge-reranker-base` rerank | `lib/rag/ai.ts` reads `env.AI`; **binding not yet in `cloudflare.config.ts`** | partial |
 | DataForSEO | keyword/SERP/backlink via tiered router | — (`lib/agents/roster.ts` names the owning agent) | not ported |
 | R2 | artifact blobs (`ARTIFACTS`) | — | not ported |
@@ -190,7 +190,7 @@ Nothing below is created yet. This is the exact set a first `vantage-vinext-stag
 - `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `AUTH_SECRET`, `AUTH_EMAIL_FROM` — secret/var.
 - `NEXT_PUBLIC_APP_URL` — var (build-time).
 - `RESEND_API_KEY` — secret (sign-in OTP; must be set before any production sign-in).
-- `FIRECRAWL_API_KEY`, `FIRECRAWL_CREDIT_USD`, `SCAVIO_API_KEY` — secrets/vars for collection.
+- `FIRECRAWL_API_KEY`, `FIRECRAWL_CREDIT_USD`, `ANYAPI_API_KEY`, `MONID_API_KEY` — secrets/vars for collection.
 - `POSTHOG_PROJECT_TOKEN` — secret; analytics is a no-op until it is set (no client is built). `POSTHOG_HOST` — var, defaults to `https://us.i.posthog.com`.
 - `ENABLE_PUBLIC_PING` — var, **must stay unset/false** outside test/staging (fail-closed 404).
 - `VANTAGE_BACKEND` (`memory` only for tests; unset in staging → fail-closed until Neon is wired).

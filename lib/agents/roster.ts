@@ -39,7 +39,7 @@ export const AGENT_ROSTER = [
     owns: "URL onboarding: product profile, competitors, proposed sources, three chat starters." },
   { className: "GtmCollectorAgent", binding: "GTM_COLLECTOR", tab: "GTM",
     status: "implemented",
-    owns: "Scheduled budget-aware scans over Firecrawl forum sweeps + X (Scavio) collectors." },
+    owns: "Scheduled budget-aware scans over Firecrawl forum sweeps + X collectors." },
   { className: "FiveSignalScorerAgent", binding: "FIVE_SIGNAL_SCORER", tab: "GTM",
     status: "implemented",
     owns: "Fit/intent/evidence/momentum/timing scoring + draftability, idempotent per scorer version." },

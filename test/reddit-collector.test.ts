@@ -90,7 +90,7 @@ const ctx = (config: Record<string, unknown>) => ({
   config,
 });
 
-describe("reddit-tinyfish collector", () => {
+describe("reddit collector, TinyFish rung", () => {
   it("discovers reddit threads with TinyFish search, canonicalizes/dedupes and enriches via TinyFish Fetch", async () => {
     const { calls, fetchImpl } = mockServices({
       onSearch: () => searchResponse([

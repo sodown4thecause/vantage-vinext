@@ -1,12 +1,11 @@
 import fixture from "@/test/fixtures/x.json";
 import type { CostContext } from "@/lib/costs/meter";
 import type { AdapterEnv } from "@/lib/env";
-import { asRecordArray, numberField, stringField } from "@/lib/collectors/records";
+import { numberField, stringField } from "@/lib/collectors/records";
 import { ALEXANDRIA_SHAPE_ERROR, alexandriaXSearch } from "@/lib/firecrawl/alexandria";
 import { hasFirecrawlApiKey } from "@/lib/firecrawl/search";
 import { isPaidCallDenied, ungatedPaidCall, type PaidCallGate } from "@/lib/providers/paid-call";
-import { createScavioClient, hasScavioApiKey } from "@/lib/scavio/client";
-import { hasScrapeCreatorsApiKey, scrapeCreatorsXSearch } from "@/lib/x/scrape-creators";
+import { ANYAPI_SHAPE_ERROR, anyapiXSearch, hasAnyapiKey } from "@/lib/anyapi/client";
 import { analyzeXPostSignificance } from "@/lib/x/gateway";
 
 /** Provider-abstract post shape, exactly as the OpenNext repo's `lib/x/client.ts`. */
@@ -15,16 +14,15 @@ export type XPost = {
   likeCount: number; repostCount: number; replyCount: number;
   significance?: { score: number; reason: string };
 };
-export type XProvider = "firecrawl_alexandria" | "scavio" | "scrape_creators" | "fixture";
+export type XProvider = "anyapi" | "firecrawl_alexandria" | "fixture";
 export type XFetchMeta = {
   provider: XProvider;
-  gatewayMode?: "scavio_significance";
+  gatewayMode?: "significance";
   gatewayStatus?: "completed" | "access_pending" | "failed";
   significanceModel?: string;
 };
 type XOptions = {
   query?: string; limit?: number; cursor?: string;
-  searchType?: "Top" | "Latest" | "People" | "Photos" | "Videos";
   ctx?: CostContext; signal?: AbortSignal; gate?: PaidCallGate;
   env?: AdapterEnv;
   fetchImpl?: (input: string, init?: RequestInit) => Promise<Response>;
@@ -77,12 +75,10 @@ export async function fetchXPosts(opts?: XOptions): Promise<XPost[]> {
 }
 
 /**
- * X provider ladder (issue #10): Firecrawl Alexandria X search (primary when
- * FIRECRAWL_API_KEY is configured) -> scavio (fallback when configured) ->
- * scrape-creators (fallback seam, NotImplemented) -> fixture (explicit
- * demo/test opt-in only). Frequency comes from incremental cursors over a
- * small query basket, not bigger polls; every acquisition stays meterable
- * through the gate seam.
+ * X provider ladder: AnyAPI `twitter.search` (when ANYAPI_API_KEY is set) ->
+ * Firecrawl Alexandria X search (backup) -> fixture (explicit demo/test opt-in
+ * only). Frequency comes from incremental cursors over a small query basket,
+ * not bigger polls; every acquisition stays meterable through the gate seam.
  */
 export async function fetchXPostsWithMeta(opts: XOptions = {}): Promise<{
   posts: XPost[]; meta: XFetchMeta; cursor: string | null;
@@ -94,85 +90,49 @@ export async function fetchXPostsWithMeta(opts: XOptions = {}): Promise<{
   const query = opts.query?.trim() || "AI developer tools";
   const gate = opts.gate ?? ungatedPaidCall;
   const context = opts.ctx ?? { sourceKey: "x" };
-  const hasAlexandriaKey = hasFirecrawlApiKey(env);
-  const hasScavioKey = hasScavioApiKey(env);
-  let acquired: { posts: XPost[]; cursor: string | null; provider: "firecrawl_alexandria" | "scavio" } | undefined;
+  const request = {
+    ...(opts.cursor ? { cursor: opts.cursor } : {}),
+    context,
+    gate,
+    env,
+    ...(opts.signal ? { signal: opts.signal } : {}),
+    ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}),
+  };
+  const ladder = [
+    ...(hasAnyapiKey(env) ? [{ provider: "anyapi" as const, search: () => anyapiXSearch(query, request) }] : []),
+    ...(hasFirecrawlApiKey(env)
+      ? [{ provider: "firecrawl_alexandria" as const, search: () => alexandriaXSearch(query, request) }] : []),
+  ];
+  let acquired: { posts: XPost[]; cursor: string | null; provider: "anyapi" | "firecrawl_alexandria" } | undefined;
 
-  if (hasAlexandriaKey) {
+  for (const rung of ladder) {
     try {
-      const result = await alexandriaXSearch(query, {
-        ...(opts.cursor ? { cursor: opts.cursor } : {}),
-        context,
-        gate,
-        env,
-        ...(opts.signal ? { signal: opts.signal } : {}),
-        ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}),
-      });
+      const result = await rung.search();
       const posts = mapPosts(result.records, limit);
       if (result.records.length && !posts.length) throw new Error(X_PROVIDER_SHAPE_ERROR);
-      acquired = { posts, cursor: result.cursor, provider: "firecrawl_alexandria" };
+      acquired = { posts, cursor: result.cursor, provider: rung.provider };
+      break;
     } catch (error) {
       terminalFailure(error, opts.signal);
-      if (error instanceof Error && (error.message === X_PROVIDER_SHAPE_ERROR || error.message === ALEXANDRIA_SHAPE_ERROR)) {
+      // A shape change must be noticed, not papered over by the next provider.
+      if (error instanceof Error && [X_PROVIDER_SHAPE_ERROR, ALEXANDRIA_SHAPE_ERROR, ANYAPI_SHAPE_ERROR].includes(error.message)) {
         throw new Error(X_PROVIDER_SHAPE_ERROR);
       }
     }
   }
 
-  if (!acquired && hasScavioKey) {
-    try {
-      const value = await gate({ context, provider: "scavio",
-        action: "x_search", estimateUsd: 0.004, signal: opts.signal }, async () => {
-        const scavioClient = await createScavioClient(env.SCAVIO_API_KEY);
-        const value = await scavioClient.x.search({ search: query,
-          search_type: opts.searchType ?? "Latest", cursor: opts.cursor });
-        opts.signal?.throwIfAborted();
-        if (value.error || value.success === false) throw new Error("Scavio provider unavailable");
-        const nested = value.data;
-        const data = nested && typeof nested === "object" && !Array.isArray(nested) ? nested as Record<string, unknown> : undefined;
-        const keys = ["results", "tweets", "posts", "items", "timeline", "data"];
-        const rawRows = Array.isArray(value) ? value : keys.map(key => (data ?? value)[key]).find(Array.isArray);
-        if (!rawRows || rawRows.some(row => !row || typeof row !== "object" || Array.isArray(row))) {
-          throw new Error(X_PROVIDER_SHAPE_ERROR);
-        }
-        const posts = mapPosts(asRecordArray(rawRows), limit);
-        if (rawRows.length && !posts.length) throw new Error(X_PROVIDER_SHAPE_ERROR);
-        return { value: { posts,
-          cursor: stringField(data ?? value, "next_cursor", "cursor") ?? stringField(value, "next_cursor", "cursor") ?? null } };
-      });
-      acquired = { ...value, provider: "scavio" };
-    } catch (error) {
-      terminalFailure(error, opts.signal);
-      if (error instanceof Error && error.message === X_PROVIDER_SHAPE_ERROR) throw error;
-    }
-  }
-
   if (!acquired) {
-    if (!hasAlexandriaKey && !hasScavioKey) {
-      if (hasScrapeCreatorsApiKey(env)) {
-        // Fallback rung only; currently throws XProviderNotImplementedError.
-        await scrapeCreatorsXSearch({ query, ...(opts.cursor ? { cursor: opts.cursor } : {}), ...(opts.signal ? { signal: opts.signal } : {}) });
-      }
-      if (env.VANTAGE_DEMO_FIXTURES === "true" && env.NODE_ENV !== "production") {
-        return { posts: (fixture.posts as XPost[]).slice(0, limit), meta: { provider: "fixture" }, cursor: null };
-      }
-      throw new Error("X access pending: Scavio acquisition credentials are required; Gateway native X search is unverified");
+    if (ladder.length) throw new Error("X provider unavailable");
+    if (env.VANTAGE_DEMO_FIXTURES === "true" && env.NODE_ENV !== "production") {
+      return { posts: (fixture.posts as XPost[]).slice(0, limit), meta: { provider: "fixture" }, cursor: null };
     }
-    // Every configured live provider failed. The scrape-creators seam stays the
-    // last rung; its NotImplemented error surfaces as the single terminal
-    // "X provider unavailable" callers already expect.
-    try {
-      await scrapeCreatorsXSearch({ query, ...(opts.cursor ? { cursor: opts.cursor } : {}), ...(opts.signal ? { signal: opts.signal } : {}) });
-    } catch (fallbackError) {
-      terminalFailure(fallbackError, opts.signal);
-    }
-    throw new Error("X provider unavailable");
+    throw new Error("X access pending: set ANYAPI_API_KEY or FIRECRAWL_API_KEY");
   }
 
   const { posts, cursor } = acquired;
   const meta: XFetchMeta = { provider: acquired.provider };
   if (!posts.length || env.X_GATEWAY_EXPERIMENT_ENABLED !== "true") return { posts, meta, cursor };
-  meta.gatewayMode = "scavio_significance";
+  meta.gatewayMode = "significance";
   if (!env.AI_GATEWAY_API_KEY?.trim()) return { posts, meta: { ...meta, gatewayStatus: "access_pending" }, cursor };
   try {
     const result = await analyzeXPostSignificance(posts, { ...(opts.ctx ? { ctx: opts.ctx } : {}),

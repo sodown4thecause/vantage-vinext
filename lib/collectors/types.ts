@@ -18,7 +18,7 @@ export type SourceType = "web_search" | "x" | "reddit";
  * conversations identically (ADR Section 1 parity requirement, issue #10).
  */
 export type ConversationProvenance = {
-  /** Which provider produced the data: firecrawl_search | scavio | scrape_creators | fixture. */
+  /** Which provider produced the data: monid | anyapi | firecrawl_alexandria | tinyfish | fixture. */
   provider: string;
   sourceType: SourceType;
   /** True for bundled fixture/sample data; production persistence fails closed on it. */
