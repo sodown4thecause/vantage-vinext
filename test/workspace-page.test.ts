@@ -19,6 +19,7 @@ describe("workspace console page", () => {
     expect(html).toContain('placeholder="Ask anything..."');
     expect(html).toContain("Message the GTM workspace");
     expect(html).toContain("Send");
+    expect(html).toContain("Reviewed learning");
   });
 
   it("loads stored chat history as initial messages on reload", async () => {

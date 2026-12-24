@@ -615,6 +615,9 @@ export const learningSkillVersions = pgTable(
       table.community,
       table.version,
     ),
+    uniqueIndex("learning_skill_versions_one_promoted_uidx")
+      .on(table.workspaceId, table.community)
+      .where(sql`${table.status} = 'promoted'`),
     index("learning_skill_versions_workspace_idx").on(table.workspaceId, table.createdAt),
     // Composite-FK target: (workspace_id, id) unique keeps references in-workspace.
     uniqueIndex("learning_skill_versions_workspace_id_uidx").on(table.workspaceId, table.id),
