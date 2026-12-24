@@ -57,5 +57,5 @@ describeWithDb("saved threads", () => {
     expect(await listLatestPicks(await workspace())).toEqual([]);
     const [run] = await getDb().select({ status: scanRuns.status }).from(scanRuns).where(eq(scanRuns.workspaceId, id)).limit(1);
     expect(run?.status).toBe("done");
-  });
+  }, 30_000); // many sequential queries, slower than the 5s default through the local Neon proxy
 });
