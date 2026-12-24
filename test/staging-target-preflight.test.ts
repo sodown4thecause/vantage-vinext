@@ -91,3 +91,40 @@ describe("staging target preflight (CLI)", () => {
     expect(result.stderr).toContain("unknown argument");
   });
 });
+
+describe("spawning pnpm", () => {
+  async function load() {
+    return import("../scripts/staging-target-preflight.mjs");
+  }
+
+  it("runs the command directly outside Windows", async () => {
+    const { spawnPlan } = await load();
+
+    expect(spawnPlan(["pnpm", "build"], "linux")).toEqual({
+      file: "pnpm",
+      args: ["build"],
+      shell: false,
+    });
+  });
+
+  it("goes through a shell on Windows, where pnpm is pnpm.cmd", async () => {
+    const { spawnPlan } = await load();
+
+    expect(
+      spawnPlan(
+        ["pnpm", "exec", "cf", "deploy", "--secrets-file=C:\\My Files\\staging.env"],
+        "win32",
+      ),
+    ).toEqual({
+      file: 'pnpm exec cf deploy "--secrets-file=C:\\My Files\\staging.env"',
+      args: [],
+      shell: true,
+    });
+  });
+
+  it("refuses characters that cmd.exe would expand inside quotes", async () => {
+    const { spawnPlan } = await load();
+
+    expect(() => spawnPlan(["pnpm", "%PATH%"], "win32")).toThrow(/cannot pass/);
+  });
+});

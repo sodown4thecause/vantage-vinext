@@ -41,3 +41,8 @@ export function parseDeployArgs(argv: string[]): {
 };
 
 export function main(argv?: string[]): Promise<void>;
+
+export function spawnPlan(
+  command: string[],
+  platform?: string,
+): { file: string; args: string[]; shell: boolean };

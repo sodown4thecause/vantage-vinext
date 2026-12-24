@@ -187,8 +187,30 @@ export function parseDeployArgs(argv) {
   return parsed;
 }
 
+/**
+ * How to spawn a command on this OS. On Windows pnpm is pnpm.cmd, which
+ * spawnSync can only run through a shell, so the arguments are quoted here.
+ */
+export function spawnPlan(command, platform = process.platform) {
+  if (platform !== "win32") {
+    return { file: command[0], args: command.slice(1), shell: false };
+  }
+  const line = command
+    .map((arg) => {
+      if (/^[\w.:=\\/-]+$/.test(arg)) return arg;
+      // cmd.exe still expands %VAR% inside quotes, and a quote would end them.
+      if (/["%]/.test(arg)) {
+        throw new Error(`cannot pass "${arg}" to the Windows shell; rename the path`);
+      }
+      return `"${arg}"`;
+    })
+    .join(" ");
+  return { file: line, args: [], shell: true };
+}
+
 function runOrStop(command, failure) {
-  const result = spawnSync(command[0], command.slice(1), { stdio: "inherit" });
+  const { file, args, shell } = spawnPlan(command);
+  const result = spawnSync(file, args, { stdio: "inherit", shell });
   if (result.error) {
     console.error(REFUSAL_PREFIX + `could not run "${command.join(" ")}": ${result.error.message}`);
     process.exit(1);
