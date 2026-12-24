@@ -1,11 +1,48 @@
 /** Filters for live scans: keep posts a person could answer, drop the rest. */
 
-/** Keep a post only if every query word (3+ characters) appears in it. */
+/*
+ * A topic is either plain words or X-style groups, e.g.
+ * ("how do I get" OR "how did you get") ("first users" OR "first customers").
+ * Every group must match; inside a group any one alternative will do.
+ */
+function groups(query: string): string[][] {
+  const found: string[][] = [];
+  for (const [, group, phrase, word] of query.matchAll(/\(([^)]*)\)|"([^"]*)"|([^\s()"]+)/g)) {
+    if (group !== undefined) {
+      const any = group.split(/\s+OR\s+/).map(part => part.replace(/"/g, "").trim()).filter(Boolean);
+      if (any.length) found.push(any);
+    } else if (phrase !== undefined) {
+      if (phrase.trim()) found.push([phrase.trim()]);
+    } else if (word && word !== "OR" && !word.startsWith("-") && !word.includes(":")) {
+      // Plain words match one by one; very short ones are too common to mean anything.
+      for (const part of word.split(/[^\p{L}\p{N}]+/u)) if (part.length > 2) found.push([part]);
+    }
+  }
+  return found;
+}
+
+const normalize = (text: string): string => text.toLowerCase().replace(/’/g, "'").replace(/\s+/g, " ");
+
 export function mentionsQuery(query: string, text: string): boolean {
-  const haystack = text.toLowerCase();
-  const words = query.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  const terms = words.filter(word => word.length > 2);
-  return (terms.length ? terms : words).every(word => haystack.includes(word));
+  const haystack = normalize(text);
+  const wanted = groups(query);
+  if (!wanted.length) return haystack.includes(normalize(query));
+  return wanted.every(any => any.some(term => haystack.includes(normalize(term))));
+}
+
+/** Every word and phrase in a topic, for ranking against a post. */
+export function queryTerms(query: string): string[] {
+  return groups(query).flat();
+}
+
+const FILLER = new Set(["how", "did", "does", "you", "get", "where", "can", "the", "for"]);
+
+/** Reddit search has no OR, so ask it for the first alternative of each group, without filler. */
+export function plainQuery(query: string): string {
+  if (!/[("]/.test(query)) return query;
+  return groups(query).flatMap(([first]) => first!.split(/\s+/))
+    .filter(word => word.length > 2 && !FILLER.has(word.toLowerCase()))
+    .join(" ");
 }
 
 /** Longer than this on X is an essay or a sales thread, not a question. */
@@ -20,7 +57,9 @@ export function isPromoSpam(text: string): boolean {
 }
 
 export function hasLink(text: string): boolean {
-  return /https?:\/\/|\bwww\./i.test(text);
+  // An attached picture shows up as a trailing t.co link; real link posts are
+  // already excluded by `-filter:links`, so only links within the text count.
+  return /https?:\/\/|\bwww\./i.test(text.replace(/(\s*https:\/\/t\.co\/\w+)+\s*$/i, ""));
 }
 
 /** The topic plus X advanced-search operators that remove most promotion at the source. */

@@ -1,3 +1,4 @@
+import { queryTerms } from "@/lib/collectors/relevance";
 import { eq } from "drizzle-orm";
 
 import type { ScanSource } from "@/lib/agents/types";
@@ -134,7 +135,7 @@ export function resolveWatchlist(
 
   const competitors = cleanList(row?.competitors, 5, 60);
   const profile: ProductProfile = {
-    keywords: [...topics],
+    keywords: [...new Set(topics.flatMap(queryTerms))],
     ...(competitors.length ? { competitorNames: competitors } : {}),
   };
 

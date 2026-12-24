@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { liveXQuery } from "@/lib/collectors/relevance";
+import { liveXQuery, mentionsQuery, plainQuery, queryTerms } from "@/lib/collectors/relevance";
 import { xCollector } from "@/lib/collectors/x";
 
 const row = (id: string, text: string) => ({
@@ -7,7 +7,7 @@ const row = (id: string, text: string) => ({
 });
 const rows = [
   row("1", "Launched my tool and have no users. How did you find your first users?"),
-  row("2", "My first users tool thread https://t.co/abc"),
+  row("2", "My first users tool https://t.co/abc is live, try it"),
   row("3", "Airdrop: first users of our tool get $MOON"),
   row("4", "A post about cooking"),
   row("6", "first users tool, see www.example.com"),
@@ -34,5 +34,31 @@ describe("live X search for openings", () => {
     expect(result.conversations.map(c => c.url)).toEqual(["https://x.com/builder/status/1"]);
     expect(result.conversations[0]?.provenance.query).toBe("first users tool");
     expect(result.dropped).toBe(5);
+  });
+});
+
+describe("topics with alternatives", () => {
+  const topic = '("how did you get" OR "how do I get") ("first users" OR "first customers")';
+
+  it("needs one alternative from every group", () => {
+    expect(mentionsQuery(topic, "Founders, how did you get your first customers?")).toBe(true);
+    expect(mentionsQuery(topic, "How do I get\nmy first users?")).toBe(true);
+    expect(mentionsQuery(topic, "My first users love it")).toBe(false);
+  });
+
+  it("asks Reddit for plain words and ranks on every phrase", () => {
+    expect(plainQuery(topic)).toBe("first users");
+    expect(plainQuery("first users tool")).toBe("first users tool");
+    expect(queryTerms(topic)).toEqual(["how did you get", "how do I get", "first users", "first customers"]);
+  });
+
+  it("does not treat an attached picture as a link post", async () => {
+    const result = await xCollector.run(
+      { workspaceId: "ws-1", sourceId: "x-1", config: { query: topic, openings: true } },
+      { env: { ANYAPI_API_KEY: "aa_test", NODE_ENV: "test" }, fetchImpl: async () => new Response(JSON.stringify({ output: { found: true, data: { items: [
+        row("7", "How did you get your first users? https://t.co/O2JbyVOrsO"),
+      ] } } })) },
+    );
+    expect(result.conversations).toHaveLength(1);
   });
 });

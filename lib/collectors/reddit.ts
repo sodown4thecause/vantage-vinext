@@ -1,4 +1,4 @@
-import { isPromoSpam, mentionsQuery } from "@/lib/collectors/relevance";
+import { isPromoSpam, mentionsQuery, plainQuery } from "@/lib/collectors/relevance";
 import { canonicalUrl } from "@/lib/collectors/firecrawl-forum-sweep";
 import type {
   CollectedConversation,
@@ -110,7 +110,7 @@ async function discover(
   const ladder: Array<[string, () => Promise<Candidate[]>]> = [];
   if (hasMonidKey(env)) {
     ladder.push(["monid", async () => {
-      const hits = await monidRedditSearch(query, {
+      const hits = await monidRedditSearch(plainQuery(query), {
         ...shared,
         postedWithin: recencyMinutes <= 1_440 ? "yesterday" : recencyMinutes <= 10_080 ? "this-week" : "this-month",
       });
@@ -124,7 +124,7 @@ async function discover(
   }
   if (hasFirecrawlApiKey(env)) {
     ladder.push(["alexandria", async () => {
-      const rows = await alexandriaRedditSearch(query,
+      const rows = await alexandriaRedditSearch(plainQuery(query),
         recencyMinutes <= 1_440 ? "day" : recencyMinutes <= 10_080 ? "week" : "month", shared);
       return rows.flatMap(row => {
         const id = typeof row.id === "string" ? row.id.replace(/^t3_/, "").toLowerCase() : "";
@@ -139,7 +139,7 @@ async function discover(
   // TinyFish search is not metered, so capped live scans turn it off.
   if (ctx.config.unmetered !== false && (tinyfishApiKey(env) || !ladder.length)) {
     ladder.push(["search", async () => {
-      const response = await tinyfishSearch(query, {
+      const response = await tinyfishSearch(plainQuery(query), {
         includeDomains: "reddit.com",
         recencyMinutes,
         limit,
