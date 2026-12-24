@@ -191,7 +191,9 @@ export function planQueue(
         provider: chosen.row.conversation.provenance.provider,
         mocked: chosen.row.conversation.provenance.mocked,
         // Author handles are not kept; the X collector prefixes one to the text.
-        excerpt: chosen.row.conversation.text.replace(/^@\w+\n+/, "").slice(0, 500),
+        excerpt: (chosen.row.conversation.provenance.sourceType === "x"
+          ? chosen.row.conversation.text.replace(/^@\w+\n+/, "")
+          : chosen.row.conversation.text).slice(0, 500),
       },
       draftable: chosen.row.score.draftable,
     });
