@@ -444,6 +444,12 @@ export const scanPicks = pgTable(
     intent: text("intent").notNull(),
     window: text("window").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    // Shadow gate verdict (issue #180). Recorded for comparison, never shown or acted on.
+    gateDecision: text("gate_decision"),
+    gateReason: text("gate_reason"),
+    gateRule: text("gate_rule"),
+    gateModel: text("gate_model"),
+    gateRationale: text("gate_rationale"),
   },
   (table) => [
     foreignKey({
@@ -458,6 +464,31 @@ export const scanPicks = pgTable(
     }).onDelete("cascade"),
     uniqueIndex("scan_picks_run_thread_uidx").on(table.runId, table.threadId),
     index("scan_picks_workspace_created_idx").on(table.workspaceId, table.createdAt),
+  ],
+);
+
+/** What the founder chose for a thread: the latest choice per thread. */
+export const threadDecisions = pgTable(
+  "thread_decisions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    threadId: uuid("thread_id").notNull(),
+    /** The scan whose pick was on screen, so the choice joins to its verdict. */
+    runId: uuid("run_id").notNull(),
+    action: text("action").notNull(),
+    skipReason: text("skip_reason"),
+    replyText: text("reply_text"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    foreignKey({
+      name: "thread_decisions_thread_fk",
+      columns: [table.workspaceId, table.threadId],
+      foreignColumns: [threads.workspaceId, threads.id],
+    }).onDelete("cascade"),
+    uniqueIndex("thread_decisions_thread_uidx").on(table.workspaceId, table.threadId),
   ],
 );
 

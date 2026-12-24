@@ -10,7 +10,7 @@ describe("ScanButtonView", () => {
     );
     expect(html).toContain('role="alert"');
     expect(html).toContain("Could not start the scan");
-    expect(html).toContain("Run first scan");
+    expect(html).toContain("Run scan");
   });
 
   it("marks the button busy and disabled while sending", async () => {
