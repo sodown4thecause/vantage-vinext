@@ -64,7 +64,7 @@ export function createDailyCapGate(
   store: SpendStore = neonSpendStore,
 ): { gate: PaidCallGate; spentUsd: () => number; capped: () => boolean } {
   const capUsd = positive(env.SCAN_DAILY_CAP_USD, DEFAULT_DAILY_CAP_USD);
-  const capCalls = positive(env.SCAN_DAILY_CALL_CAP, DEFAULT_DAILY_CALL_CAP);
+  const capCalls = Math.floor(positive(env.SCAN_DAILY_CALL_CAP, DEFAULT_DAILY_CALL_CAP));
   let spent = 0;
   let capped = false;
   const gate: PaidCallGate = async (call, work) => {

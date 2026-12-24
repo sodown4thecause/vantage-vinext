@@ -16,17 +16,11 @@ import type { ProductProfile } from "@/lib/scoring/five-signals";
  * job with nothing configured gets recorded as a successful scan.
  *
  * Two rules carry the money story:
- * - Only allowlisted collectors are addressable by name, and in this slice the
- *   allowlist is the free `fixture-watchlist` lane alone. Metered collectors
- *   (`firecrawl-forum-sweep`, `x`) are recognised only so they can be refused
- *   by name: this slice has no trusted spend gate, so it cannot run them under
- *   any configuration.
+ * - Metered collectors run only for the Client Zero workspace, only the ones in
+ *   `CAPPED_COLLECTORS`, and only behind the daily cap (`lib/jobs/spend-cap.ts`).
+ *   Everyone else gets the free `fixture-watchlist` lane outside production.
  * - Forum packages are limited to the known package ids. An unknown id is a
  *   configuration error, never a silent fallback to the default sweep.
- *
- * Paid sources come back in a later PR together with the budgeted gate and the
- * durable queue. Until then a watchlist that asks for one resolves to a
- * problem, whatever the environment says.
  */
 
 /** New threads worth answering now. */
@@ -58,7 +52,7 @@ function liveSources(topics: string[], env: AdapterEnv): ScanSource[] {
   return [
     ...(has("MONID_API_KEY", "FIRECRAWL_API_KEY")
       // "snippet": page enrichment is not metered yet, so live scans skip it.
-      ? [{ collector: "reddit", sourceId: "reddit", config: { queries: topics, limit: MAX_QUEUE_ITEMS, lookbackHours: LIVE_WINDOW_HOURS, content: "snippet" } }]
+      ? [{ collector: "reddit", sourceId: "reddit", config: { queries: topics, limit: MAX_QUEUE_ITEMS, lookbackHours: LIVE_WINDOW_HOURS, content: "snippet", unmetered: false } }]
       : []),
     ...(has("ANYAPI_API_KEY", "FIRECRAWL_API_KEY")
       ? topics.map((query, index) => ({ collector: "x", sourceId: `x-${index + 1}`, config: { query, limit: MAX_QUEUE_ITEMS } }))

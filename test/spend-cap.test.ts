@@ -51,6 +51,8 @@ describe("capped live scans", () => {
   it("gives live sources to the Client Zero workspace only", () => {
     const mine = resolveWatchlist(ROW, ENV, ID);
     expect(mine.ok && mine.watchlist.sources.map(s => s.collector)).toEqual(["x"]);
+    const withReddit = resolveWatchlist(ROW, { ...ENV, MONID_API_KEY: "mo_test" }, ID);
+    expect(withReddit.ok && withReddit.watchlist.sources.map(s => s.collector)).toEqual(["reddit", "x"]);
     expect(resolveWatchlist(ROW, ENV, crypto.randomUUID())).toEqual({ ok: false, problems: ["no_approved_source"] });
   });
 

@@ -10,7 +10,7 @@ import { crawl4aiMarkdown, hasCrawl4aiConfig } from "@/lib/crawl4ai/client";
 import { alexandriaRedditSearch } from "@/lib/firecrawl/alexandria";
 import { hasFirecrawlApiKey } from "@/lib/firecrawl/search";
 import { hasMonidKey, monidRedditSearch } from "@/lib/monid/client";
-import { isPaidCallDenied, ungatedPaidCall } from "@/lib/providers/paid-call";
+import { isPaidCallDenied } from "@/lib/providers/paid-call";
 import { tinyfishApiKey, tinyfishFetch, tinyfishSearch } from "@/lib/tinyfish/client";
 
 const MAX_QUERIES = 5;
@@ -138,10 +138,9 @@ async function discover(
       });
     }]);
   }
-  if (tinyfishApiKey(env) || !ladder.length) {
-    ladder.push(["search", () => (deps.gate ?? ungatedPaidCall)({
-      context: shared.context, provider: "tinyfish", action: "reddit_search", estimateUsd: 0, signal: ctx.signal,
-    }, async () => {
+  // TinyFish search is not metered, so capped live scans turn it off.
+  if (ctx.config.unmetered !== false && (tinyfishApiKey(env) || !ladder.length)) {
+    ladder.push(["search", async () => {
       const response = await tinyfishSearch(query, {
         includeDomains: "reddit.com",
         recencyMinutes,
@@ -150,7 +149,7 @@ async function discover(
         ...(ctx.signal ? { signal: ctx.signal } : {}),
         ...(deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}),
       });
-      const found = response.results.flatMap(item => {
+      return response.results.flatMap(item => {
         const url = canonicalUrl(item.url);
         if (!url || !isRedditPostUrl(url)) return [];
         const postedAt = parseDate(item.date);
@@ -163,8 +162,7 @@ async function discover(
           ...(postedAt ? { postedAt } : {}),
         }];
       });
-      return { value: found };
-    })]);
+    }]);
   }
 
   for (const [name, search] of ladder) {
