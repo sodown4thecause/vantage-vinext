@@ -1,5 +1,5 @@
 import { getAllPosts } from "@/lib/blog";
-import { absoluteUrl } from "@/lib/site";
+import { absoluteUrl, isProductionSite } from "@/lib/site";
 
 /** Env origins and MDX frontmatter are untrusted: every text node is escaped. */
 function xml(text: string): string {
@@ -18,6 +18,22 @@ function xml(text: string): string {
 export const dynamic = "force-dynamic";
 
 export function GET(): Response {
+  if (!isProductionSite()) {
+    const body = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+      "</urlset>",
+      "",
+    ].join("\n");
+    return new Response(body, {
+      headers: {
+        "content-type": "application/xml; charset=utf-8",
+        "cache-control": "no-store",
+        "x-robots-tag": "noindex, nofollow",
+      },
+    });
+  }
+
   const posts = getAllPosts();
 
   const urls: { loc: string; lastmod?: string }[] = [

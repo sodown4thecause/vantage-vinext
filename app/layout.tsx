@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 
-import { siteUrl } from "@/lib/site";
+import { isProductionSite, siteUrl } from "@/lib/site";
 import "./globals.css";
 
 const DESCRIPTION =
@@ -13,6 +13,7 @@ export const metadata: Metadata = {
   title: "ContextForDev",
   description: DESCRIPTION,
   applicationName: "ContextForDev",
+  ...(isProductionSite() ? {} : { robots: { index: false, follow: false } }),
   icons: {
     icon: [{ url: "/favicon.svg", type: "image/svg+xml" }],
     shortcut: "/favicon.ico",

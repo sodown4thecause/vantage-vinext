@@ -6,7 +6,8 @@
 export const SITE_NAME = "ContextForDev";
 
 /** Honest default origin when no env var is configured: the hosted service. */
-const DEFAULT_SITE_URL = "https://contextfor.dev";
+export const PRODUCTION_SITE_URL = "https://contextfor.dev";
+const DEFAULT_SITE_URL = PRODUCTION_SITE_URL;
 
 /**
  * Absolute origin for canonical URLs, sitemaps and feeds. SITE_URL wins, then
@@ -40,4 +41,13 @@ export function siteUrl(): string {
 
 export function absoluteUrl(path = "/"): string {
   return `${siteUrl()}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
+/**
+ * Only the production origin may be crawled and indexed. Staging runs on its
+ * default workers.dev host and local/preview origins are non-production too;
+ * everything else fails closed to noindex.
+ */
+export function isProductionSite(): boolean {
+  return siteUrl() === PRODUCTION_SITE_URL;
 }
