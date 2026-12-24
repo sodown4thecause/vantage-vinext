@@ -331,9 +331,11 @@ describe("follow-up store (memory backend)", () => {
     expect(listActiveFollowUpWatches(DEV_WORKSPACE_ID, NOW)).toEqual([]);
   });
 
-  it("refuses on a non-memory backend until the Neon store exists, and no longer blames an unapproved migration", async () => {
-    const { registerFollowUpWatch, listActiveFollowUpWatches, markFollowUpHandled, checkFollowUpWatch } =
-      await import("@/lib/followup/store");
+  it("keeps the synchronous store memory-only and points non-memory callers at the async Neon store", async () => {
+    const {
+      registerFollowUpWatch, listActiveFollowUpWatches, markFollowUpHandled, checkFollowUpWatch,
+      registerFollowUpWatchAsync, listActiveFollowUpWatchesAsync, markFollowUpHandledAsync, checkFollowUpWatchAsync,
+    } = await import("@/lib/followup/store");
     vi.stubEnv("VANTAGE_BACKEND", "neon");
     const ws = crypto.randomUUID();
     const id = crypto.randomUUID();
@@ -344,8 +346,11 @@ describe("follow-up store (memory backend)", () => {
       () => checkFollowUpWatch(ws, id, []),
     ];
     for (const call of calls) {
-      expect(call).toThrow(/0007 is approved; the Neon store is not implemented yet/);
+      expect(call).toThrow(/Use the async follow-up store outside memory mode/);
       expect(call).not.toThrow(/require approved migration/);
+    }
+    for (const fn of [registerFollowUpWatchAsync, listActiveFollowUpWatchesAsync, markFollowUpHandledAsync, checkFollowUpWatchAsync]) {
+      expect(typeof fn).toBe("function");
     }
   });
 });
@@ -402,7 +407,7 @@ describe("/api/workspace/followups", () => {
     return (await res.json() as { watch: FollowUpWatch }).watch;
   }
 
-  it("uses workspace authorization and fails closed on a non-memory backend", async () => {
+  it("uses workspace authorization and never leaks another workspace's watches", async () => {
     const { GET, POST, PATCH } = await import("@/app/api/workspace/followups/route");
     const patch = { id: crypto.randomUUID(), action: "mark_handled" };
     expect((await GET(list(OTHER))).status).toBe(403);
@@ -416,12 +421,6 @@ describe("/api/workspace/followups", () => {
     // Signed in to another workspace and asking for this one.
     session.mockResolvedValue({ userId: "private-user", workspaceId: OTHER });
     expect((await GET(list())).status).toBe(403);
-    // Authorized, but the store refuses until migration 0007 is approved.
-    session.mockResolvedValue({ userId: "private-user", workspaceId: DEV_WORKSPACE_ID });
-    for (const res of [await GET(list()), await POST(call("POST", registered)), await PATCH(call("PATCH", patch))]) {
-      expect(res.status).toBe(500);
-      expect(await res.json()).toEqual({ error: "request_failed" });
-    }
   });
 
   it("registers a manual reply, replays it idempotently, and lists active watches", async () => {

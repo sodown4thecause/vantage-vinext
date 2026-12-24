@@ -100,6 +100,13 @@ export type FollowUpObservation =
   | { signal: "op_confirmed_fix" | "thank_you"; replyId: string; permalink: string }
   | { signal: "upvote"; permalink: string; upvotes: number };
 
+export class FollowUpWatchNotFound extends Error {
+  constructor() {
+    super("Follow-up watch is unavailable in this workspace");
+    this.name = "FollowUpWatchNotFound";
+  }
+}
+
 export interface FollowUpCheck {
   status: FollowUpWatchStatus;
   /** One per matching reply, in reply order. Empty unless the watch is active. */

@@ -2,7 +2,7 @@ import { afterAll, expect, it } from "vitest";
 import { eq, inArray } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
-import { scanPicks, scanRuns, threads, workspaces } from "@/lib/db/schema";
+import { followupWatches, scanPicks, scanRuns, threadDecisions, threads, workspaces } from "@/lib/db/schema";
 import type { QueueItem } from "@/lib/jobs/queue";
 import { claimScanRun, enqueueScanRun, finishScanRun, type ScanExecution } from "@/lib/jobs/scan";
 import { saveDecision } from "@/lib/threads/decisions";
@@ -88,5 +88,34 @@ describeWithDb("saved threads", () => {
     const after = await listLatestPicks(id);
     expect(after.map(p => [p.url, p.action, p.skipReason])).toEqual([[url, "skip", "insufficient-evidence"]]);
     expect(after[0]).not.toHaveProperty("gateDecision");
+  }, 30_000);
+
+  it("stores decision provenance and edit diffs, and registers used replies for follow-up", async () => {
+    const id = await workspace();
+    const url = "https://www.reddit.com/comments/abc10/";
+    await scan(id, [item(url)]);
+    const [pick] = await listLatestPicks(id);
+    const target = { workspaceId: id, threadId: pick!.threadId, runId: pick!.runId };
+
+    expect(await saveDecision(id, { ...target, action: "edit", replyText: "Try this." })).toBe(true);
+    const [first] = await getDb().select().from(threadDecisions).where(eq(threadDecisions.workspaceId, id));
+    expect(first?.policyVersion).toBe("abstention-gate/1");
+    expect(first?.modelRoute).toBe("five-signals/1.0.0");
+    expect(first?.exemplarIds).toEqual([]);
+    expect(first?.receiptIds).toEqual([]);
+    expect(first?.draftHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(first?.editDiff).toContain("+ Try this.");
+
+    const watches = await getDb().select().from(followupWatches).where(eq(followupWatches.workspaceId, id));
+    expect(watches).toHaveLength(1);
+    expect(watches[0]?.permalink).toBe("https://www.reddit.com/comments/abc10");
+    expect(watches[0]?.threadPermalink).toBe("https://www.reddit.com/comments/abc10");
+
+    expect(await saveDecision(id, { ...target, action: "edit", replyText: "Try that." })).toBe(true);
+    const [second] = await getDb().select().from(threadDecisions).where(eq(threadDecisions.workspaceId, id));
+    expect(second?.draftHash).not.toBe(first?.draftHash);
+    expect(second?.editDiff).toContain("- Try this.");
+    expect(second?.editDiff).toContain("+ Try that.");
+    expect(await getDb().select().from(followupWatches).where(eq(followupWatches.workspaceId, id))).toHaveLength(1);
   }, 30_000);
 });

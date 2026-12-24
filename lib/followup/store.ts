@@ -1,15 +1,23 @@
 import { appendLedgerEntry } from "@/lib/ledger/store";
-import type { LedgerEntryInput } from "@/lib/ledger/types";
 import { memoryBackend } from "@/lib/workspace/access";
 import {
+  checkNeonFollowUpWatch,
+  listActiveNeonFollowUpWatches,
+  markNeonFollowUpHandled,
+  registerNeonFollowUpWatch,
+} from "./neon-store";
+import { outcomeEntry } from "./outcome-entry";
+import {
+  FollowUpWatchNotFound,
   registerFollowUpWatchInput,
   type FollowUpCheck,
-  type FollowUpObservation,
   type FollowUpReply,
   type FollowUpWatch,
   type RegisterFollowUpWatchInput,
 } from "./types";
 import { evaluateFollowUpCheck, followUpExpiresAt, followUpWatchStatus } from "./watcher";
+
+export { FollowUpWatchNotFound };
 
 /**
  * Workspace-scoped follow-up watches (Slice B).
@@ -27,17 +35,8 @@ import { evaluateFollowUpCheck, followUpExpiresAt, followUpWatchStatus } from ".
 
 const workspaces = new Map<string, Map<string, FollowUpWatch>>();
 
-export class FollowUpWatchNotFound extends Error {
-  constructor() {
-    super("Follow-up watch is unavailable in this workspace");
-    this.name = "FollowUpWatchNotFound";
-  }
-}
-
 function workspaceWatches(workspaceId: string): Map<string, FollowUpWatch> | undefined {
-  if (!memoryBackend()) {
-    throw new Error("Follow-up watches are memory-only: migration 0007 is approved; the Neon store is not implemented yet");
-  }
+  if (!memoryBackend()) throw new Error("Use the async follow-up store outside memory mode");
   return workspaces.get(workspaceId);
 }
 
@@ -90,24 +89,6 @@ export function markFollowUpHandled(workspaceId: string, id: string, now = Date.
   return structuredClone(watch);
 }
 
-/** Cited outcome entry: the reply that carried the signal, fixed wording, no community text. */
-function outcomeEntry(watch: FollowUpWatch, observation: FollowUpObservation): LedgerEntryInput {
-  const outcome = observation.signal === "upvote"
-    ? `${observation.upvotes} upvotes across replies on the watched thread.`
-    : observation.signal === "op_confirmed_fix"
-      ? "The OP confirmed the fix worked."
-      : "A reply thanked the founder without confirming a fix.";
-  return {
-    kind: "outcome",
-    topic: new URL(watch.threadPermalink).hostname,
-    summary: `Follow-up watch ${watch.id}: ${outcome}`,
-    sourceUrl: observation.permalink,
-    evidenceRefId: watch.id,
-    writtenBy: "system",
-    outcomeSignal: observation.signal,
-  };
-}
-
 /**
  * Runs one check and records each observed outcome signal once. Replaying the
  * same replies, or a later reply carrying the same signal, appends nothing.
@@ -128,6 +109,48 @@ export function checkFollowUpWatch(
     recorded += 1;
   }
   return { watch: structuredClone(watch), check, recorded };
+}
+
+export async function registerFollowUpWatchAsync(
+  workspaceId: string,
+  input: RegisterFollowUpWatchInput,
+  now = Date.now(),
+): Promise<{ watch: FollowUpWatch; created: boolean }> {
+  return memoryBackend()
+    ? registerFollowUpWatch(workspaceId, input, now)
+    : registerNeonFollowUpWatch(workspaceId, input, now);
+}
+
+export async function listActiveFollowUpWatchesAsync(
+  workspaceId: string,
+  now = Date.now(),
+): Promise<FollowUpWatch[]> {
+  return memoryBackend()
+    ? listActiveFollowUpWatches(workspaceId, now)
+    : listActiveNeonFollowUpWatches(workspaceId, now);
+}
+
+export async function markFollowUpHandledAsync(
+  workspaceId: string,
+  id: string,
+  now = Date.now(),
+): Promise<FollowUpWatch> {
+  if (memoryBackend()) return markFollowUpHandled(workspaceId, id, now);
+  const watch = await markNeonFollowUpHandled(workspaceId, id, now);
+  if (!watch) throw new FollowUpWatchNotFound();
+  return watch;
+}
+
+export async function checkFollowUpWatchAsync(
+  workspaceId: string,
+  id: string,
+  replies: readonly FollowUpReply[],
+  now = Date.now(),
+): Promise<{ watch: FollowUpWatch; check: FollowUpCheck; recorded: number }> {
+  if (memoryBackend()) return checkFollowUpWatch(workspaceId, id, replies, now);
+  const result = await checkNeonFollowUpWatch(workspaceId, id, replies, now);
+  if (!result) throw new FollowUpWatchNotFound();
+  return result;
 }
 
 export function resetFollowUpMemoryStore(): void {
