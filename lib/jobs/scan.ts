@@ -256,7 +256,8 @@ function scanReport(result: ScanExecution): string | null {
   const failures = [...new Set(result.detail?.failures ?? [])];
   const sources = result.detail?.sources ?? [];
   if (!failures.length && !sources.some(line => line.includes(": kept 0 of "))) return null;
-  return [...failures, ...sources].join("\n").slice(0, 2_000);
+  // Counts first: long per-post failures must not push them past the cap.
+  return [...sources, ...failures].join("\n").slice(0, 2_000);
 }
 
 export async function finishScanRun(

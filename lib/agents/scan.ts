@@ -101,6 +101,9 @@ async function problemFieldsFor(
   }
 }
 
+const sourceLine = (sourceId: string, kept: number, dropped: number): string =>
+  `${sourceId}: kept ${kept} of ${kept + dropped}`;
+
 export async function runScan(request: ScanRequest, deps: ScanDeps): Promise<ScanResult> {
   const { conversations, runs, profile } = deps;
   const existing = runs.getRun(request.operationId);
@@ -117,6 +120,7 @@ export async function runScan(request: ScanRequest, deps: ScanDeps): Promise<Sca
       ranked,
       partial: false,
       failures: [],
+      sources: [],
       cursors: {},
       replayed: true,
       ...problem,
@@ -149,10 +153,14 @@ export async function runScan(request: ScanRequest, deps: ScanDeps): Promise<Sca
   try {
     for (const source of request.sources) {
       const milestoneKey = `collected:${source.sourceId}`;
-      const alreadyCollected = runs
+      const checkpoint = runs
         .getRun(request.operationId)
-        ?.milestones.some(m => m.key === milestoneKey);
-      if (alreadyCollected) continue; // resume from last checkpoint
+        ?.milestones.find(m => m.key === milestoneKey);
+      if (checkpoint) { // resume from last checkpoint, keeping its report line
+        const { conversations: kept, dropped } = (checkpoint.detail ?? {}) as { conversations?: number; dropped?: number };
+        if (kept !== undefined) sources.push(sourceLine(source.sourceId, kept, dropped ?? 0));
+        continue;
+      }
 
       const collector = getCollector(source.collector);
       if (!collector) {
@@ -170,6 +178,9 @@ export async function runScan(request: ScanRequest, deps: ScanDeps): Promise<Sca
           },
           deps.collectorDeps,
         );
+        // Report before scoring, so a scorer failure cannot lose what was read.
+        collected += result.dropped ?? 0;
+        sources.push(sourceLine(source.sourceId, result.conversations.length, result.dropped ?? 0));
         const batch: RankedConversation[] = [];
         for (const conversation of result.conversations) {
           if (seen.has(conversation.url)) continue;
@@ -188,8 +199,6 @@ export async function runScan(request: ScanRequest, deps: ScanDeps): Promise<Sca
               });
           batch.push({ conversation, score, operationId: request.operationId, rankedAt: isoNow(deps) });
         }
-        collected += result.dropped ?? 0;
-        sources.push(`${source.sourceId}: kept ${result.conversations.length} of ${result.conversations.length + (result.dropped ?? 0)}`);
         for (const row of batch) conversations.upsertRanked(row);
         ranked.push(...batch);
         scored += batch.length;
@@ -200,7 +209,7 @@ export async function runScan(request: ScanRequest, deps: ScanDeps): Promise<Sca
         runs.addMilestone(request.operationId, {
           key: milestoneKey,
           at: isoNow(deps),
-          detail: { conversations: result.conversations.length, partial: result.partial ?? false },
+          detail: { conversations: result.conversations.length, dropped: result.dropped ?? 0, partial: result.partial ?? false },
         });
       } catch (error) {
         if (isPaidCallDenied(error)) {

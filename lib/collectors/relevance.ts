@@ -11,15 +11,16 @@ export function mentionsQuery(query: string, text: string): boolean {
 /** Longer than this on X is an essay or a sales thread, not a question. */
 export const MAX_X_OPENING_CHARS = 1_000;
 
-// "$MOON" style tickers need a letter first, so "$1,000" is not one.
-const SPAM = /\b(crypto|airdrop|giveaway|presale|memecoin|token sale|web3|nft)\b|\$[A-Za-z]{2,6}\b/i;
+const SPAM_WORDS = /\b(crypto(currenc(y|ies))?|airdrops?|giveaways?|presales?|memecoins?|token sales?|web3|nfts?)\b/i;
+// Upper-case "$MOON" tickers, but not "$1,000" or the shell variables developers quote.
+const TICKER = /\$(?!(PATH|HOME|USER|PWD|SHELL|ENV)\b)[A-Z]{2,6}\b/;
 
 export function isPromoSpam(text: string): boolean {
-  return SPAM.test(text);
+  return SPAM_WORDS.test(text) || TICKER.test(text);
 }
 
 export function hasLink(text: string): boolean {
-  return /https?:\/\//i.test(text);
+  return /https?:\/\/|\bwww\./i.test(text);
 }
 
 /** The topic plus X advanced-search operators that remove most promotion at the source. */

@@ -97,6 +97,7 @@ function candidate(
  */
 async function discover(
   query: string, limit: number, recencyMinutes: number, ctx: CollectorContext, deps: CollectorDeps, failures: string[],
+  offTopic: Set<string>,
 ): Promise<Candidate[]> {
   const env = deps.env ?? process.env;
   const shared = {
@@ -113,8 +114,12 @@ async function discover(
         ...shared,
         postedWithin: recencyMinutes <= 1_440 ? "yesterday" : recencyMinutes <= 10_080 ? "this-week" : "this-month",
       });
-      return hits.filter(hit => mentionsQuery(query, `${hit.title} ${hit.body}`))
-        .map(hit => candidate(hit.id, hit.title, hit.body, hit.postedAt, query, "monid"));
+      return hits.flatMap(hit => {
+        const found = candidate(hit.id, hit.title, hit.body, hit.postedAt, query, "monid");
+        if (mentionsQuery(query, `${hit.title} ${hit.body}`)) return [found];
+        offTopic.add(found.url);
+        return [];
+      });
     }]);
   }
   if (hasFirecrawlApiKey(env)) {
@@ -196,18 +201,21 @@ export const redditCollector: Collector = {
     const failures: string[] = [];
 
     const byUrl = new Map<string, Candidate>();
+    const rejected = new Set<string>();
     for (const query of queries) {
       if (byUrl.size >= limit) break;
-      for (const found of await discover(query, limit, recencyMinutes, ctx, deps, failures)) {
+      for (const found of await discover(query, limit, recencyMinutes, ctx, deps, failures, rejected)) {
         if (byUrl.size >= limit) break;
+        // Before the cap, so promotion cannot take the places of later topics.
+        if (ctx.config.openings === true && isPromoSpam(`${found.title} ${found.body ?? found.snippet}`)) {
+          rejected.add(found.url);
+          continue;
+        }
         if (!byUrl.has(found.url)) byUrl.set(found.url, found);
       }
     }
 
-    const found = [...byUrl.values()];
-    const candidates = ctx.config.openings === true
-      ? found.filter(item => !isPromoSpam(`${item.title} ${item.body ?? item.snippet}`))
-      : found;
+    const candidates = [...byUrl.values()];
     const texts = new Map<string, string>();
     const bare = candidates.filter(item => !item.body);
     if (mode !== "snippet" && bare.length) {
@@ -288,7 +296,8 @@ export const redditCollector: Collector = {
 
     return {
       conversations,
-      dropped: found.length - candidates.length,
+      // A post off-topic for one search but kept by another was not dropped.
+      dropped: [...rejected].filter(url => !byUrl.has(url)).length,
       ...(failures.length ? { partial: true, failures } : {}),
       nextState: { cursor: null },
     };

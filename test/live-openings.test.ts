@@ -10,6 +10,7 @@ const rows = [
   row("2", "My first users tool thread https://t.co/abc"),
   row("3", "Airdrop: first users of our tool get $MOON"),
   row("4", "A post about cooking"),
+  row("6", "first users tool, see www.example.com"),
   row("5", `first users tool ${"essay ".repeat(300)}`),
 ];
 
@@ -32,6 +33,6 @@ describe("live X search for openings", () => {
     expect(sent).toBe(liveXQuery("first users tool"));
     expect(result.conversations.map(c => c.url)).toEqual(["https://x.com/builder/status/1"]);
     expect(result.conversations[0]?.provenance.query).toBe("first users tool");
-    expect(result.dropped).toBe(4);
+    expect(result.dropped).toBe(5);
   });
 });

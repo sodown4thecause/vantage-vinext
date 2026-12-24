@@ -31,7 +31,7 @@ describe("reddit collector, Monid with Alexandria backup", () => {
   });
 
   it("treats Monid's no-match 404 as an empty search, not a failure", async () => {
-    const fetchImpl = vi.fn(async () => json({ status: "COMPLETED", providerResponse: { httpStatus: 404 } }, 404));
+    const fetchImpl = vi.fn(async () => json({ status: "COMPLETED", providerResponse: { httpStatus: 404 } }));
     const result = await redditCollector.run(ctx, { env: { MONID_API_KEY: "mo_secret", NODE_ENV: "test" }, fetchImpl });
     expect(result.conversations).toEqual([]);
     expect(result.failures ?? []).toEqual([]);
@@ -39,12 +39,13 @@ describe("reddit collector, Monid with Alexandria backup", () => {
 
   it("drops crypto and giveaway posts on a live scan", async () => {
     const fetchImpl = vi.fn(async () => json({ status: "COMPLETED", output: { posts: [
-      post("abc1", "MCP server crypto airdrop"), post("abc2", "MCP server times out"),
+      post("abc1", "MCP server crypto airdrop"), post("abc2", "MCP server times out on $PATH"),
+      post("abc3", "MCP server giveaway"), post("abc4", "Unrelated cooking post"),
     ] } }));
     const result = await redditCollector.run({ ...ctx, config: { ...ctx.config, openings: true } },
       { env: { MONID_API_KEY: "mo_secret", NODE_ENV: "test" }, fetchImpl });
     expect(result.conversations.map(c => c.url)).toEqual(["https://www.reddit.com/comments/abc2/"]);
-    expect(result.dropped).toBe(1);
+    expect(result.dropped).toBe(3);
   });
 
   it("uses Alexandria when Monid is rate limited, and records why", async () => {
