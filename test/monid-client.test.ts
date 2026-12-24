@@ -5,7 +5,8 @@ const ENV = { MONID_API_KEY: "mo_secret", FIRECRAWL_API_KEY: "fc_secret", NODE_E
 const ctx = { workspaceId: "ws-1", sourceId: "src", config: { query: "mcp server", content: "snippet" } };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const post = (id: string, title: string, extra: Record<string, unknown> = {}) => ({
-  id, url: `https://www.reddit.com/r/dev/comments/${id}/slug/`, title, text: "body", postedAt: "2026-12-23T10:00:00Z", ...extra,
+  id, url: `https://www.reddit.com/r/dev/comments/${id}/slug/`, title, text: "body", author: "solo_builder",
+  postedAt: "2026-12-23T10:00:00Z", ...extra,
 });
 
 describe("reddit collector, Monid with Alexandria backup", () => {
@@ -25,9 +26,18 @@ describe("reddit collector, Monid with Alexandria backup", () => {
       input: { body: { query: "mcp server", sort: "new", postedWithin: "this-week", limit: 10 } },
     });
     expect(result.conversations).toEqual([expect.objectContaining({
-      url: "https://www.reddit.com/comments/abc1/", text: "body", postedAt: "2026-12-23T10:00:00.000Z",
+      url: "https://www.reddit.com/comments/abc1/", text: "body", author: "solo_builder",
+      postedAt: "2026-12-23T10:00:00.000Z",
       provenance: { provider: "monid", sourceType: "reddit", mocked: false, query: "mcp server" },
     })]);
+  });
+
+  it.each(["authorName", "username"])("reads the %s author alias", async (field) => {
+    const fetchImpl = vi.fn(async (url: string) => url.endsWith("/v1/run")
+      ? json({ status: "COMPLETED", output: { posts: [post("abc7", "MCP server help", { author: undefined, [field]: "builder_two" })] } })
+      : json({ status: "COMPLETED", output: { posts: [] } }));
+    const result = await redditCollector.run(ctx, { env: ENV, fetchImpl });
+    expect(result.conversations[0]?.author).toBe("builder_two");
   });
 
   it.each([200, 404])("treats a no-match 404 (HTTP %i) as an empty search, not a failure", async (status) => {

@@ -38,11 +38,18 @@ export interface ApprovalStore {
 
 /* ------------------------------ In-memory ------------------------------ */
 
+/** Author handles are transient provider data and never stored (product frame). */
+function withoutAuthor(ranked: RankedConversation): RankedConversation {
+  if (ranked.conversation.author === undefined) return ranked;
+  const { author: _author, ...conversation } = ranked.conversation;
+  return { ...ranked, conversation };
+}
+
 export class InMemoryConversationStore implements ConversationStore {
   private readonly rows = new Map<string, RankedConversation>();
 
   upsertRanked(ranked: RankedConversation): void {
-    this.rows.set(ranked.conversation.url, ranked);
+    this.rows.set(ranked.conversation.url, withoutAuthor(ranked));
   }
 
   rankedUrls(scorerVersion: string = SCORER_VERSION): Set<string> {
@@ -157,7 +164,7 @@ export class SqliteConversationStore implements ConversationStore {
       ranked.score.overall,
       ranked.score.draftable ? 1 : 0,
       ranked.rankedAt,
-      JSON.stringify(ranked),
+      JSON.stringify(withoutAuthor(ranked)),
     );
   }
 
