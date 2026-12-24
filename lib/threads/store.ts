@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
-import { scanPicks, scanRuns, threads } from "@/lib/db/schema";
+import { scanPicks, scanRuns, threadDecisions, threads } from "@/lib/db/schema";
 import { threadKey, type QueueItem } from "@/lib/jobs/queue";
 
 /** Saved threads and why each scan picked them (issue #179). Every query is workspace-scoped. */
@@ -63,9 +63,12 @@ export async function listLatestPicks(workspaceId: string) {
       excerpt: threads.excerpt, mocked: threads.mocked, postedAt: threads.postedAt,
       score: scanPicks.score, model: scanPicks.model, reason: scanPicks.reason,
       intent: scanPicks.intent, window: scanPicks.window,
+      // The gate's shadow verdict is left out on purpose, so it cannot sway the choice.
+      action: threadDecisions.action, skipReason: threadDecisions.skipReason, replyText: threadDecisions.replyText,
     })
     .from(scanPicks)
     .innerJoin(threads, and(eq(threads.id, scanPicks.threadId), eq(threads.workspaceId, scanPicks.workspaceId)))
+    .leftJoin(threadDecisions, and(eq(threadDecisions.threadId, threads.id), eq(threadDecisions.workspaceId, threads.workspaceId)))
     .where(and(eq(scanPicks.workspaceId, workspaceId), eq(scanPicks.runId, latest.runId)))
     .orderBy(asc(scanPicks.rank));
 }

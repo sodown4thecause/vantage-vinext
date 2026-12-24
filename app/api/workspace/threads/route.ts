@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { decisionSchema, saveDecision } from "@/lib/threads/decisions";
 import { listLatestPicks } from "@/lib/threads/store";
 import { authorizeWorkspace, memoryBackend } from "@/lib/workspace/access";
 
@@ -23,6 +24,21 @@ export async function GET(req: Request): Promise<Response> {
     // The in-memory backend runs no saved scans.
     const threads = memoryBackend() ? [] : await listLatestPicks(authorization.workspaceId);
     return respond({ threads }, 200);
+  } catch {
+    return respond({ error: "request_failed" }, 500);
+  }
+}
+
+/** Record what the founder chose for one thread. Nothing is ever posted. */
+export async function POST(req: Request): Promise<Response> {
+  const parsed = decisionSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return respond({ error: "invalid_request" }, 400);
+  try {
+    const authorization = await authorizeWorkspace(parsed.data.workspaceId, req);
+    if (!authorization.ok) return respond({ error: "forbidden" }, authorization.status);
+    // The in-memory backend runs no saved scans, so there is no pick to decide on.
+    const saved = !memoryBackend() && (await saveDecision(authorization.workspaceId, parsed.data));
+    return saved ? respond({ ok: true }, 200) : respond({ error: "not_found" }, 404);
   } catch {
     return respond({ error: "request_failed" }, 500);
   }

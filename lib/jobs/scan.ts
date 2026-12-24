@@ -23,6 +23,7 @@ import {
   type WatchlistResolution,
 } from "@/lib/jobs/watchlist";
 import { createDailyCapGate, type SpendStore } from "@/lib/jobs/spend-cap";
+import { shadowJudgePicks } from "@/lib/threads/shadow";
 import { saveScanPicks } from "@/lib/threads/store";
 
 /** Free-plan cadence. Plans are not modelled in this repo yet. */
@@ -255,12 +256,16 @@ export async function finishScanRun(
 ): Promise<void> {
   // Save the threads before marking the run finished, so a finished run is never
   // missing them. The workspace comes from the run row, not from the caller.
+  let judgeFor: string | undefined;
   if (result.detail?.queue.length) {
     const [run] = await getDb()
       .select({ workspaceId: scanRuns.workspaceId })
       .from(scanRuns)
       .where(and(eq(scanRuns.id, runId), eq(scanRuns.status, "running")));
-    if (run) await saveScanPicks(run.workspaceId, runId, result.detail.queue);
+    if (run) {
+      await saveScanPicks(run.workspaceId, runId, result.detail.queue);
+      judgeFor = run.workspaceId;
+    }
   }
   await getDb()
     .update(scanRuns)
@@ -275,6 +280,11 @@ export async function finishScanRun(
       updatedAt: new Date(),
     })
     .where(and(eq(scanRuns.id, runId), eq(scanRuns.status, "running")));
+  // After the run is finished: the shadow gate only records, so it cannot fail a scan.
+  if (judgeFor) {
+    await shadowJudgePicks(judgeFor, runId).catch((error) =>
+      console.error("[gate] shadow judging failed", runId, error instanceof Error ? error.name : "UnknownError"));
+  }
 }
 
 export async function failScanRun(runId: string, error: unknown): Promise<void> {

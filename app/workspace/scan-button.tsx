@@ -19,12 +19,12 @@ export function ScanButtonView({
         onClick={onStart}
         disabled={state === "sending"}
         aria-busy={state === "sending"}
-        className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-600 focus-visible:ring-offset-2 disabled:opacity-60"
+        className="rounded-md bg-white px-4 py-2 text-sm font-medium text-neutral-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 disabled:opacity-60"
       >
-        {state === "sending" ? "Starting…" : "Run first scan"}
+        {state === "sending" ? "Starting…" : "Run scan"}
       </button>
       {state === "error" ? (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm text-red-400">
           Could not start the scan. Please try again.
         </p>
       ) : null}
@@ -32,7 +32,7 @@ export function ScanButtonView({
   );
 }
 
-export function ScanButton({ workspaceId }: { workspaceId: string }) {
+export function ScanButton({ workspaceId, onStarted }: { workspaceId: string; onStarted: () => void }) {
   const [state, setState] = useState<ScanButtonState>("idle");
 
   async function start() {
@@ -44,7 +44,8 @@ export function ScanButton({ workspaceId }: { workspaceId: string }) {
         body: JSON.stringify({ workspaceId }),
       });
       if (!res.ok) throw new Error(String(res.status));
-      window.location.reload();
+      setState("idle");
+      onStarted();
     } catch {
       setState("error");
     }
