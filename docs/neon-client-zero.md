@@ -1,0 +1,26 @@
+# Client Zero scheduled checks
+
+[Issue #176](https://github.com/sodown4thecause/vantage-vinext/issues/176) adds two Neon Functions. The schedules below are declarations in `neon.ts`. Verify deployment separately. The existing Cloudflare Worker remains the only owner of scan dispatch. Neither job enqueues work, updates Postgres, sends messages or calls a model.
+
+| UTC | Trigger | Function | Output |
+| --- | --- | --- | --- |
+| 00:10 | `nightly-eval` | `evalreplay` | Six synthetic adapter checks with suite counts and failed check IDs |
+| 00:20 | `daily-client-zero` | `clientzerostats` | One workspace's scan totals for the previous UTC day |
+
+Both routes accept only a scheduled `POST /run` for the expected trigger. `parseTriggerDelivery` relies on the [Neon Functions proxy](https://neon.com/docs/compute/functions/triggers/schedule) stripping external trigger headers. Do not expose these handlers on a standalone public server. Keep local fixture requests on loopback.
+
+## Reading a run
+
+Inspect the Function's structured log for the job, UTC day, invocation ID and `ok`. A missing log for an expected day needs investigation in the trigger history. There is no independent liveness monitor here. Repeated deliveries recompute the same window, so use the latest result per job and day. Never sum repeated deliveries. Late scan completions can change the totals.
+
+- **Replay.** Version 1 uses fixed inputs, outputs and evidence dates. Clef Flash checks the shadow decision with and without founder context. Clairic verifies units and rejects a fabricated quote. Clef 2 checks a supported claim and an invented span through the verifier. A failed assertion, empty suite or execution error returns HTTP 500. This checks adapter behavior only. It cannot measure current model accuracy or the human benchmark.
+- **Report.** Set `CLIENT_ZERO_WORKSPACE_ID` to the approved workspace UUID for the target branch in a private environment file. Never derive it from an incoming request. Neon supplies the branch's `DATABASE_URL`. Use a branch with the existing `scan_runs` schema. The report counts runs by `created_at` in the half-open UTC interval, with done, partial, failed, pending and capped counts. `recordedCostUsd` is the sum recorded by scan jobs in decimal dollars. Failed or unfinished runs may understate spend. Read, relevant and picked totals count documents across runs and can include duplicates. They cannot establish founder usefulness, conversions or billed spend.
+- **No data.** `no_runs` with null sums means the configured workspace had no rows in that window. Verify the ID and scan schedule. `incomplete` includes failed, partial, pending or capped runs. A successful reporting request can describe failed scans. Missing configuration or query errors give a generic HTTP 500. No raw evidence, customer identity, workspace ID or database errors belong in logs.
+
+## Verification and rollout
+
+Run `pnpm exec vitest run test/neon-schedules.test.ts test/clef-flash-shadow.test.ts test/clairic-extractor.test.ts test/clef2-judge.test.ts` for local contracts. The tests construct deliveries and fake the database. Keep production credentials out of local tests.
+
+Before deployment, confirm the project, branch, workspace mapping, trigger support, compute budget and explicit approval for both Functions, both schedules and the report setting. Review the entire Neon configuration plan for unrelated changes, including auth and gateway settings. Avoid applying unrelated service changes. No new table, bucket, model key or Cloudflare binding is required.
+
+After an authorized rollout, verify both trigger deliveries in the Neon logs. Compare the report against the same workspace and date in Postgres, and verify direct requests without a trigger are rejected. Record the branch, deployed revision and invocation results separately from CI. If a job fails, disable only its schedule with approval and verify the next delivery stops. Removing a trigger from local configuration alone does not disable an existing remote schedule.
