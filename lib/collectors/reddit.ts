@@ -28,6 +28,7 @@ type Candidate = {
   title: string;
   snippet: string;
   query: string;
+  author?: string;
   postedAt?: string;
   provider: "monid" | "firecrawl_alexandria" | "tinyfish";
   /** Full post text when discovery already returned it; no enrichment needed. */
@@ -80,11 +81,12 @@ function epochIso(seconds: unknown): string | undefined {
 }
 
 function candidate(
-  id: string, title: string, body: string, postedAt: string | undefined, query: string, provider: Candidate["provider"],
+  id: string, title: string, body: string, postedAt: string | undefined, query: string, provider: Candidate["provider"], author?: string,
 ): Candidate {
   const url = `https://www.reddit.com/comments/${id}/`;
   return {
     url, title: title || url, snippet: body || title, query, provider,
+    ...(author ? { author } : {}),
     ...(postedAt ? { postedAt } : {}),
     ...(body ? { body } : {}),
   };
@@ -115,7 +117,7 @@ async function discover(
         postedWithin: recencyMinutes <= 1_440 ? "yesterday" : recencyMinutes <= 10_080 ? "this-week" : "this-month",
       });
       return hits.flatMap(hit => {
-        const found = candidate(hit.id, hit.title, hit.body, hit.postedAt, query, "monid");
+        const found = candidate(hit.id, hit.title, hit.body, hit.postedAt, query, "monid", hit.author);
         if (mentionsQuery(query, `${hit.title} ${hit.body}`)) return [found];
         offTopic.add(found.url);
         return [];
@@ -131,8 +133,9 @@ async function discover(
         if (!/^[a-z0-9]+$/.test(id)) return [];
         const title = typeof row.title === "string" ? row.title.trim() : "";
         const body = typeof row.selftext === "string" ? row.selftext.trim() : "";
+        const author = typeof row.author === "string" ? row.author.trim() : "";
         const postedAt = epochIso(row.created_utc);
-        return [candidate(id, title, body, postedAt, query, "firecrawl_alexandria")];
+        return [candidate(id, title, body, postedAt, query, "firecrawl_alexandria", author || undefined)];
       });
     }]);
   }
@@ -287,6 +290,7 @@ export const redditCollector: Collector = {
       url: candidate.url,
       title: candidate.title,
       text: texts.get(candidate.url) ?? candidate.snippet ?? candidate.title,
+      ...(candidate.author ? { author: candidate.author } : {}),
       ...(candidate.postedAt ? { postedAt: candidate.postedAt } : {}),
       provenance: {
         provider: candidate.provider,

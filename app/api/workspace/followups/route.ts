@@ -2,10 +2,10 @@ import { z } from "zod";
 
 import {
   FollowUpWatchNotFound,
-  checkFollowUpWatch,
-  listActiveFollowUpWatches,
-  markFollowUpHandled,
-  registerFollowUpWatch,
+  checkFollowUpWatchAsync,
+  listActiveFollowUpWatchesAsync,
+  markFollowUpHandledAsync,
+  registerFollowUpWatchAsync,
 } from "@/lib/followup/store";
 import { followUpReplyInput, registerFollowUpWatchInput } from "@/lib/followup/types";
 import { authorizeWorkspace } from "@/lib/workspace/access";
@@ -37,7 +37,7 @@ export async function GET(req: Request): Promise<Response> {
   try {
     const authorization = await authorizeWorkspace(parsed.data.workspaceId, req);
     if (!authorization.ok) return forbidden(authorization.status);
-    const watches = listActiveFollowUpWatches(authorization.workspaceId);
+    const watches = await listActiveFollowUpWatchesAsync(authorization.workspaceId);
     console.info("followup_watches", { operation: "list", count: watches.length });
     return respond({ watches }, 200);
   } catch {
@@ -52,7 +52,7 @@ export async function POST(req: Request): Promise<Response> {
   try {
     const authorization = await authorizeWorkspace(workspaceId, req);
     if (!authorization.ok) return forbidden(authorization.status);
-    const { watch, created } = registerFollowUpWatch(authorization.workspaceId, input);
+    const { watch, created } = await registerFollowUpWatchAsync(authorization.workspaceId, input);
     console.info("followup_watches", { operation: "register", count: 1 });
     return respond({ watch }, created ? 201 : 200);
   } catch {
@@ -69,11 +69,11 @@ export async function PATCH(req: Request): Promise<Response> {
     if (!authorization.ok) return forbidden(authorization.status);
     const workspaceId = authorization.workspaceId;
     if (patch.action === "mark_handled") {
-      const watch = markFollowUpHandled(workspaceId, patch.id);
+      const watch = await markFollowUpHandledAsync(workspaceId, patch.id);
       console.info("followup_watches", { operation: "mark_handled", count: 1 });
       return respond({ watch }, 200);
     }
-    const { watch, check, recorded } = checkFollowUpWatch(workspaceId, patch.id, patch.replies);
+    const { watch, check, recorded } = await checkFollowUpWatchAsync(workspaceId, patch.id, patch.replies);
     console.info("followup_watches", { operation: "check", count: check.nudges.length, recorded });
     return respond({ watch, check }, 200);
   } catch (error) {

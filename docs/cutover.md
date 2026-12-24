@@ -135,11 +135,13 @@ One Worker, three event surfaces (`cloudflare.config.ts`): `fetch` (vinext), `sc
 **Real deploy path** (config is code — there is no `wrangler.toml`; see `docs/staging-dogfood.md`). `pnpm deploy:staging` → `scripts/staging-target-preflight.mjs` → after all gates pass it runs `pnpm build`, then `pnpm exec cf deploy --prebuilt` (deploys the existing Build Output without rebuilding; `--provision` stays at its default so the **first deploy creates the staging queue and DLQ**). `pnpm deploy` (generic) is disabled unconditionally and must never target the unsuffixed Worker. The preflight refuses unless **all** of:
 
 1. `VANTAGE_CF_TARGET=staging` is set explicitly in the environment;
-2. `STAGING_DEPLOY_APPROVED` is set (approval marker held outside the repo — merging code can never enable a deploy);
-3. the evaluated staging config is the approved shape (every name `-staging`-suffixed, one manual queue consumer, no cron trigger, no workflow binding);
-4. `BETTER_AUTH_URL` and `NEXT_PUBLIC_APP_URL` are set and point at the staging workers.dev host.
+2. the working tree is clean, so the approval token matches the commit being deployed;
+3. `STAGING_DEPLOY_APPROVED` equals the deterministic token preflight derives from the HEAD SHA plus the canonical evaluated staging config and prints (a typo/configuration guard; the marker still lives outside the repo, so merging code can never enable a deploy);
+4. the evaluated staging Worker is exactly the approved shape (exact suffixed worker name, exactly one queue trigger deep-equal to the staging queue settings, no scheduled trigger, no exports/domains/routes/tailConsumers/unsafe, env keys exactly `ASSETS` and `SCAN_QUEUE` targeting the suffixed staging queue);
+5. deploy mode has an existing readable `--secrets-file` (JSON or `.env`) with `DATABASE_URL`, one of `BETTER_AUTH_SECRET`/`AUTH_SECRET`, `BETTER_AUTH_URL`, and `NEXT_PUBLIC_APP_URL`; key names are checked and values never printed, and any key also present in `process.env` is refused;
+6. `BETTER_AUTH_URL` and `NEXT_PUBLIC_APP_URL` (from the secrets file when supplied, otherwise the environment in `--preflight-only`) point at the staging workers.dev host.
 
-Rehearse without deploying: `pnpm preflight:staging` (`--preflight-only`) prints the full resource delta and exits.
+Rehearse without deploying: `pnpm preflight:staging` (`--preflight-only`) prints the approval token and full resource delta derived from the evaluated config, validates `--secrets-file` when supplied, and exits without requiring `STAGING_DEPLOY_APPROVED`.
 
 **Staging env/secret manifest** (secret *names only* here; values go in the `--secrets-file`, never committed):
 
@@ -186,13 +188,13 @@ run().catch((e) => { console.error(e); process.exit(1); });'
 **Step 1 — Rehearse the preflight (nothing built or deployed):**
 
 ```sh
-VANTAGE_CF_TARGET=staging STAGING_DEPLOY_APPROVED=1 \
+VANTAGE_CF_TARGET=staging \
 BETTER_AUTH_URL="https://vantage-vinext-staging.<account>.workers.dev" \
 NEXT_PUBLIC_APP_URL="https://vantage-vinext-staging.<account>.workers.dev" \
 corepack pnpm preflight:staging
 ```
 
-Expected: `Preflight passed (--preflight-only): nothing was built or deployed.` plus the full resource delta printed.
+Expected: `Preflight passed (--preflight-only): nothing was built or deployed.`, the approval token, and the full resource delta derived from the evaluated config. Copy the printed token for Step 2 (rerun preflight if HEAD or config changes).
 
 **Step 2 — Deploy staging (first run creates the queue and DLQ):**
 
@@ -200,17 +202,17 @@ Expected: `Preflight passed (--preflight-only): nothing was built or deployed.` 
 cat > /tmp/staging-secrets.env <<'EOF'   # /tmp only — never committed
 DATABASE_URL=<STAGING_DATABASE_URL>
 BETTER_AUTH_SECRET=<fresh-random-secret>
+BETTER_AUTH_URL=https://vantage-vinext-staging.<account>.workers.dev
+NEXT_PUBLIC_APP_URL=https://vantage-vinext-staging.<account>.workers.dev
 INVITE_REQUIRED=true
 SIGNUP_ALLOWLIST=<pilot-invite-emails>
 VANTAGE_OTP_DELIVERY=log
 EOF
-VANTAGE_CF_TARGET=staging STAGING_DEPLOY_APPROVED=1 \
-BETTER_AUTH_URL="https://vantage-vinext-staging.<account>.workers.dev" \
-NEXT_PUBLIC_APP_URL="https://vantage-vinext-staging.<account>.workers.dev" \
+VANTAGE_CF_TARGET=staging STAGING_DEPLOY_APPROVED=<token from preflight> \
 corepack pnpm deploy:staging -- --secrets-file=/tmp/staging-secrets.env && rm -f /tmp/staging-secrets.env
 ```
 
-Expected: build succeeds, `cf deploy --prebuilt` deploys `vantage-vinext-staging`, delta shows queue + DLQ created, **no** cron trigger. Record the deployed version id and wall-clock latency of the deploy.
+Expected: build succeeds, `cf deploy --prebuilt` deploys `vantage-vinext-staging`, delta shows queue + DLQ created, **no** cron trigger. Record the deployed version id and wall-clock latency of the deploy. Do not export any secrets-file key in the shell; preflight refuses that overlap.
 
 **Step 3 — Public entry points walk** (fill from the section-1 inventory; record status per route and any console errors):
 

@@ -12,7 +12,7 @@ export const MONID_RUN_URL = "https://api.monid.ai/v1/run";
 export const MONID_SEARCH_LIMIT = 10;
 const POLL_ATTEMPTS = 40; // about a minute; Monid runs can take longer than one request
 
-export type RedditHit = { id: string; title: string; body: string; postedAt?: string };
+export type RedditHit = { id: string; title: string; body: string; author?: string; postedAt?: string };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
@@ -81,14 +81,22 @@ export async function monidRedditSearch(query: string, opts: {
   });
 }
 
+function authorHandle(value: unknown): string {
+  if (typeof value === "string") return value.trim();
+  if (isRecord(value)) return str(value.handle) || str(value.name);
+  return "";
+}
+
 function toHit(row: Record<string, unknown>): RedditHit | undefined {
   const id = str(row.url).match(/\/comments\/([a-z0-9]+)/i)?.[1] ?? str(row.id).replace(/^t3_/, "");
   if (!/^[a-z0-9]+$/i.test(id)) return;
   const posted = new Date(str(row.postedAt));
+  const author = authorHandle(row.author) || str(row.authorName) || str(row.username);
   return {
     id: id.toLowerCase(),
     title: str(row.title),
     body: str(row.text),
+    ...(author ? { author } : {}),
     ...(Number.isFinite(posted.getTime()) ? { postedAt: posted.toISOString() } : {}),
   };
 }

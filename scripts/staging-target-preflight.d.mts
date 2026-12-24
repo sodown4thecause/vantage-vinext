@@ -10,9 +10,34 @@ export function requireExplicitStagingTarget(
   env?: Record<string, string | undefined>,
 ): "staging";
 
-export function requireApprovalMarker(
-  env?: Record<string, string | undefined>,
+export function canonicalJson(value: unknown): string;
+
+export function computeApprovalToken(
+  headSha: string,
+  evaluatedConfig: unknown,
 ): string;
+
+export function requireApprovalMarker(
+  env: Record<string, string | undefined> | undefined,
+  expectedToken: string,
+): string;
+
+export function readGitState(root?: string): {
+  headSha: string;
+  dirty: boolean;
+};
+
+export function expectedStagingQueueTrigger(expected: {
+  queue: string;
+  dlq: string;
+}): {
+  type: "queue";
+  name: string;
+  maxBatchSize: number;
+  maxRetries: number;
+  maxConcurrency: number;
+  deadLetterQueue: string;
+};
 
 export function assertStagingWorkerShape(
   worker: {
@@ -26,8 +51,25 @@ export function assertStagingWorkerShape(
     }>;
     env?: Record<string, unknown>;
     exports?: Record<string, unknown>;
+    [key: string]: unknown;
   },
   expected: { worker: string; queue: string; dlq: string },
+): void;
+
+export function parseSecretsContent(
+  content: string,
+  label?: string,
+): Record<string, string>;
+
+export function loadSecretsFile(filePath: string): Record<string, string>;
+
+export function assertRequiredSecretKeys(
+  secrets: Record<string, string>,
+): string[];
+
+export function assertNoSecretEnvConflicts(
+  secrets: Record<string, string>,
+  env?: Record<string, string | undefined>,
 ): void;
 
 export function assertStagingUrlVars(
@@ -37,8 +79,14 @@ export function assertStagingUrlVars(
 
 export function parseDeployArgs(argv: string[]): {
   preflightOnly: boolean;
-  secretsFile?: string;
+  secretsFile: string | undefined;
 };
+
+export function formatResourceDelta(
+  worker: Record<string, unknown>,
+  args?: { secretsFile?: string },
+  secrets?: Record<string, string>,
+): string;
 
 export function main(argv?: string[]): Promise<void>;
 

@@ -1,4 +1,4 @@
-import { absoluteUrl } from "@/lib/site";
+import { absoluteUrl, isProductionSite } from "@/lib/site";
 
 /**
  * Candidate-private surfaces: API routes, the authenticated console and the
@@ -27,6 +27,16 @@ const AI_CRAWLERS = [
 
 /** robots.txt: one policy for everyone, one for named answer engines. */
 export function GET(): Response {
+  if (!isProductionSite()) {
+    return new Response(["User-agent: *", "Disallow: /", ""].join("\n"), {
+      headers: {
+        "content-type": "text/plain; charset=utf-8",
+        "cache-control": "no-store",
+        "x-robots-tag": "noindex, nofollow",
+      },
+    });
+  }
+
   const rules = [
     "User-agent: *",
     ...PRIVATE_PATHS.map((path) => `Disallow: ${path}`),

@@ -159,7 +159,7 @@ describe("public branding is ContextForDev, not the internal repo name", () => {
 
 describe("/robots.txt", () => {
   it("points crawlers at the sitemap and keeps private surfaces out", async () => {
-    process.env.NEXT_PUBLIC_APP_URL = "https://example.dev";
+    process.env.NEXT_PUBLIC_APP_URL = "https://contextfor.dev";
     const { GET } = await import("@/app/robots.txt/route");
 
     const res = GET();
@@ -167,7 +167,7 @@ describe("/robots.txt", () => {
     expect(res.headers.get("content-type")).toContain("text/plain");
     const body = await res.text();
 
-    expect(body).toContain("Sitemap: https://example.dev/sitemap.xml");
+    expect(body).toContain("Sitemap: https://contextfor.dev/sitemap.xml");
     expect(body).toContain("Disallow: /api/");
     expect(body).toContain("Disallow: /workspace");
     expect(body).toContain("Disallow: /auth/");
@@ -175,6 +175,7 @@ describe("/robots.txt", () => {
   });
 
   it("names answer-engine crawlers so public content stays citable", async () => {
+    process.env.NEXT_PUBLIC_APP_URL = "https://contextfor.dev";
     const { GET } = await import("@/app/robots.txt/route");
     const body = await (await GET()).text();
 
@@ -200,7 +201,7 @@ describe("/robots.txt", () => {
 
 describe("/sitemap.xml", () => {
   it("lists the public pages and published posts with absolute URLs", async () => {
-    process.env.NEXT_PUBLIC_APP_URL = "https://example.dev";
+    process.env.NEXT_PUBLIC_APP_URL = "https://contextfor.dev";
     const { GET } = await import("@/app/sitemap.xml/route");
 
     const res = GET();
@@ -209,15 +210,16 @@ describe("/sitemap.xml", () => {
     const xml = await res.text();
 
     expect(xml).toContain("<urlset");
-    expect(xml).toContain("<loc>https://example.dev/</loc>");
-    expect(xml).toContain("<loc>https://example.dev/blog</loc>");
-    expect(xml).toContain("<loc>https://example.dev/pricing</loc>");
-    expect(xml).toContain("<loc>https://example.dev/blog/fixture-post</loc>");
-    expect(xml).toContain("<loc>https://example.dev/blog/older-post</loc>");
+    expect(xml).toContain("<loc>https://contextfor.dev/</loc>");
+    expect(xml).toContain("<loc>https://contextfor.dev/blog</loc>");
+    expect(xml).toContain("<loc>https://contextfor.dev/pricing</loc>");
+    expect(xml).toContain("<loc>https://contextfor.dev/blog/fixture-post</loc>");
+    expect(xml).toContain("<loc>https://contextfor.dev/blog/older-post</loc>");
     expect(xml).toContain("<lastmod>2026-11-08</lastmod>");
   });
 
   it("keeps drafts, noindex pages and private surfaces out", async () => {
+    process.env.NEXT_PUBLIC_APP_URL = "https://contextfor.dev";
     const { GET } = await import("@/app/sitemap.xml/route");
     const xml = await (await GET()).text();
 
@@ -232,21 +234,21 @@ describe("/sitemap.xml", () => {
     // query or break the <loc> (cubic review). Encode the segment before
     // the existing XML escaping.
     posts[1] = { ...newer, slug: "weird slug?x=1" };
-    process.env.NEXT_PUBLIC_APP_URL = "https://example.dev";
+    process.env.NEXT_PUBLIC_APP_URL = "https://contextfor.dev";
     const { GET } = await import("@/app/sitemap.xml/route");
     const xml = await (await GET()).text();
 
-    expect(xml).toContain("<loc>https://example.dev/blog/weird%20slug%3Fx%3D1</loc>");
+    expect(xml).toContain("<loc>https://contextfor.dev/blog/weird%20slug%3Fx%3D1</loc>");
     expect(xml).not.toContain("?x=1");
   });
 
   it("strips any path/query from the configured origin so every <loc> stays a clean absolute URL", async () => {
-    process.env.NEXT_PUBLIC_APP_URL = "https://example.dev/promo?utm_a=1&b=2";
+    process.env.NEXT_PUBLIC_APP_URL = "https://contextfor.dev/promo?utm_a=1&b=2";
     const { GET } = await import("@/app/sitemap.xml/route");
     const xml = await (await GET()).text();
 
-    expect(xml).toContain("<loc>https://example.dev/</loc>");
-    expect(xml).toContain("<loc>https://example.dev/blog</loc>");
+    expect(xml).toContain("<loc>https://contextfor.dev/</loc>");
+    expect(xml).toContain("<loc>https://contextfor.dev/blog</loc>");
     // A configured origin with a query must never leak into a <loc> as a
     // string-suffix base (cubic review: absoluteUrl must never break).
     expect(xml).not.toContain("?utm_a=1");

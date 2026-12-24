@@ -8,6 +8,27 @@ import { isInvitedEmail, isInviteRequired } from "./invite";
 
 let instance: ReturnType<typeof createAuth> | undefined;
 
+const DEV_AUTH_SECRET = "dev-better-auth-secret-change-me";
+
+/**
+ * Production/staging must configure a real signing secret. Tests and local
+ * development keep the deterministic dev fallback; every other environment
+ * fails closed rather than silently signing sessions with a public literal.
+ */
+export function resolveAuthSecret(
+  env: Record<string, string | undefined> = process.env,
+): string {
+  const configured =
+    env.BETTER_AUTH_SECRET?.trim() || env.AUTH_SECRET?.trim();
+  if (configured) return configured;
+  if (env.NODE_ENV === "test" || env.NODE_ENV === "development") {
+    return DEV_AUTH_SECRET;
+  }
+  throw new Error(
+    "BETTER_AUTH_SECRET or AUTH_SECRET must be configured outside test/local development",
+  );
+}
+
 /**
  * The two OTP endpoints that can bring an account into existence. Gating the
  * send endpoint rejects before any code is emailed; gating the sign-in
@@ -19,6 +40,7 @@ const OTP_SIGN_IN_PATHS = new Set([
 ]);
 
 function createAuth() {
+  const secret = resolveAuthSecret();
   const db = getDb();
   return betterAuth({
     database: drizzleAdapter(db, {
@@ -30,10 +52,7 @@ function createAuth() {
         verification: schema.verification,
       },
     }),
-    secret:
-      process.env.BETTER_AUTH_SECRET?.trim() ||
-      process.env.AUTH_SECRET?.trim() ||
-      "dev-better-auth-secret-change-me",
+    secret,
     baseURL:
       process.env.BETTER_AUTH_URL?.trim() ||
       process.env.NEXT_PUBLIC_APP_URL?.trim() ||
