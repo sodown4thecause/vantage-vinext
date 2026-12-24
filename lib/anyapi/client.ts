@@ -54,12 +54,16 @@ export async function anyapiXSearch(query: string, opts: {
     const data = output && isRecord(output.data) ? output.data : undefined;
     const items = output?.found === false ? [] : data?.items;
     if (!Array.isArray(items) || !items.every(isRecord)) throw new Error(ANYAPI_SHAPE_ERROR);
-    const records = items.map(item => ({
-      ...item,
-      author: item.authorUsername,
-      ...(typeof item.createdUtc === "number" ? { createdAt: new Date(item.createdUtc * 1000).toISOString() } : {}),
-    }));
-    const costUsd = isRecord(payload) && typeof payload.costUsd === "number" ? payload.costUsd : undefined;
+    const records = items.map(item => {
+      const posted = new Date(typeof item.createdUtc === "number" ? item.createdUtc * 1000 : NaN);
+      return {
+        ...item,
+        author: item.authorUsername,
+        ...(Number.isFinite(posted.getTime()) ? { createdAt: posted.toISOString() } : {}),
+      };
+    });
+    const costUsd = isRecord(payload) && typeof payload.costUsd === "number"
+      && Number.isFinite(payload.costUsd) && payload.costUsd >= 0 ? payload.costUsd : undefined;
     return {
       value: { records, cursor: typeof data?.nextCursor === "string" ? data.nextCursor : null },
       ...(costUsd === undefined ? {} : { costUsd }),

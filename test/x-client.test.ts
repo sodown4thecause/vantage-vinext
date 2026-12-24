@@ -87,9 +87,13 @@ describe("X mapper (link validation + timestamp normalization + dedupe)", () => 
 describe("X provider ladder", () => {
   it("falls back to Alexandria when AnyAPI fails", async () => {
     const alex = fakeFetch(alexandriaPayload());
-    const fetchImpl = async (url: string, init?: RequestInit) => url.includes("getanyapi")
-      ? new Response("boom", { status: 500 }) : alex.fetchImpl(url, init);
+    const hosts: string[] = [];
+    const fetchImpl = async (url: string, init?: RequestInit) => {
+      hosts.push(new URL(url).hostname);
+      return url.includes("getanyapi") ? new Response("boom", { status: 500 }) : alex.fetchImpl(url, init);
+    };
     const { meta } = await fetchXPostsWithMeta({ env: { ...ANYAPI_ENV, ...FIRECRAWL_ENV }, fetchImpl });
+    expect(hosts).toEqual(["api.getanyapi.com", "api.firecrawl.dev"]);
     expect(meta).toEqual({ provider: "firecrawl_alexandria" });
   });
 

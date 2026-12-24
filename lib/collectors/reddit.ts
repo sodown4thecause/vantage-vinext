@@ -76,8 +76,14 @@ function isRedditPostUrl(url: string): boolean {
 /** Monid matches keywords loosely: keep a post only if every query word appears in it. */
 function mentionsQuery(query: string, text: string): boolean {
   const haystack = text.toLowerCase();
-  return query.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(word => word.length > 2)
-    .every(word => haystack.includes(word));
+  const words = query.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const terms = words.filter(word => word.length > 2);
+  return (terms.length ? terms : words).every(word => haystack.includes(word));
+}
+
+function epochIso(seconds: unknown): string | undefined {
+  const date = new Date(typeof seconds === "number" ? seconds * 1000 : NaN);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : undefined;
 }
 
 function candidate(
@@ -102,7 +108,7 @@ async function discover(
   const env = deps.env ?? process.env;
   const shared = {
     env,
-    context: { workspaceId: ctx.workspaceId, sourceKey: "reddit" },
+    context: { workspaceId: ctx.workspaceId, sourceKey: ctx.sourceId },
     ...(ctx.signal ? { signal: ctx.signal } : {}),
     ...(deps.gate ? { gate: deps.gate } : {}),
     ...(deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}),
@@ -127,7 +133,7 @@ async function discover(
         if (!/^[a-z0-9]+$/.test(id)) return [];
         const title = typeof row.title === "string" ? row.title.trim() : "";
         const body = typeof row.selftext === "string" ? row.selftext.trim() : "";
-        const postedAt = typeof row.created_utc === "number" ? new Date(row.created_utc * 1000).toISOString() : undefined;
+        const postedAt = epochIso(row.created_utc);
         return [candidate(id, title, body, postedAt, query, "firecrawl_alexandria")];
       });
     }]);
