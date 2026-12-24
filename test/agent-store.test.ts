@@ -9,7 +9,7 @@ const ranked = (): RankedConversation => ({
     text: "body",
     author: "solo_builder",
     postedAt: "2026-12-23T10:00:00.000Z",
-    provenance: { provider: "monid", sourceType: "reddit", mocked: false, query: "mcp server" },
+    provenance: { provider: "anyapi", sourceType: "reddit", mocked: false, query: "mcp server" },
   },
   operationId: "op-1",
   rankedAt: "2026-12-23T10:01:00.000Z",

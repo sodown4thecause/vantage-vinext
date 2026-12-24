@@ -21,7 +21,7 @@ describe("thread decisions", () => {
   it("shows the thread, its choices and what was chosen, and links only https", () => {
     const html = renderToStaticMarkup(createElement(ThreadCard, {
       thread: {
-        threadId: id, runId: id, rank: 1, url: "javascript:alert(1)", title: "Need first users", source: "monid",
+        threadId: id, runId: id, rank: 1, url: "javascript:alert(1)", title: "Need first users", source: "anyapi",
         excerpt: "body", postedAt: "2026-12-24T00:00:00.000Z", action: "skip",
         skipReason: "already-answered", replyText: null,
       },
@@ -39,7 +39,7 @@ describe("thread decisions", () => {
     const url = "https://www.reddit.com/comments/abc1/";
     const html = renderToStaticMarkup(createElement(ThreadCard, {
       thread: {
-        threadId: id, runId: id, rank: 1, url, title: "t", source: "monid", excerpt: "e",
+        threadId: id, runId: id, rank: 1, url, title: "t", source: "anyapi", excerpt: "e",
         postedAt: "2026-12-24T00:00:00.000Z", action: null, skipReason: null, replyText: null,
       },
       onChoose: () => {},

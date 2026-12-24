@@ -27,7 +27,7 @@ const item = (url: string): QueueItem => ({
       .map(name => [name, { score: 0.5, rationale: "because" }])) as QueueItem["score"]["signals"],
     overall: 0.5, draftable: true, scorerVersion: "five-signals/1.0.0",
   },
-  provider: "monid", mocked: false, excerpt: "body",
+  provider: "anyapi", mocked: false, excerpt: "body",
 });
 
 const execution = (queue: QueueItem[]): ScanExecution => ({

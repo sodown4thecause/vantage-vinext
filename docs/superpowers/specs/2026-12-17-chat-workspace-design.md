@@ -46,7 +46,7 @@ The first release is text only. Generative UI/visuals are deferred.
   loop runs on the existing vinext Worker routes behind a capability seam so it
   can move into agents later without changing the UI or tool contracts.
 - No autonomous posting, emailing, outreach, or community replies.
-- No live DataForSEO, Firecrawl, crawl4ai, TinyFish, or Monid calls in CI or
+- No live DataForSEO, Firecrawl, crawl4ai, TinyFish, or AnyAPI calls in CI or
   without a user-approved budget path.
 - No private case-study uploads, public-corpus scraping, ingestion service, or
   freshness ranking changes in v1. The existing evidence store and retrieval
