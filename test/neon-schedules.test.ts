@@ -96,23 +96,53 @@ describe("Neon scheduled functions", () => {
 
   it("pins the workspace on the server and rolls up the preceding UTC day without writes", async () => {
     sql.mockResolvedValue([{ runs: 4, done: 1, partial: 1, failed: 1, pending: 1, capped: 1,
-      read: "10", relevant: "5", picked: "2", recordedCostUsd: "0.000150" }]);
+      read: "10", relevant: "5", picked: "2", recordedCostUsd: "0.000150",
+      threadsSaved: 3, picksSaved: 5, decisionsRecorded: 2,
+      decisionsUse: 1, decisionsEdit: 0, decisionsNotForMe: 1, decisionsSkip: 0 }]);
     const run = () => stats.fetch(delivery("daily-client-zero"));
     const result = await (await run()).json();
     expect(result).toMatchObject({ day: "2026-12-31", runs: 4, done: 1, partial: 1, failed: 1,
-      pending: 1, capped: 1, read: "10", relevant: "5", picked: "2", recordedCostUsd: "0.000150" });
+      pending: 1, capped: 1, read: "10", relevant: "5", picked: "2", recordedCostUsd: "0.000150",
+      threadsSaved: 3, picksSaved: 5, decisionsRecorded: 2,
+      decisionsUse: 1, decisionsEdit: 0, decisionsNotForMe: 1, decisionsSkip: 0 });
     expect(await (await run()).json()).toEqual(result);
     const [parts, ...params] = sql.mock.calls[0];
-    expect(parts.join("?")).toMatch(/from scan_runs\s+where workspace_id = \?\s+and created_at >= \?::timestamptz\s+and created_at < \?/i);
-    expect(params).toEqual([workspace, "2026-12-31T00:00:00.000Z", "2027-01-01T00:00:00.000Z"]);
+    const query = parts.join("?");
+    expect(query).toMatch(/from scan_runs\s+cross join lateral\s*\([\s\S]*from thread_decisions[\s\S]*where workspace_id = \?\s+and updated_at >= \?::timestamptz\s+and updated_at < \?::timestamptz\s*\)\s*d\s+where workspace_id = \?\s+and created_at >= \?::timestamptz\s+and created_at < \?/i);
+    expect(query).toMatch(/from threads\s+where workspace_id = \?\s+and created_at >= \?::timestamptz\s+and created_at < \?::timestamptz/i);
+    expect(query).toMatch(/from scan_picks\s+where workspace_id = \?\s+and created_at >= \?::timestamptz\s+and created_at < \?::timestamptz/i);
+    expect(query).toMatch(/filter \(where action = 'use'\)/i);
+    expect(query).toMatch(/filter \(where action = 'edit'\)/i);
+    expect(query).toMatch(/filter \(where action = 'not_for_me'\)/i);
+    expect(query).toMatch(/filter \(where action = 'skip'\)/i);
+    expect(query).not.toMatch(/\b(insert|update|delete)\b/i);
+    const window = [workspace, "2026-12-31T00:00:00.000Z", "2027-01-01T00:00:00.000Z"];
+    expect(params).toEqual([...window, ...window, ...window, ...window]);
     expect(JSON.stringify([result, vi.mocked(console.info).mock.calls])).not.toContain(workspace);
   });
 
   it("distinguishes an empty day from zero spend", async () => {
     sql.mockResolvedValue([{ runs: 0, done: 0, partial: 0, failed: 0, pending: 0, capped: 0,
-      read: null, relevant: null, picked: null, recordedCostUsd: null }]);
+      read: null, relevant: null, picked: null, recordedCostUsd: null,
+      threadsSaved: 0, picksSaved: 0, decisionsRecorded: 0,
+      decisionsUse: 0, decisionsEdit: 0, decisionsNotForMe: 0, decisionsSkip: 0 }]);
     const result = await stats.fetch(delivery("daily-client-zero"));
-    expect(await result.json()).toMatchObject({ coverage: "no_runs", runs: 0, recordedCostUsd: null });
+    expect(await result.json()).toMatchObject({ coverage: "no_runs", runs: 0, recordedCostUsd: null,
+      threadsSaved: 0, picksSaved: 0, decisionsRecorded: 0,
+      decisionsUse: 0, decisionsEdit: 0, decisionsNotForMe: 0, decisionsSkip: 0 });
+  });
+
+  it("reports saved threads, picks and per-action decisions in the same UTC window", async () => {
+    sql.mockResolvedValue([{ runs: 1, done: 1, partial: 0, failed: 0, pending: 0, capped: 0,
+      read: "2", relevant: "1", picked: "1", recordedCostUsd: "0.000001",
+      threadsSaved: 7, picksSaved: 9, decisionsRecorded: 6,
+      decisionsUse: 2, decisionsEdit: 1, decisionsNotForMe: 2, decisionsSkip: 1 }]);
+    const response = await stats.fetch(delivery("daily-client-zero"));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ coverage: "complete",
+      threadsSaved: 7, picksSaved: 9, decisionsRecorded: 6,
+      decisionsUse: 2, decisionsEdit: 1, decisionsNotForMe: 2, decisionsSkip: 1 });
+    expect(sql).toHaveBeenCalledTimes(1);
   });
 
   it("fails closed on missing configuration or query failure without leaking errors", async () => {
