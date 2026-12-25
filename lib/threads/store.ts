@@ -1,8 +1,12 @@
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { scanPicks, scanRuns, threadDecisions, threads } from "@/lib/db/schema";
-import { applyHelpGate, parseGateProbabilities } from "@/lib/gate/active-learning";
+import {
+  applyHelpGate,
+  isGateUncertain,
+  parseGateProbabilities,
+} from "@/lib/gate/active-learning";
 import { loadActiveGateThresholds } from "@/lib/gate/thresholds";
 import { threadKey, type QueueItem } from "@/lib/jobs/queue";
 
@@ -86,9 +90,21 @@ export async function listLatestPicks(workspaceId: string) {
       return "x";
     }
   };
+  const startOfUtcDay = new Date();
+  startOfUtcDay.setUTCHours(0, 0, 0, 0);
+  const todayRows = await getDb()
+    .select({
+      runId: scanPicks.runId,
+      url: threads.url,
+      gateModel: scanPicks.gateModel,
+      gateRationale: scanPicks.gateRationale,
+    })
+    .from(scanPicks)
+    .innerJoin(threads, and(eq(threads.id, scanPicks.threadId), eq(threads.workspaceId, scanPicks.workspaceId)))
+    .where(and(eq(scanPicks.workspaceId, workspaceId), gte(scanPicks.createdAt, startOfUtcDay)));
   const thresholdCache = new Map<string, Awaited<ReturnType<typeof loadActiveGateThresholds>>>();
   const pending = new Map<string, { modelId: string; platform: string }>();
-  for (const row of rows) {
+  for (const row of [...rows, ...todayRows]) {
     if (!row.gateModel || !Object.keys(parseGateProbabilities(row.gateRationale)).length) continue;
     const platform = platformOf(row.url);
     const key = `${row.gateModel}\u0000${platform}`;
@@ -102,11 +118,18 @@ export async function listLatestPicks(workspaceId: string) {
       );
     }),
   );
+  const thresholdsFor = (row: { url: string; gateModel: string | null }) => {
+    const platform = platformOf(row.url);
+    return thresholdCache.get(`${row.gateModel ?? ""}\u0000${platform}`) ?? {};
+  };
+  const alreadyFlaggedToday = todayRows.filter(
+    (row) =>
+      row.runId !== latest.runId &&
+      isGateUncertain(parseGateProbabilities(row.gateRationale), thresholdsFor(row)),
+  ).length;
   const flagged = applyHelpGate(rows, {
-    thresholds: (row) => {
-      const platform = platformOf(row.url);
-      return thresholdCache.get(`${row.gateModel ?? ""}\u0000${platform}`) ?? {};
-    },
+    thresholds: thresholdsFor,
+    alreadyFlaggedToday,
   });
   // Strip the raw shadow rationale; the queue only learns the help-gate flag.
   return flagged.map(({ gateModel: _gateModel, gateRationale: _gateRationale, ...pick }) => pick);

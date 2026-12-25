@@ -39,18 +39,31 @@ export async function selectHybridContrastExemplars(
       ? createNeonGatewayEmbedder()
       : options.embedder;
   const targetEmbedding = embedder
-    ? await embedExemplarIfConfigured(targetEmbeddingText(target), embedder)
+    ? await embedExemplarIfConfigured(
+        targetEmbeddingText(target),
+        options.embedder === undefined ? undefined : embedder,
+        workspaceId,
+      )
     : null;
-  if (!memoryBackend() && targetEmbedding) {
+  const pool =
+    options.trainExemplars ?? (await getExemplarStore().learning(workspaceId));
+  if (!options.trainExemplars && !memoryBackend() && targetEmbedding) {
     const hybrid = await retrieveNeonHybridExemplars(workspaceId, target, {
       k,
       stage,
       targetEmbedding,
     });
-    if (hybrid) return hybrid;
+    if (hybrid && hybrid.length) {
+      // Merge lexical/fallback candidates so eligible unembedded exemplars are
+      // not silently dropped when only some rows have vectors.
+      const fallback = selectCompactContrastExemplars(target, pool, { k, stage });
+      const merged = [...hybrid];
+      for (const item of fallback) {
+        if (!merged.some((existing) => existing.id === item.id)) merged.push(item);
+      }
+      return merged.slice(0, k);
+    }
   }
-  const pool =
-    options.trainExemplars ?? (await getExemplarStore().learning(workspaceId));
   const embeddings = memoryBackend()
     ? getMemoryExemplarEmbeddings(workspaceId)
     : undefined;

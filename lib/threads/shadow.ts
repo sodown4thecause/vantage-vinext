@@ -49,8 +49,16 @@ export async function shadowJudgePicks(workspaceId: string, runId: string, deps:
   const shadowModelId = env.VANTAGE_GATE_SHADOW_MODEL?.trim() || ALTERNATE_DECISION_MODEL;
   const jev = createDecisionJudge({
     modelId: model,
-    shadowModelId,
     workspaceId,
+    runId,
+    stage: "gate",
+    ...(deps.decisionSink ? { sink: deps.decisionSink } : {}),
+    ...(deps.decide ? { decide: deps.decide } : {}),
+  });
+  const shadow = createDecisionJudge({
+    modelId: shadowModelId,
+    workspaceId,
+    runId,
     stage: "gate",
     ...(deps.decisionSink ? { sink: deps.decisionSink } : {}),
     ...(deps.decide ? { decide: deps.decide } : {}),
@@ -69,10 +77,24 @@ export async function shadowJudgePicks(workspaceId: string, runId: string, deps:
       },
       {
         mode: "shadow",
-        judge: (input) => cap.gate(
-          { context: { workspaceId, sourceKey: "gate" }, provider: "neon-gateway", action: "gate_judge", estimateUsd: JUDGE_ESTIMATE_USD },
-          async () => ({ value: await jev(input) }),
-        ),
+        judge: async (input) => {
+          const verdict = await cap.gate(
+            { context: { workspaceId, sourceKey: "gate" }, provider: "neon-gateway", action: "gate_judge", estimateUsd: JUDGE_ESTIMATE_USD },
+            async () => ({ value: await jev(input) }),
+          );
+          // Shadow model is gated separately so the daily call cap counts both.
+          if (shadowModelId !== model) {
+            try {
+              await cap.gate(
+                { context: { workspaceId, sourceKey: "gate-shadow" }, provider: "neon-gateway", action: "gate_judge_shadow", estimateUsd: JUDGE_ESTIMATE_USD },
+                async () => ({ value: await shadow(input) }),
+              );
+            } catch {
+              // A denied or failed shadow call never changes the primary verdict.
+            }
+          }
+          return verdict;
+        },
       },
     );
     // A capped call is not a verdict: leave the rest unjudged.

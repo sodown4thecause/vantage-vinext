@@ -6,6 +6,7 @@ CREATE TABLE "decision_calls" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"workspace_id" uuid,
 	"thread_key" text,
+	"run_id" uuid,
 	"stage" text NOT NULL,
 	"model_id" text NOT NULL,
 	"state_sha256" text NOT NULL,
@@ -27,6 +28,7 @@ CREATE INDEX "decision_calls_thread_idx" ON "decision_calls" USING btree ("works
 CREATE VIEW "decision_labels" AS
 SELECT dc."workspace_id",
        dc."thread_key",
+       dc."run_id",
        dc."model_id",
        CASE
          WHEN t."url" ILIKE '%ycombinator.com%' THEN 'hn'
@@ -52,4 +54,5 @@ JOIN "threads" t
 JOIN "thread_decisions" td
   ON td."workspace_id" = t."workspace_id"
  AND td."thread_id" = t."id"
+ AND td."run_id" = dc."run_id"
 WHERE dc."stage" = 'gate';

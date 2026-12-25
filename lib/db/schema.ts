@@ -516,6 +516,7 @@ export const decisionCalls = pgTable(
       onDelete: "cascade",
     }),
     threadKey: text("thread_key"),
+    runId: uuid("run_id"),
     stage: text("stage").notNull(),
     modelId: text("model_id").notNull(),
     stateSha256: text("state_sha256").notNull(),

@@ -31,6 +31,8 @@ export async function GET(req: Request, ctx: ItemContext): Promise<Response> {
     if (!run) return Response.json({ error: "not_found" }, { status: 404 });
     if (!run.preScreen) return Response.json({ preScreen: null });
     const { threshold, reviewOrder, threads } = run.preScreen;
+    // Blind scorers only get priority/status — never arm identities or the
+    // model's preferred arm, which would unblind the lift evaluation.
     return Response.json({
       preScreen: {
         threshold,
@@ -41,12 +43,6 @@ export async function GET(req: Request, ctx: ItemContext): Promise<Response> {
             {
               stable: thread.stable,
               needsHumanFirst: thread.needsHumanFirst,
-              pairs: thread.pairs.map((pair) => ({
-                arms: pair.arms,
-                agreed: pair.agreed,
-                stable: pair.stable,
-                winner: pair.winner,
-              })),
             },
           ]),
         ),

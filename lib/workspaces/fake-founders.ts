@@ -178,5 +178,5 @@ export function fakeWorkspaceSlug(slug: string): string {
 }
 
 export function fakeFounderEmail(slug: string): string {
-  return `fake-founder-${slug}@fake.contextfor.dev`;
+  return `fake-founder-${slug}@example.test`;
 }

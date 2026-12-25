@@ -36,7 +36,9 @@ export default scheduled("nightly-calibrate", async () => {
       from decision_labels
      where workspace_id = ${workspace}
        and positive is not null
+       and called_at >= now() - interval '90 days'
      order by called_at desc
+     limit 10000
   `) as GateCalibrationRow[];
   const report = calibrateDecisionLabels(rows, {
     targetPrecision: parseTargetPrecision(process.env.VANTAGE_GATE_TARGET_PRECISION),

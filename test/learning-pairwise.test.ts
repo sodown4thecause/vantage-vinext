@@ -176,15 +176,20 @@ describe("pairwise pre-screen (#198)", () => {
     expect(seenPairs).toHaveLength(4);
   });
 
-  it("returns the pre-screen on the eval run and exposes unstable threads first via the route", async () => {
-    const { engine, run } = await setupRun(positionBiasComparator("first"));
+  it("returns the pre-screen on the eval run, orders mixed stable/unstable threads and sanitizes the route", async () => {
+    const holdout = threadIdsOn("holdout", 2);
+    const unstable = holdout[0]!;
+    const mixed: PairwiseComparator = async (input) =>
+      input.threadId === unstable
+        ? { choice: "first", confidence: 0.9 }
+        : { choice: input.firstArm === "baseline" ? "first" : "second", confidence: 0.95 };
+    const { engine, run } = await setupRun(mixed);
+    const unstableKey = threadKey(COMMUNITY, unstable);
+    const stableKey = threadKey(COMMUNITY, holdout[1]!);
     expect(run.preScreen).toBeDefined();
-    expect(run.preScreen!.reviewOrder).toEqual(
-      run.preScreen!.reviewOrder.slice().sort((a, b) =>
-        Number(run.preScreen!.threads[b]!.needsHumanFirst) -
-        Number(run.preScreen!.threads[a]!.needsHumanFirst),
-      ),
-    );
+    expect(run.preScreen!.threads[unstableKey]).toMatchObject({ stable: false, needsHumanFirst: true });
+    expect(run.preScreen!.threads[stableKey]).toMatchObject({ stable: true, needsHumanFirst: false });
+    expect(run.preScreen!.reviewOrder).toEqual([unstableKey, stableKey]);
     expect((await engine.getEval(WORKSPACE, run.id))?.preScreen?.reviewOrder).toEqual(
       run.preScreen!.reviewOrder,
     );
@@ -199,23 +204,36 @@ describe("pairwise pre-screen (#198)", () => {
     const body = (await res.json()) as {
       preScreen: { reviewOrder: string[] };
     };
-    expect(body.preScreen.reviewOrder).toEqual(run.preScreen!.reviewOrder);
+    expect(body.preScreen.reviewOrder).toEqual([unstableKey, stableKey]);
     const serialized = JSON.stringify(body);
-    expect(serialized).not.toContain("baselineText");
+    expect(serialized).not.toContain("baseline");
+    expect(serialized).not.toContain("proposed_skill");
+    expect(serialized).not.toContain("winner");
     expect(serialized).not.toContain("cite the rollback section");
   });
 
-  it("never lets the model verdict promote without human approval and blind lift", async () => {
+  it("never lets the model verdict satisfy the promotion gate without human approval and blind lift", async () => {
     const { engine, proposal, run } = await setupRun(armWinsComparator("proposed_skill"));
     expect(run.preScreen).toBeDefined();
+    await engine.decide(WORKSPACE, proposal.id, "approve", "liam");
+    for (const thread of run.threads) {
+      const key = threadKey(thread.community, thread.threadId);
+      const order = run.orders[key]!;
+      const baselineLabel = (["A", "B", "C"] as const)[order.indexOf("baseline")]!;
+      await engine.score(WORKSPACE, run.id, {
+        community: thread.community,
+        threadId: thread.threadId,
+        preferred: baselineLabel,
+        actor: "human",
+      });
+    }
+    const summary = await engine.summary(WORKSPACE, run.id);
+    expect(summary.liftPp.proposed_skill).toBeLessThan(0);
+    expect(summary.gate.ok).toBe(false);
+    expect(summary.gate.reasons).toContain("lift_below_target");
     await expect(engine.promote(WORKSPACE, proposal.id, "liam")).rejects.toMatchObject({
       code: "gate_failed",
     });
-    const summary = await engine.summary(WORKSPACE, run.id);
-    expect(summary.gate.ok).toBe(false);
-    expect(summary.gate.reasons).toEqual(
-      expect.arrayContaining(["not_approved", "incomplete_scoring"]),
-    );
   });
 
   it("logs model-vs-human agreement on decision_calls (stage pairwise)", async () => {

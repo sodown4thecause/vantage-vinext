@@ -50,7 +50,7 @@ const QUESTION = /\?(?=\s|$|["'”’)\]`])/;
  */
 export function signalText(body: string): string {
   return body
-    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/```[\s\S]*?(?:```|$)/g, " ")
     .replace(/`[^`\n]*`/g, " ")
     .split(/\r?\n/)
     .filter(line => !/^\s*>/.test(line))

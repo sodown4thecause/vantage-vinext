@@ -349,15 +349,6 @@ export const neonLearningEngine: LearningEngine = {
       (view) => view.source.community === proposal.community,
     );
     const harness = buildEvalHarness({ seed, proposal, threads, train });
-    const comparator = input.comparator ?? defaultPairwiseComparator(workspaceId);
-    const preScreen = comparator
-      ? await preScreenEvalRun({
-          seed,
-          threads,
-          candidates: harness.candidates,
-          comparator,
-        })
-      : undefined;
     const [row] = await getDb()
       .insert(learningEvalRuns)
       .values({
@@ -371,6 +362,15 @@ export const neonLearningEngine: LearningEngine = {
       })
       .returning();
     if (!row) throw new Error("learning eval run insert returned no row");
+    const comparator = input.comparator ?? defaultPairwiseComparator(workspaceId);
+    const preScreen = comparator
+      ? await preScreenEvalRun({
+          seed,
+          threads,
+          candidates: harness.candidates,
+          comparator,
+        })
+      : undefined;
     if (preScreen) {
       try {
         await getDb()

@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import drift from "../functions/learningdrift";
-import config from "../neon";
 
 const sql = vi.hoisted(() => vi.fn());
 vi.mock("@neondatabase/serverless", () => ({ neon: () => sql }));
@@ -59,7 +58,10 @@ afterEach(() => {
 });
 
 describe("weekly learning drift report (#201)", () => {
-  it("wires a weekly schedule in Neon config", () => {
+  it("wires a weekly schedule in Neon config behind the learning-schedules flag", async () => {
+    vi.stubEnv("VANTAGE_LEARNING_SCHEDULES", "on");
+    vi.resetModules();
+    const { default: config } = await import("../neon");
     expect(config.triggers).toMatchObject({
       "weekly-learning-drift": {
         type: "schedule",

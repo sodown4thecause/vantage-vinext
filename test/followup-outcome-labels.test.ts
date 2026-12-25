@@ -97,6 +97,7 @@ describe("outcome labels beside the regex watcher (#199)", () => {
     for (const body of [
       "> That fixed it, thank you!\n\nStill reading.",
       "```\nit doesn't work\n```",
+      "```\nit doesn't work", // unterminated fence
       "Use `it doesn't work` as the error text.",
       "> I disagree, the limit is 100.",
     ]) {

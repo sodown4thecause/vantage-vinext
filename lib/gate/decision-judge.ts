@@ -50,6 +50,8 @@ export type DecisionJudgeOptions = {
   modelId?: string;
   /** Workspace scope for decision-call logging and stored thresholds. */
   workspaceId?: string;
+  /** Scan run id for run-specific decision_labels joins. */
+  runId?: string;
   /** Logging stage; the residual abstention judge is "gate". */
   stage?: DecisionCallStage;
   /** Injectable decision-call sink for tests. */
@@ -205,34 +207,31 @@ export function createDecisionJudge(
       };
     }
     const modelId = resolveDecisionModelId(options.modelId);
-    let thresholds: ResolvedGateThresholds;
-    if (options.threshold !== undefined) {
-      const value = resolveThreshold(options.threshold);
-      thresholds = resolveGateThresholds({
-        alreadyAnswered: value,
-        liveOpening: value,
-        founderCanAdd: value,
-        concreteEvidence: value,
-      });
-    } else if (options.thresholds) {
-      thresholds = resolveGateThresholds(options.thresholds);
-    } else {
+    const thresholdsFor = async (targetModelId: string): Promise<ResolvedGateThresholds> => {
+      if (options.threshold !== undefined) {
+        const value = resolveThreshold(options.threshold);
+        return resolveGateThresholds({
+          alreadyAnswered: value,
+          liveOpening: value,
+          founderCanAdd: value,
+          concreteEvidence: value,
+        });
+      }
+      if (options.thresholds) return resolveGateThresholds(options.thresholds);
       const stored = await loadThresholds({
         ...(options.workspaceId ? { workspaceId: options.workspaceId } : {}),
-        modelId,
+        modelId: targetModelId,
         platform: input.platform,
       });
-      thresholds = resolveGateThresholds(stored);
-    }
-    const loggedThreshold =
-      options.threshold !== undefined ? thresholds.alreadyAnswered : DEFAULT_GATE_THRESHOLD;
-    const questions = buildDecisionJudgeQuestions();
-    const state = buildDecisionJudgeState(input);
-    const call = {
+      return resolveGateThresholds(stored);
+    };
+    const callFor = (thresholds: ResolvedGateThresholds) => ({
       workspaceId: options.workspaceId ?? null,
       threadKey: input.threadId,
+      runId: options.runId ?? null,
       stage: options.stage ?? "gate",
-      threshold: loggedThreshold,
+      threshold:
+        options.threshold !== undefined ? thresholds.alreadyAnswered : DEFAULT_GATE_THRESHOLD,
       verdict: (answers: Record<string, DecisionAnswer>) => {
         try {
           const probabilities = {
@@ -250,7 +249,11 @@ export function createDecisionJudge(
         }
       },
       ...(options.sink ? { sink: options.sink } : {}),
-    };
+    });
+    const thresholds = await thresholdsFor(modelId);
+    const questions = buildDecisionJudgeQuestions();
+    const state = buildDecisionJudgeState(input);
+    const call = callFor(thresholds);
     let result;
     try {
       result = await decide({
@@ -277,16 +280,17 @@ export function createDecisionJudge(
       ),
     };
     const verdict = verdictFromProbabilities(probabilities, thresholds);
-    // Shadow alternate model (e.g. OpenJev) logs alongside the primary; a
-    // shadow failure never changes the primary verdict.
+    // Shadow alternate model (e.g. OpenJev) logs alongside the primary with
+    // its own thresholds; a shadow failure never changes the primary verdict.
     const shadowModelId = options.shadowModelId?.trim();
     if (shadowModelId && shadowModelId !== modelId) {
       try {
+        const shadowThresholds = await thresholdsFor(shadowModelId);
         await decide({
           modelId: shadowModelId,
           state,
           questions,
-          call,
+          call: callFor(shadowThresholds),
         });
       } catch {
         // Shadow-only: ignore failures.

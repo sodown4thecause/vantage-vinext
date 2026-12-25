@@ -95,6 +95,7 @@ export async function decideQuestions({
       {
         workspaceId: call?.workspaceId ?? null,
         threadKey: call?.threadKey ?? null,
+        runId: call?.runId ?? null,
         stage: call?.stage ?? "other",
         modelId: resolvedModelId,
         stateSha256: await hashDecisionState(state),
@@ -193,6 +194,7 @@ export async function decideChoiceDetailed({
       {
         workspaceId: call?.workspaceId ?? null,
         threadKey: call?.threadKey ?? null,
+        runId: call?.runId ?? null,
         stage: call?.stage ?? "other",
         modelId: resolvedModelId,
         stateSha256: await hashDecisionState(state),

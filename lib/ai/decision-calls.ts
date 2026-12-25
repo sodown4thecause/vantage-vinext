@@ -25,6 +25,7 @@ export type DecisionCallProbabilities = Record<
 export type DecisionCallRecord = {
   workspaceId?: string | null;
   threadKey?: string | null;
+  runId?: string | null;
   stage: DecisionCallStage;
   modelId: string;
   stateSha256: string;
@@ -95,6 +96,7 @@ export type DecisionVerdictResolver =
 export type DecisionCallContext = {
   workspaceId?: string | null;
   threadKey?: string | null;
+  runId?: string | null;
   stage?: DecisionCallStage;
   threshold?: number | null;
   verdict?: DecisionVerdictResolver;
@@ -127,6 +129,7 @@ async function defaultDecisionCallSink(record: DecisionCallRecord): Promise<void
     .values({
       workspaceId: record.workspaceId ?? null,
       threadKey: record.threadKey ?? null,
+      runId: record.runId ?? null,
       stage: record.stage,
       modelId: record.modelId,
       stateSha256: record.stateSha256,

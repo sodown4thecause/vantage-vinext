@@ -1,3 +1,5 @@
+import type { AdapterEnv } from "@/lib/env";
+import { createDailyCapGate } from "@/lib/jobs/spend-cap";
 import type { ExemplarView } from "./types";
 
 /**
@@ -7,6 +9,8 @@ import type { ExemplarView } from "./types";
  */
 export const EXEMPLAR_EMBEDDING_MODEL = "qwen3-embedding-0-6b";
 export const EXEMPLAR_EMBEDDING_DIMENSIONS = 1024;
+/** Small reservation for one embedding call; still counted by the daily cap. */
+export const EXEMPLAR_EMBEDDING_ESTIMATE_USD = 0.0001;
 
 export type ExemplarEmbedder = (text: string) => Promise<number[]>;
 
@@ -64,14 +68,42 @@ export function createNeonGatewayEmbedder(
   };
 }
 
-/** Best-effort: missing gateway env or a provider error leaves the row unembedded. */
+/**
+ * Default embedder routed through the workspace daily spend gate. Custom
+ * embedders injected by tests bypass the provider call entirely.
+ */
+export function createGatedExemplarEmbedder(
+  workspaceId: string | undefined,
+  env: Record<string, string | undefined> = process.env,
+): ExemplarEmbedder | null {
+  if (!workspaceId) return null;
+  const raw = createNeonGatewayEmbedder(env);
+  if (!raw) return null;
+  const cap = createDailyCapGate(workspaceId, env as AdapterEnv);
+  return async (text: string) =>
+    cap.gate(
+      {
+        context: { workspaceId, sourceKey: "exemplar_embedding" },
+        provider: "neon-gateway",
+        action: "exemplar_embedding",
+        estimateUsd: EXEMPLAR_EMBEDDING_ESTIMATE_USD,
+      },
+      async () => ({ value: await raw(text) }),
+    );
+}
+
+/** Best-effort: missing gateway env, spend denial or provider error leaves the row unembedded. */
 export async function embedExemplarIfConfigured(
   text: string,
   embedder?: ExemplarEmbedder | null,
+  workspaceId?: string,
 ): Promise<number[] | null> {
   if (!text.trim()) return null;
   try {
-    const fn = embedder === undefined ? createNeonGatewayEmbedder() : embedder;
+    const fn =
+      embedder === undefined
+        ? createGatedExemplarEmbedder(workspaceId)
+        : embedder;
     if (!fn) return null;
     const vector = await fn(text);
     if (

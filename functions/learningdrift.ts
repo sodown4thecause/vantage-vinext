@@ -57,6 +57,7 @@ export default scheduled(
          and called_at >= ${start}::timestamptz
          and called_at < ${end}::timestamptz
        order by called_at desc
+       limit 10000
     `) as GateCalibrationRow[];
     const activeThresholds = await sql`
       select model_id as "modelId",

@@ -29,7 +29,7 @@ export function parseGateProbabilities(
   const out: GateProbabilities = {};
   if (!rationale) return out;
   for (const question of GATE_QUESTION_IDS) {
-    const match = new RegExp(`\\b${question}=([0-9]*\\.?[0-9]+)`).exec(rationale);
+    const match = new RegExp(`${question}=([0-9]*\\.?[0-9]+)`).exec(rationale);
     if (!match) continue;
     const value = Number(match[1]);
     if (Number.isFinite(value) && value >= 0 && value <= 1) out[question] = value;

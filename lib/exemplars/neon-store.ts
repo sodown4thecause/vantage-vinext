@@ -103,7 +103,12 @@ async function persistEmbedding(
   id: string,
   view: ExemplarView,
 ): Promise<void> {
-  const vector = await embedExemplarIfConfigured(exemplarEmbeddingText(view));
+  if (!eligibleForLearning(view)) return;
+  const vector = await embedExemplarIfConfigured(
+    exemplarEmbeddingText(view),
+    undefined,
+    workspaceId,
+  );
   if (!vector) return;
   const literal = `[${vector.join(",")}]`;
   try {
@@ -221,7 +226,8 @@ export async function retrieveNeonHybridExemplars(
                case when lower(e.community) = lower(${target.community}) then 2.0 else 0.0 end as community_bonus,
                1 - (e.embedding <=> ${vector}::halfvec) as vector_score,
                ts_rank(
-                 to_tsvector('english', coalesce(e.excerpt, '') || ' ' || coalesce(e.why, '') || ' ' || coalesce(array_to_string(e.tags, ' '), '')),
+                 to_tsvector('english', coalesce(e.excerpt, '') || ' ' || coalesce(e.why, ''))
+                   || jsonb_to_tsvector('english', e.tags, '["string"]'),
                  plainto_tsquery('english', ${queryText})
                ) as lexical_score
           from exemplars e

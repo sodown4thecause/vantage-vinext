@@ -1,5 +1,7 @@
 import { emitDecisionCall, hashDecisionState } from "@/lib/ai/decision-calls";
 import type { DecisionCallSink } from "@/lib/ai/decision-calls";
+import type { AdapterEnv } from "@/lib/env";
+import { createDailyCapGate } from "@/lib/jobs/spend-cap";
 
 import {
   buildOutcomeState,
@@ -32,6 +34,38 @@ export function outcomeShadowEnabled(
   );
 }
 
+export const OUTCOME_LABEL_ESTIMATE_USD = 0.001;
+
+async function wasOutcomeLabelled(
+  workspaceId: string,
+  threadKey: string,
+  stateSha256: string,
+): Promise<boolean> {
+  try {
+    const { hasDatabaseUrl, getDb } = await import("@/lib/db/client");
+    if (!hasDatabaseUrl()) return false;
+    const { decisionCalls } = await import("@/lib/db/schema");
+    const { and, eq, ne } = await import("drizzle-orm");
+    const rows = await getDb()
+      .select({ id: decisionCalls.id })
+      .from(decisionCalls)
+      .where(
+        and(
+          eq(decisionCalls.workspaceId, workspaceId),
+          eq(decisionCalls.threadKey, threadKey),
+          eq(decisionCalls.stateSha256, stateSha256),
+          eq(decisionCalls.stage, "outcome"),
+          ne(decisionCalls.modelId, OUTCOME_REGEX_MODEL_ID),
+        ),
+      )
+      .limit(1);
+    return rows.length > 0;
+  } catch {
+    // Pending migration 0014 may not be applied yet; do not block the shadow run.
+    return false;
+  }
+}
+
 export type OutcomeShadowResult = {
   evaluated: number;
   regexLogged: number;
@@ -50,26 +84,43 @@ export async function runOutcomeShadow(input: {
   const empty: OutcomeShadowResult = { evaluated: 0, regexLogged: 0, modelLogged: 0 };
   if (followUpWatchStatus(input.watch, input.now) !== "active") return empty;
   const env = input.env ?? process.env;
-  const labeller =
-    input.labeller !== undefined
-      ? input.labeller
-      : outcomeShadowEnabled(env)
-        ? createOutcomeLabeller({
-            workspaceId: input.workspaceId,
-            ...(input.sink ? { sink: input.sink } : {}),
-          })
-        : null;
+  let labeller = input.labeller;
+  if (labeller === undefined) {
+    if (!outcomeShadowEnabled(env)) return empty;
+    const base = createOutcomeLabeller({
+      workspaceId: input.workspaceId,
+      ...(input.sink ? { sink: input.sink } : {}),
+    });
+    const cap = createDailyCapGate(input.workspaceId, env as AdapterEnv);
+    labeller = async (reply, context) =>
+      cap.gate(
+        {
+          context: { workspaceId: input.workspaceId, sourceKey: "outcome_label" },
+          provider: "neon-gateway",
+          action: "outcome_label",
+          estimateUsd: OUTCOME_LABEL_ESTIMATE_USD,
+        },
+        async () => ({ value: await base(reply, context) }),
+      );
+  }
   if (!labeller) return empty;
   const postedAt = Date.parse(input.watch.postedAt);
   let evaluated = 0;
   let regexLogged = 0;
   let modelLogged = 0;
+  const seen = new Set<string>();
   for (const reply of input.replies) {
     if (reply.authorIsFounder) continue;
     if (!inScopeFollowUpReply(input.watch, reply, postedAt, input.now)) continue;
+    const stateSha256 = await hashDecisionState(buildOutcomeState(reply));
+    const identity = `${input.watch.threadPermalink}\u0000${stateSha256}`;
+    if (seen.has(identity)) continue;
+    seen.add(identity);
+    if (await wasOutcomeLabelled(input.workspaceId, input.watch.threadPermalink, stateSha256)) {
+      continue;
+    }
     evaluated += 1;
     const regex = regexOutcomeLabels(reply);
-    const stateSha256 = await hashDecisionState(buildOutcomeState(reply));
     const logged = await emitDecisionCall(
       {
         workspaceId: input.workspaceId,

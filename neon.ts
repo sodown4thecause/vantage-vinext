@@ -1,5 +1,9 @@
 import { defineConfig } from "@neon/config/v1";
 
+// Learning-loop schedules depend on pending migrations 0014-0015; enable them
+// only after those tables/views exist on the target branch.
+const learningSchedules = process.env.VANTAGE_LEARNING_SCHEDULES === "on";
+
 export default defineConfig({
   auth: false,
   aiGateway: true,
@@ -31,15 +35,19 @@ export default defineConfig({
     "nightly-eval": {
       type: "schedule", function: "evalreplay", functionPath: "/run", cron: "10 0 * * *",
     },
-    "nightly-calibrate": {
-      type: "schedule", function: "calibrate", functionPath: "/run", cron: "15 0 * * *",
-    },
     "daily-client-zero": {
       type: "schedule", function: "clientzerostats", functionPath: "/run", cron: "20 0 * * *",
     },
-    "weekly-learning-drift": {
-      type: "schedule", function: "learningdrift", functionPath: "/run", cron: "30 0 * * 1",
-    },
+    ...(learningSchedules
+      ? {
+          "nightly-calibrate": {
+            type: "schedule", function: "calibrate", functionPath: "/run", cron: "15 0 * * *",
+          },
+          "weekly-learning-drift": {
+            type: "schedule", function: "learningdrift", functionPath: "/run", cron: "30 0 * * 1",
+          },
+        }
+      : {}),
   },
   // Branch policy: per-branch tuning
   branch: (branch) => {

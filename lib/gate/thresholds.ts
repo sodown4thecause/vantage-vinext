@@ -91,28 +91,32 @@ export function calibrateThreshold(
   if (samples.length < minN) {
     return { threshold: fallback, sampleSize: samples.length, brier, stored: false };
   }
-  const candidates = [...new Set(samples.map((sample) => sample.passProbability))].sort(
-    (a, b) => a - b,
+  // Linear after one sort: candidates ascend, so the first threshold meeting
+  // precision has the largest predicted set (most recall).
+  const sorted = [...samples].sort(
+    (a, b) => a.passProbability - b.passProbability,
   );
-  let best: { threshold: number; predicted: number } | null = null;
-  for (const threshold of candidates) {
-    const predicted = samples.filter((sample) => sample.passProbability >= threshold);
-    if (!predicted.length) continue;
-    const truePositive = predicted.filter((sample) => sample.positive).length;
-    const precision = truePositive / predicted.length;
-    if (precision + 1e-12 < targetPrecision) continue;
-    if (
-      !best ||
-      predicted.length > best.predicted ||
-      (predicted.length === best.predicted && threshold > best.threshold)
-    ) {
-      best = { threshold, predicted: predicted.length };
+  const totalPositive = sorted.filter((sample) => sample.positive).length;
+  let positiveBefore = 0;
+  let i = 0;
+  while (i < sorted.length) {
+    const threshold = sorted[i]!.passProbability;
+    let j = i;
+    let groupPositive = 0;
+    while (j < sorted.length && sorted[j]!.passProbability === threshold) {
+      if (sorted[j]!.positive) groupPositive += 1;
+      j += 1;
     }
+    const predicted = sorted.length - i;
+    const truePositive = totalPositive - positiveBefore;
+    const precision = truePositive / predicted;
+    if (precision + 1e-12 >= targetPrecision) {
+      return { threshold, sampleSize: samples.length, brier, stored: true };
+    }
+    positiveBefore += groupPositive;
+    i = j;
   }
-  if (!best) {
-    return { threshold: fallback, sampleSize: samples.length, brier, stored: false };
-  }
-  return { threshold: best.threshold, sampleSize: samples.length, brier, stored: true };
+  return { threshold: fallback, sampleSize: samples.length, brier, stored: false };
 }
 
 export type GateCalibrationRow = {
@@ -210,11 +214,18 @@ export function calibrateDecisionLabels(
         });
       }
       const result = calibrateThreshold(samples, { targetPrecision, minN });
+      // alreadyAnswered was calibrated on the pass scale (1 - p); convert the
+      // cutoff back to the raw probability the runtime judge compares against.
+      const threshold =
+        question === "alreadyAnswered" && result.stored
+          ? Math.min(1, 1 - result.threshold + 1e-6)
+          : result.threshold;
       thresholds.push({
         modelId: group.modelId,
         platform: group.platform,
         question,
         ...result,
+        threshold,
       });
     }
   }

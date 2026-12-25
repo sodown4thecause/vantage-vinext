@@ -206,8 +206,14 @@ export const memoryExemplarStore: ExemplarStore = {
     }
     const view = createExemplarView(input, canonical);
     exemplars.set(workspaceId, [view, ...rows(workspaceId)]);
-    const embedding = await embedExemplarIfConfigured(exemplarEmbeddingText(view));
-    if (embedding) setMemoryExemplarEmbedding(workspaceId, view.id, embedding);
+    if (eligibleForLearning(view)) {
+      const embedding = await embedExemplarIfConfigured(
+        exemplarEmbeddingText(view),
+        undefined,
+        workspaceId,
+      );
+      if (embedding) setMemoryExemplarEmbedding(workspaceId, view.id, embedding);
+    }
     return structuredClone(view);
   },
 

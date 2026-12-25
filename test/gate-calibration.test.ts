@@ -9,7 +9,6 @@ import {
 } from "@/lib/gate/thresholds";
 import { createDecisionJudge } from "@/lib/gate/decision-judge";
 import calibrate from "../functions/calibrate";
-import config from "../neon";
 
 const sql = vi.hoisted(() => vi.fn());
 vi.mock("@neondatabase/serverless", () => ({ neon: () => sql }));
@@ -170,11 +169,18 @@ describe("gate calibration (#196)", () => {
     expect(seen).toEqual(["typesafeai-jev-1-14-0", "openjev-qwen35-4b"]);
   });
 
-  it("wires nightly-calibrate after evalreplay and returns a counts-only report", async () => {
+  it("wires nightly-calibrate behind the learning-schedules flag and returns a counts-only report", async () => {
+    vi.stubEnv("VANTAGE_LEARNING_SCHEDULES", "on");
+    vi.resetModules();
+    const { default: config } = await import("../neon");
     expect(config.triggers).toMatchObject({
       "nightly-eval": { function: "evalreplay", cron: "10 0 * * *" },
       "nightly-calibrate": { function: "calibrate", functionPath: "/run", cron: "15 0 * * *" },
     });
+    vi.stubEnv("VANTAGE_LEARNING_SCHEDULES", "");
+    vi.resetModules();
+    const { default: disabled } = await import("../neon");
+    expect(disabled.triggers).not.toHaveProperty("nightly-calibrate");
     vi.stubEnv("VANTAGE_GATE_MIN_N", "1");
     const row = {
       threadKey: "t1",
@@ -203,8 +209,38 @@ describe("gate calibration (#196)", () => {
     });
     expect(report.thresholds.length).toBe(4);
     expect(JSON.stringify(report)).not.toContain("liveOpening\":0.9,\"verdict");
-    expect(sql.mock.calls.length).toBeGreaterThan(1);
-    expect(sql.mock.calls.some((call) => String(call[0]?.join?.("?") ?? "").includes("gate_thresholds"))).toBe(true);
+    // One select + four INSERT INTO gate_thresholds writes with values.
+    expect(sql.mock.calls).toHaveLength(5);
+    const writes = sql.mock.calls.slice(1);
+    for (const call of writes) {
+      expect(String(call[0]?.join?.("?") ?? "")).toMatch(/insert into gate_thresholds/i);
+    }
+    const writeParams = writes.flatMap((call) => call.slice(1));
+    expect(writeParams).toContain("alreadyAnswered");
+    expect(writeParams).toContain("liveOpening");
+  });
+
+  it("stores the alreadyAnswered cutoff on the raw probability scale", () => {
+    const rows = Array.from({ length: 60 }, (_, i) => ({
+      threadKey: `t-${i}`,
+      platform: "reddit",
+      modelId: "typesafeai-jev-1-14-0",
+      probabilities: {
+        alreadyAnswered: i < 40 ? 0.1 : 0.2,
+        liveOpening: 0.9,
+        founderCanAdd: 0.9,
+        concreteEvidence: 0.9,
+      },
+      verdict: "surface",
+      positive: i < 40,
+      skipReason: i < 40 ? null : "already-answered",
+      calledAt: "2027-01-01T00:00:00Z",
+    }));
+    const report = calibrateDecisionLabels(rows, { minN: 10, targetPrecision: 0.9 });
+    const already = report.thresholds.find((t) => t.question === "alreadyAnswered");
+    // Positive rows have raw 0.1; runtime skips when raw >= threshold.
+    expect(already?.threshold).toBeGreaterThan(0.1);
+    expect(already?.threshold).toBeLessThan(0.2);
   });
 
   it("ships the pinned gate_thresholds migration", () => {
