@@ -1,33 +1,135 @@
 ---
-title: "How we used the site to find our first users"
-description: "Client zero is us. This placeholder becomes the real story once our own workspace finishes its first live campaign."
-date: "2026-11-08"
+title: "Client zero: teaching an AI agent when not to market our product"
+description: "What 1,154 developer discussions of AI-assisted work taught us about reply quality, the five diagnostic checks we adapted, and how we are testing ContextForDev on ourselves."
+date: "2026-12-18"
 author: "ContextForDev"
-tags: ["client-zero", "building-in-public"]
+tags: ["client-zero", "building-in-public", "evals"]
 draft: false
 ---
 
-This post is a placeholder for the client-zero story: the first thing we will
-publish once the ContextForDev workspace has run its own first campaign. We are
-client zero — the site is pointing at its own launch, under exactly the same
-budgets and approval rules any customer would get.
+Most tools that monitor developer communities optimise for volume: more threads
+matched, more drafts generated, more mentions pushed out the door. Developers
+feel the other side of that incentive immediately—generic replies that miss
+constraints, stale advice stated with confidence, and thinly veiled pitches
+that waste a reader's time.
 
-When the campaign is done, this space will cover:
+We are running ContextForDev on our own launch as Client Zero under a different
+hypothesis: the hard part is not writing another reply, it is knowing **when to
+stay quiet** and refusing to ship a claim you cannot back up with verifiable
+evidence.
 
-- **Where we looked.** Which public conversations the workspace surfaced —
-  the forums and threads where developers were already asking for something
-  like ContextForDev — and which sources actually produced useful threads.
-- **What rose to the top.** How the morning digest ranked those conversations,
-  which signals (fit, intent, evidence, momentum, timing) mattered in practice,
-  and where the ranking was wrong.
-- **The replies we sent.** Which grounded drafts we adapted and posted
-  ourselves, in our own voice — ContextForDev drafts, a human posts — and what
-  happened next.
-- **The first users.** Which conversations turned into signups, with real
-  numbers and quotes, and what we would do differently.
+## What we learned from *"An Endless Stream of AI Slop"*
 
-No invented metrics, no launch-day victory lap written in advance. Once the
-workspace is live and the first campaign has something to report, this draft
-goes back through the normal content pipeline — draft agent, knowledge-base
-grounding, humanizer pass — and we replace every section above with what
-actually happened.
+To sharpen our internal review criteria before running a 28-day Client Zero
+evaluation, we studied the supplementary codebook from Sebastian Baltes, Marc
+Cheong, and Christoph Treude's research, *"An Endless Stream of AI Slop": How
+Developers Discuss the Burden of AI-Assisted Software Development*
+([doi:10.5281/zenodo.20633643](https://doi.org/10.5281/zenodo.20633643),
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
+
+The researchers analysed **1,154 Reddit and Hacker News posts** and developed a
+**15-code classification system** capturing the real costs developers describe
+when low-effort, AI-assisted output floods technical spaces—review friction,
+declining information quality, hidden verification burden, and erosion of trust.
+
+Reading their taxonomy made one thing obvious: a binary "good reply / spam
+reply" filter misses almost every failure mode developers actually complain
+about.
+
+## Six low-effort failure patterns we now screen for
+
+Using the study's codebook as a design guide, we expanded our low-effort reply
+checks to catch six concrete failure modes before a draft ever reaches a
+founder for review:
+
+1. **Technically plausible but unsupported.** Reads smoothly, but cites no
+   primary documentation, issue, release note, or verified reproduction.
+2. **Creates additional work for the recipient.** Pushes debugging, fact-checking,
+   or constraint-checking back onto the person asking for help.
+3. **Repeats an existing answer.** Restates what another commenter already
+   covered without adding missing context.
+4. **Confidently recommends an outdated solution.** Suggests a deprecated API,
+   removed flag, or superseded version as if it were current.
+5. **Disguises promotion as advice.** Frames a product mention as neutral
+   guidance instead of owning scope, fit, and limits directly.
+6. **Gives generic AI-generated guidance without addressing constraints.**
+   Ignores the poster's runtime, version, hosting environment, or operational
+   trade-offs.
+
+## Our five adapted diagnostic checks
+
+Rather than copying the study's dataset or trying to detect whether a human or
+model wrote a post, we selected **five v10 codes** from the supplementary
+material and adapted them into a private diagnostic rubric for reviewing
+candidate technical replies:
+
+| Source code | Adapted diagnostic check |
+| :--- | :--- |
+| `producer-comprehension-gap` | Can the recipient evaluate why the proposed change would work? |
+| `trust-erosion-in-collaboration` | Would the evidence make independent review harder or less reliable? |
+| `reviewer-burden` | Does this push avoidable verification work onto the reader? |
+| `developer-accountability` | Are scope, risk and uncertainty owned explicitly? |
+| `knowledge-ecosystem-degradation` | Does the advice repeat stale or unsupported information? |
+
+**How we apply this rubric (and what it is not):**
+
+- **One dimension, grounded in evidence:** Each diagnostic review chooses one
+  relevant dimension with a short verbatim excerpt from the draft or citation,
+  `none`, or `unknown`.
+- **Never summed into a single score:** The five checks do not share one
+  polarity, so adding them up would distort the signal.
+- **Diagnostic only—not an AI-authorship detector:** We never use this rubric
+  to guess who or what wrote a post, and we never label community authors or
+  threads with it.
+- **No study posts or annotations included:** Our internal rubric includes zero
+  posts, examples, or labels from the Zenodo dataset—only our adapted review
+  questions for our own drafts.
+
+## Where we are gathering fresh public examples
+
+For our own Client Zero benchmark, we are prioritising fresh public developer
+discussions across eight technical subreddits—alongside public documentation
+and research-only links where communities restrict posting:
+
+- `r/nextjs`
+- `r/webdev`
+- `r/devops`
+- `r/LocalLLaMA`
+- `r/selfhosted`
+- `r/CloudFlare`
+- `r/vibecoding`
+- `r/AI_Agents`
+
+As always in ContextForDev, **a human decides and a human posts**—the system
+never auto-posts, votes, or DMs communities.
+
+## What we are measuring over the next 28 days
+
+We are publishing our benchmark targets up front so we cannot move the
+goalposts later. These are **initial evaluation targets, not results**:
+
+| Benchmark target | Initial goal |
+| :--- | :--- |
+| Independently reviewed real conversations | 200 |
+| Genuine non-HN skip examples | 60 |
+| Frozen holdout set | 80 |
+| Popularity traps (high engagement, wrong to reply) | 40 |
+| Outdated technical claims caught | 20 |
+| Disguised promotions caught | 20 |
+| Unsupported claims incorrectly approved | 0 |
+| Founder preference lift on blind reply reviews | >= 10 percentage points |
+
+As our 28-day Client Zero run progresses, we will publish the real numbers—the
+false positives, the threads we chose to skip, the verification catches, the
+costs, and what actually changed when a human joined a thread.
+
+---
+
+**Attribution & licence:** Adapted from Baltes, Sebastian; Cheong, Marc;
+Treude, Christoph, *"An Endless Stream of AI Slop": How Developers Discuss the
+Burden of AI-Assisted Software Development (Supplementary Material)*,
+[https://doi.org/10.5281/zenodo.20633643](https://doi.org/10.5281/zenodo.20633643),
+licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Changes made: selected five v10 codes and adapted the questions for internal
+technical-reply review; no posts, examples, or labels from the study are
+included.

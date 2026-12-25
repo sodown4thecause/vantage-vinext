@@ -162,14 +162,14 @@ test.describe("public pages", () => {
     );
 
     const firstPost = page.getByRole("link", {
-      name: /How we used the site to find our first users/i,
+      name: /Client zero: teaching an AI agent when not to market our product/i,
     });
     await expect(firstPost).toBeVisible();
     await firstPost.click();
 
     await expect(page).toHaveURL(/\/blog\/client-zero$/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "How we used the site to find our first users",
+      "Client zero: teaching an AI agent when not to market our product",
     );
     await expect(page.getByRole("link", { name: /All posts/i })).toBeVisible();
 

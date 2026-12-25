@@ -5,6 +5,7 @@ import {
   BURDEN_DIMENSIONS,
   DEVELOPER_BURDEN_RUBRIC,
   DEVELOPER_BURDEN_RUBRIC_VERSION,
+  LOW_EFFORT_FAILURE_PATTERNS,
   MAX_DEVELOPER_BURDEN_DRAFT_CHARS,
   MAX_DEVELOPER_BURDEN_EVIDENCE_CHARS,
   assessDeveloperBurden,
@@ -231,5 +232,24 @@ describe("assessDeveloperBurden", () => {
     expect(Object.keys(criteria).sort()).toEqual([...BURDEN_DIMENSIONS].sort());
     expect(typeof criteria.none).toBe("string");
     expect(typeof criteria.unknown).toBe("string");
+  });
+
+  it("maps the six low-effort reply failure patterns to existing diagnostic dimensions", () => {
+    const validSourceCodes = new Set(
+      DEVELOPER_BURDEN_RUBRIC.dimensions.map((dimension) => dimension.sourceCode),
+    );
+    expect(LOW_EFFORT_FAILURE_PATTERNS).toHaveLength(6);
+    expect(LOW_EFFORT_FAILURE_PATTERNS.map((pattern) => pattern.id)).toEqual([
+      "plausible-but-unsupported",
+      "extra-recipient-work",
+      "repeats-existing-answer",
+      "outdated-recommendation",
+      "disguised-promotion",
+      "generic-without-constraints",
+    ]);
+    for (const pattern of LOW_EFFORT_FAILURE_PATTERNS) {
+      expect(validSourceCodes.has(pattern.sourceCode)).toBe(true);
+      expect(pattern.description.length).toBeGreaterThan(10);
+    }
   });
 });

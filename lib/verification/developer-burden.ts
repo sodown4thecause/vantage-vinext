@@ -69,6 +69,53 @@ export const BURDEN_DIMENSIONS = [
 
 export type BurdenDimension = (typeof BURDEN_DIMENSIONS)[number];
 
+export type BurdenSourceCode = (typeof DEVELOPER_BURDEN_RUBRIC.dimensions)[number]["sourceCode"];
+
+export type LowEffortFailurePattern = {
+  readonly id: string;
+  readonly description: string;
+  readonly sourceCode: BurdenSourceCode;
+};
+
+/**
+ * Six concrete low-effort reply failure patterns mapped onto the five adapted
+ * diagnostic dimensions. Diagnostic only — never summed or treated as an
+ * authorship label.
+ */
+export const LOW_EFFORT_FAILURE_PATTERNS = [
+  {
+    id: "plausible-but-unsupported",
+    description: "Technically plausible but unsupported.",
+    sourceCode: "trust-erosion-in-collaboration",
+  },
+  {
+    id: "extra-recipient-work",
+    description: "Creates additional work for the recipient.",
+    sourceCode: "reviewer-burden",
+  },
+  {
+    id: "repeats-existing-answer",
+    description: "Repeats an existing answer.",
+    sourceCode: "knowledge-ecosystem-degradation",
+  },
+  {
+    id: "outdated-recommendation",
+    description: "Confidently recommends an outdated solution.",
+    sourceCode: "knowledge-ecosystem-degradation",
+  },
+  {
+    id: "disguised-promotion",
+    description: "Disguises promotion as advice.",
+    sourceCode: "developer-accountability",
+  },
+  {
+    id: "generic-without-constraints",
+    description:
+      "Gives generic AI-generated guidance without addressing constraints.",
+    sourceCode: "producer-comprehension-gap",
+  },
+] as const satisfies readonly LowEffortFailurePattern[];
+
 export type DeveloperBurdenInput = {
   draft: string;
   evidence?: string;

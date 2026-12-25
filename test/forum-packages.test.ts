@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  AI_FORUM_PACKAGE, AI_SUBREDDITS, DEFAULT_FORUM_PACKAGES, DEV_FORUM_PACKAGE,
+  AI_FORUM_PACKAGE, AI_SUBREDDITS, CLIENT_ZERO_DEVELOPER_SUBREDDITS,
+  CLIENT_ZERO_SUBREDDIT_PACKAGE, DEFAULT_FORUM_PACKAGES, DEV_FORUM_PACKAGE,
   FORUM_PACKAGES_BY_ID, gtmSubredditPackage,
 } from "@/lib/firecrawl/forum-packages";
 import { estimateForumSweepCredits, forumSweepPlan } from "@/lib/firecrawl/forum-sweep";
@@ -35,6 +36,31 @@ describe("issue #10 domain packages", () => {
     expect(DEFAULT_FORUM_PACKAGES.map(p => p.id)).toEqual(["dev-forums", "ai-forums"]);
     expect(FORUM_PACKAGES_BY_ID["dev-forums"]).toBe(DEV_FORUM_PACKAGE);
     expect(FORUM_PACKAGES_BY_ID["ai-forums"]).toBe(AI_FORUM_PACKAGE);
+  });
+
+  it("exposes the prioritized Client Zero developer subreddits package without changing defaults", () => {
+    expect([...CLIENT_ZERO_DEVELOPER_SUBREDDITS]).toEqual([
+      "nextjs",
+      "webdev",
+      "devops",
+      "LocalLLaMA",
+      "selfhosted",
+      "CloudFlare",
+      "vibecoding",
+      "AI_Agents",
+    ]);
+    expect(CLIENT_ZERO_SUBREDDIT_PACKAGE.id).toBe("client-zero-dev-subreddits");
+    expect(CLIENT_ZERO_SUBREDDIT_PACKAGE.includeDomains).toEqual(["reddit.com"]);
+    expect(CLIENT_ZERO_SUBREDDIT_PACKAGE.subreddits).toEqual([
+      ...CLIENT_ZERO_DEVELOPER_SUBREDDITS,
+    ]);
+    const plan = forumSweepPlan({
+      queries: ["deploy"],
+      packages: [CLIENT_ZERO_SUBREDDIT_PACKAGE],
+    });
+    expect(plan.map(s => s.query)).toEqual(
+      CLIENT_ZERO_DEVELOPER_SUBREDDITS.map(sub => `deploy site:reddit.com/r/${sub}`),
+    );
   });
 });
 

@@ -115,3 +115,48 @@ describe("blog collection with posts", () => {
     ).rejects.toThrow("NEXT_NOT_FOUND");
   });
 });
+
+describe("published client-zero MDX post", () => {
+  it("replaces the placeholder with the attributed developer-burden rubric and Client Zero plan", async () => {
+    const { readFileSync } = await import("node:fs");
+    const post = readFileSync("content/blog/client-zero.mdx", "utf8");
+
+    expect(post).not.toContain("This post is a placeholder");
+    expect(post).not.toMatch(/vantage/i);
+    expect(post).toContain("draft: false");
+
+    // Required CC BY 4.0 attribution and honest scope guardrails.
+    expect(post).toContain("10.5281/zenodo.20633643");
+    expect(post).toContain("CC BY 4.0");
+    expect(post).toContain("Baltes");
+    expect(post).toContain("Cheong");
+    expect(post).toContain("Treude");
+    expect(post).toContain("1,154");
+    expect(post).toMatch(/not an? AI[- ]authorship detector/i);
+
+    // All five adapted source codes.
+    for (const code of [
+      "producer-comprehension-gap",
+      "trust-erosion-in-collaboration",
+      "reviewer-burden",
+      "developer-accountability",
+      "knowledge-ecosystem-degradation",
+    ]) {
+      expect(post, code).toContain(code);
+    }
+
+    // All eight prioritized developer subreddits.
+    for (const sub of [
+      "r/nextjs",
+      "r/webdev",
+      "r/devops",
+      "r/LocalLLaMA",
+      "r/selfhosted",
+      "r/CloudFlare",
+      "r/vibecoding",
+      "r/AI_Agents",
+    ]) {
+      expect(post, sub).toContain(sub);
+    }
+  });
+});
