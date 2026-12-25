@@ -1,5 +1,6 @@
 import { memoryBackend } from "@/lib/workspace/access";
 import { neonExemplarStore } from "./neon-store";
+import { embedExemplarIfConfigured, exemplarEmbeddingText } from "./embedding";
 import { isSkipReason } from "../gate/abstention-gate";
 import {
   canonicalizePermalink,
@@ -68,9 +69,38 @@ export interface ExemplarStore {
 }
 
 const exemplars = new Map<string, ExemplarView[]>();
+const exemplarEmbeddings = new Map<string, number[]>();
+
+function embeddingKey(workspaceId: string, id: string): string {
+  return `${workspaceId}\u0000${id}`;
+}
+
+/** Test/helper seam for memory-mode embeddings. */
+export function setMemoryExemplarEmbedding(
+  workspaceId: string,
+  id: string,
+  embedding: number[] | null,
+): void {
+  const key = embeddingKey(workspaceId, id);
+  if (embedding) exemplarEmbeddings.set(key, embedding.slice());
+  else exemplarEmbeddings.delete(key);
+}
+
+export function getMemoryExemplarEmbeddings(
+  workspaceId: string,
+): Map<string, number[]> {
+  const out = new Map<string, number[]>();
+  const prefix = `${workspaceId}\u0000`;
+  for (const [key, value] of exemplarEmbeddings) {
+    if (!key.startsWith(prefix)) continue;
+    out.set(key.slice(prefix.length), value.slice());
+  }
+  return out;
+}
 
 export function resetExemplarMemoryStore(): void {
   exemplars.clear();
+  exemplarEmbeddings.clear();
 }
 
 function rows(workspaceId: string): ExemplarView[] {
@@ -176,6 +206,14 @@ export const memoryExemplarStore: ExemplarStore = {
     }
     const view = createExemplarView(input, canonical);
     exemplars.set(workspaceId, [view, ...rows(workspaceId)]);
+    if (eligibleForLearning(view)) {
+      const embedding = await embedExemplarIfConfigured(
+        exemplarEmbeddingText(view),
+        undefined,
+        workspaceId,
+      );
+      if (embedding) setMemoryExemplarEmbedding(workspaceId, view.id, embedding);
+    }
     return structuredClone(view);
   },
 
@@ -192,6 +230,7 @@ export const memoryExemplarStore: ExemplarStore = {
     const next = list.filter((view) => view.id !== id);
     if (next.length === list.length) return false;
     exemplars.set(workspaceId, next);
+    setMemoryExemplarEmbedding(workspaceId, id, null);
     return true;
   },
 

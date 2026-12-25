@@ -7,6 +7,9 @@ import {
   registerNeonFollowUpWatch,
 } from "./neon-store";
 import { outcomeEntry } from "./outcome-entry";
+import type { OutcomeLabeller } from "./outcome-labeller";
+import { runOutcomeShadow } from "./outcome-shadow";
+import type { DecisionCallSink } from "@/lib/ai/decision-calls";
 import {
   FollowUpWatchNotFound,
   registerFollowUpWatchInput,
@@ -146,10 +149,29 @@ export async function checkFollowUpWatchAsync(
   id: string,
   replies: readonly FollowUpReply[],
   now = Date.now(),
+  options: {
+    labeller?: OutcomeLabeller | null;
+    decisionSink?: DecisionCallSink;
+    env?: Record<string, string | undefined>;
+  } = {},
 ): Promise<{ watch: FollowUpWatch; check: FollowUpCheck; recorded: number }> {
-  if (memoryBackend()) return checkFollowUpWatch(workspaceId, id, replies, now);
-  const result = await checkNeonFollowUpWatch(workspaceId, id, replies, now);
-  if (!result) throw new FollowUpWatchNotFound();
+  let result: { watch: FollowUpWatch; check: FollowUpCheck; recorded: number } | null;
+  if (memoryBackend()) {
+    result = checkFollowUpWatch(workspaceId, id, replies, now);
+  } else {
+    result = await checkNeonFollowUpWatch(workspaceId, id, replies, now);
+    if (!result) throw new FollowUpWatchNotFound();
+  }
+  // Shadow outcome labeller runs beside the regex; failures never change the check.
+  await runOutcomeShadow({
+    workspaceId,
+    watch: result.watch,
+    replies,
+    now,
+    ...(options.labeller !== undefined ? { labeller: options.labeller } : {}),
+    ...(options.decisionSink ? { sink: options.decisionSink } : {}),
+    ...(options.env ? { env: options.env } : {}),
+  }).catch(() => undefined);
   return result;
 }
 

@@ -1,7 +1,13 @@
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { scanPicks, scanRuns, threadDecisions, threads } from "@/lib/db/schema";
+import {
+  applyHelpGate,
+  isGateUncertain,
+  parseGateProbabilities,
+} from "@/lib/gate/active-learning";
+import { loadActiveGateThresholds } from "@/lib/gate/thresholds";
 import { threadKey, type QueueItem } from "@/lib/jobs/queue";
 
 /** Saved threads and why each scan picked them (issue #179). Every query is workspace-scoped. */
@@ -56,7 +62,7 @@ export async function listLatestPicks(workspaceId: string) {
     .orderBy(desc(scanRuns.createdAt))
     .limit(1);
   if (!latest) return [];
-  return getDb()
+  const rows = await getDb()
     .select({
       threadId: threads.id, runId: scanPicks.runId, rank: scanPicks.rank,
       url: threads.url, title: threads.title, source: threads.source,
@@ -65,10 +71,66 @@ export async function listLatestPicks(workspaceId: string) {
       intent: scanPicks.intent, window: scanPicks.window,
       // The gate's shadow verdict is left out on purpose, so it cannot sway the choice.
       action: threadDecisions.action, skipReason: threadDecisions.skipReason, replyText: threadDecisions.replyText,
+      // Only used to compute the active-learning marker, never returned raw.
+      gateModel: scanPicks.gateModel,
+      gateRationale: scanPicks.gateRationale,
     })
     .from(scanPicks)
     .innerJoin(threads, and(eq(threads.id, scanPicks.threadId), eq(threads.workspaceId, scanPicks.workspaceId)))
     .leftJoin(threadDecisions, and(eq(threadDecisions.threadId, threads.id), eq(threadDecisions.workspaceId, threads.workspaceId)))
     .where(and(eq(scanPicks.workspaceId, workspaceId), eq(scanPicks.runId, latest.runId)))
     .orderBy(asc(scanPicks.rank));
+
+  const platformOf = (url: string): "hn" | "reddit" | "x" => {
+    try {
+      const host = new URL(url).hostname.replace(/^www\./, "");
+      if (host === "news.ycombinator.com") return "hn";
+      return host === "reddit.com" || host.endsWith(".reddit.com") ? "reddit" : "x";
+    } catch {
+      return "x";
+    }
+  };
+  const startOfUtcDay = new Date();
+  startOfUtcDay.setUTCHours(0, 0, 0, 0);
+  const todayRows = await getDb()
+    .select({
+      runId: scanPicks.runId,
+      url: threads.url,
+      gateModel: scanPicks.gateModel,
+      gateRationale: scanPicks.gateRationale,
+    })
+    .from(scanPicks)
+    .innerJoin(threads, and(eq(threads.id, scanPicks.threadId), eq(threads.workspaceId, scanPicks.workspaceId)))
+    .where(and(eq(scanPicks.workspaceId, workspaceId), gte(scanPicks.createdAt, startOfUtcDay)));
+  const thresholdCache = new Map<string, Awaited<ReturnType<typeof loadActiveGateThresholds>>>();
+  const pending = new Map<string, { modelId: string; platform: string }>();
+  for (const row of [...rows, ...todayRows]) {
+    if (!row.gateModel || !Object.keys(parseGateProbabilities(row.gateRationale)).length) continue;
+    const platform = platformOf(row.url);
+    const key = `${row.gateModel}\u0000${platform}`;
+    if (!pending.has(key)) pending.set(key, { modelId: row.gateModel, platform });
+  }
+  await Promise.all(
+    [...pending.entries()].map(async ([key, { modelId, platform }]) => {
+      thresholdCache.set(
+        key,
+        await loadActiveGateThresholds(workspaceId, modelId, platform),
+      );
+    }),
+  );
+  const thresholdsFor = (row: { url: string; gateModel: string | null }) => {
+    const platform = platformOf(row.url);
+    return thresholdCache.get(`${row.gateModel ?? ""}\u0000${platform}`) ?? {};
+  };
+  const alreadyFlaggedToday = todayRows.filter(
+    (row) =>
+      row.runId !== latest.runId &&
+      isGateUncertain(parseGateProbabilities(row.gateRationale), thresholdsFor(row)),
+  ).length;
+  const flagged = applyHelpGate(rows, {
+    thresholds: thresholdsFor,
+    alreadyFlaggedToday,
+  });
+  // Strip the raw shadow rationale; the queue only learns the help-gate flag.
+  return flagged.map(({ gateModel: _gateModel, gateRationale: _gateRationale, ...pick }) => pick);
 }

@@ -505,6 +505,85 @@ export const threadDecisions = pgTable(
 );
 
 /* -------------------------------------------------------------------------- */
+/* Learning loop #195: decision-model call log. Pending migration at          */
+/* drizzle/pending/0014_decision_calls.sql.                                   */
+/* -------------------------------------------------------------------------- */
+export const decisionCalls = pgTable(
+  "decision_calls",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").references(() => workspaces.id, {
+      onDelete: "cascade",
+    }),
+    threadKey: text("thread_key"),
+    runId: uuid("run_id"),
+    stage: text("stage").notNull(),
+    modelId: text("model_id").notNull(),
+    stateSha256: text("state_sha256").notNull(),
+    probabilities: jsonb("probabilities")
+      .$type<Record<string, number | Record<string, number>>>()
+      .notNull()
+      .default({}),
+    confidence: jsonb("confidence").$type<Record<string, number> | null>(),
+    threshold: real("threshold"),
+    thresholds: jsonb("thresholds").$type<Record<string, number> | null>(),
+    verdict: text("verdict"),
+    latencyMs: integer("latency_ms").notNull().default(0),
+    inputTokens: integer("input_tokens"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("decision_calls_workspace_stage_created_idx").on(
+      table.workspaceId,
+      table.stage,
+      table.createdAt,
+    ),
+    index("decision_calls_thread_idx").on(
+      table.workspaceId,
+      table.threadKey,
+      table.stage,
+      table.createdAt,
+    ),
+  ],
+);
+
+/* -------------------------------------------------------------------------- */
+/* Learning loop #196: calibrated gate thresholds. Pending migration at       */
+/* drizzle/pending/0015_gate_thresholds.sql.                                  */
+/* -------------------------------------------------------------------------- */
+export const gateThresholds = pgTable(
+  "gate_thresholds",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    modelId: text("model_id").notNull(),
+    platform: text("platform").notNull(),
+    question: text("question").notNull(),
+    threshold: real("threshold").notNull(),
+    sampleSize: integer("sample_size").notNull().default(0),
+    brier: real("brier"),
+    active: boolean("active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("gate_thresholds_active_uidx")
+      .on(table.workspaceId, table.modelId, table.platform, table.question)
+      .where(sql`${table.active}`),
+    index("gate_thresholds_workspace_idx").on(
+      table.workspaceId,
+      table.modelId,
+      table.platform,
+    ),
+  ],
+);
+
+/* -------------------------------------------------------------------------- */
 /* Metering                                                                    */
 /* -------------------------------------------------------------------------- */
 
@@ -709,6 +788,35 @@ export const learningEvalScores = pgTable(
   ],
 );
 
+/* -------------------------------------------------------------------------- */
+/* Learning loop #198: pairwise model pre-screen. Pending migration at        */
+/* drizzle/pending/0016_learning_pairwise.sql.                                */
+/* -------------------------------------------------------------------------- */
+export const learningPairwise = pgTable(
+  "learning_pairwise",
+  {
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    runId: uuid("run_id").notNull(),
+    community: text("community").notNull(),
+    threadId: text("thread_id").notNull(),
+    threshold: real("threshold").notNull(),
+    result: jsonb("result").$type<unknown>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.workspaceId, table.runId, table.community, table.threadId] }),
+    foreignKey({
+      name: "learning_pairwise_run_fk",
+      columns: [table.workspaceId, table.runId],
+      foreignColumns: [learningEvalRuns.workspaceId, learningEvalRuns.id],
+    }).onDelete("cascade"),
+  ],
+);
+
 export type User = typeof user.$inferSelect;
 export type Workspace = typeof workspaces.$inferSelect;
 export type Evidence = typeof evidence.$inferSelect;
@@ -719,6 +827,7 @@ export type Exemplar = typeof exemplars.$inferSelect;
 export type LearningSkillVersion = typeof learningSkillVersions.$inferSelect;
 export type LearningEvalRun = typeof learningEvalRuns.$inferSelect;
 export type LearningEvalScore = typeof learningEvalScores.$inferSelect;
+export type DecisionCall = typeof decisionCalls.$inferSelect;
 
 /** Issue #77 workspace ledger (approved migration: drizzle/0006_workspace_ledger.sql). */
 export const workspaceLedger = pgTable(

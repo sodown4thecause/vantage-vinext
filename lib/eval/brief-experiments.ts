@@ -37,7 +37,8 @@ import type {
   ExemplarStatus,
   ExemplarView,
 } from "@/lib/exemplars/types";
-import { selectCompactContrastExemplars } from "@/lib/exemplars/retrieval";
+import type { ExemplarEmbedder } from "@/lib/exemplars/embedding";
+import { selectHybridContrastExemplars } from "@/lib/exemplars/hybrid";
 import {
   evaluateAbstentionGate,
   type GateConfig,
@@ -996,6 +997,8 @@ async function startExperiment(input: {
   runner: BriefRunner;
   gateJudge?: ResidualGateJudge;
   semanticJudge?: SemanticJudge;
+  /** Optional injected embedder; omitted uses the gated gateway when configured. */
+  embedder?: ExemplarEmbedder | null;
   now?: Date;
 }): Promise<BriefExperimentRun> {
   if (typeof input.workspaceId !== "string" || input.workspaceId.trim() === "") {
@@ -1120,9 +1123,11 @@ async function startExperiment(input: {
                 view.approvedDraftDiff.diff.trim().length > 0,
             )
           : basePool;
-      const selected = selectCompactContrastExemplars(target, pool, {
+      const selected = await selectHybridContrastExemplars(input.workspaceId, target, {
         k: config.exemplarK,
         stage: "brief",
+        trainExemplars: pool,
+        ...(input.embedder !== undefined ? { embedder: input.embedder } : {}),
       });
       recordSnapshots(selected, arm);
       const contrasts: BriefRunnerContrast[] = selected.map((view) => ({

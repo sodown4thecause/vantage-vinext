@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { summarizeHelpGate } from "@/lib/gate/active-learning";
 import { decisionSchema, saveDecision } from "@/lib/threads/decisions";
 import { listLatestPicks } from "@/lib/threads/store";
 import { authorizeWorkspace, memoryBackend } from "@/lib/workspace/access";
@@ -23,7 +24,7 @@ export async function GET(req: Request): Promise<Response> {
     if (!authorization.ok) return respond({ error: "forbidden" }, authorization.status);
     // The in-memory backend runs no saved scans.
     const threads = memoryBackend() ? [] : await listLatestPicks(authorization.workspaceId);
-    return respond({ threads }, 200);
+    return respond({ threads, helpGate: summarizeHelpGate(threads) }, 200);
   } catch {
     return respond({ error: "request_failed" }, 500);
   }

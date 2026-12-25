@@ -67,6 +67,7 @@
     "deploy": "tsx scripts/staging-target-preflight.mjs --generic-deploy",
     "test:smoke": "SMOKE=1 vitest run test/parity-live.smoke.test.ts",
     "test:e2e": "pnpm build && playwright test",
+    "seed:fake-workspaces": "tsx scripts/seed-fake-workspaces.ts",
     "eval:offline": "tsx scripts/eval/offline.ts",
     "eval:blind:audit": "tsx scripts/eval/blind-benchmark.ts audit",
     "eval:blind:pack": "tsx scripts/eval/blind-benchmark.ts pack",
