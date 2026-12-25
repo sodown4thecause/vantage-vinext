@@ -5,7 +5,16 @@
 | UTC | Trigger | Function | Output |
 | --- | --- | --- | --- |
 | 00:10 | `nightly-eval` | `evalreplay` | Six synthetic adapter checks with suite counts and failed check IDs |
+| 00:15 | `nightly-calibrate` | `calibrate` | Per-question gate thresholds from `decision_labels`, Brier and Jev vs OpenJev agreement (#196) |
 | 00:20 | `daily-client-zero` | `clientzerostats` | One workspace's scan totals for the previous UTC day |
+| Mon 00:30 | `weekly-learning-drift` | `learningdrift` | 7-day skip/use/edit rates, labelled count, agreement, Brier per model and active thresholds (#201) |
+
+Learning-loop migrations `drizzle/pending/0014_decision_calls.sql` through
+`0017_exemplar_embeddings.sql` are pinned unapplied until applied on the target
+branch. `calibrate` and `learningdrift` read `decision_labels`,
+`gate_thresholds` and `decision_calls`; apply those migrations first. Fake
+founder workspaces are seeded separately with `pnpm seed:fake-workspaces` (see
+`docs/research/2026-12-25-dev-tool-launch-landscape.md`).
 
 Both routes accept only a scheduled `POST /run` for the expected trigger. `parseTriggerDelivery` relies on the [Neon Functions proxy](https://neon.com/docs/compute/functions/triggers/schedule) stripping external trigger headers. Do not expose these handlers on a standalone public server. Keep local fixture requests on loopback.
 

@@ -4,6 +4,7 @@ import { getDb } from "@/lib/db/client";
 import {
   learningEvalRuns,
   learningEvalScores,
+  learningPairwise,
   learningSkillVersions,
   type LearningEvalRun,
   type LearningEvalScore,
@@ -11,7 +12,14 @@ import {
 } from "@/lib/db/schema";
 import { getExemplarStore } from "@/lib/exemplars/store";
 
+import { emitHumanPairwiseAgreements } from "./agreement";
 import type { LearningEngine } from "./engine";
+import {
+  preScreenEvalRun,
+  type PairwisePreScreen,
+  type ThreadPairwisePreScreen,
+} from "./pairwise";
+import { defaultPairwiseComparator } from "./pairwise-runtime";
 import {
   buildEvalHarness,
   collectPromotionReasons,
@@ -75,7 +83,11 @@ function toThreadScore(row: LearningEvalScore): ThreadScore {
   };
 }
 
-function toEvalRun(row: LearningEvalRun, scores: LearningEvalScore[]): EvalRun {
+function toEvalRun(
+  row: LearningEvalRun,
+  scores: LearningEvalScore[],
+  preScreen?: PairwisePreScreen,
+): EvalRun {
   return {
     id: row.id,
     workspaceId: row.workspaceId,
@@ -87,9 +99,63 @@ function toEvalRun(row: LearningEvalRun, scores: LearningEvalScore[]): EvalRun {
     orders: row.orders,
     exemplarIds: [...row.exemplarIds],
     scores: scores.map(toThreadScore),
+    ...(preScreen ? { preScreen } : {}),
     status: row.status as EvalRun["status"],
     createdAt: row.createdAt.toISOString(),
   };
+}
+
+function isMissingRelation(error: unknown): boolean {
+  const dbError = ((error as Error | undefined)?.cause ?? error) as
+    | { code?: string; message?: string }
+    | undefined;
+  return (
+    dbError?.code === "42P01" ||
+    /42P01|relation .* does not exist/i.test(dbError?.message ?? "")
+  );
+}
+
+async function loadPreScreen(
+  workspaceId: string,
+  row: LearningEvalRun,
+): Promise<PairwisePreScreen | undefined> {
+  try {
+    const rows = await getDb()
+      .select({
+        community: learningPairwise.community,
+        threadId: learningPairwise.threadId,
+        threshold: learningPairwise.threshold,
+        result: learningPairwise.result,
+      })
+      .from(learningPairwise)
+      .where(
+        and(
+          eq(learningPairwise.workspaceId, workspaceId),
+          eq(learningPairwise.runId, row.id),
+        ),
+      );
+    if (!rows.length) return undefined;
+    const threads: Record<string, ThreadPairwisePreScreen> = {};
+    for (const item of rows) {
+      threads[threadKey(item.community, item.threadId)] =
+        item.result as ThreadPairwisePreScreen;
+    }
+    const keys = row.threads.map((thread) =>
+      threadKey(thread.community, thread.threadId),
+    );
+    const reviewOrder = [
+      ...keys.filter((key) => threads[key]?.needsHumanFirst),
+      ...keys.filter((key) => !threads[key]?.needsHumanFirst),
+    ];
+    return {
+      threshold: rows[0]!.threshold,
+      threads,
+      reviewOrder,
+    };
+  } catch (error) {
+    if (isMissingRelation(error)) return undefined;
+    throw error;
+  }
 }
 
 function workspaceVersion(workspaceId: string, id: string) {
@@ -283,6 +349,15 @@ export const neonLearningEngine: LearningEngine = {
       (view) => view.source.community === proposal.community,
     );
     const harness = buildEvalHarness({ seed, proposal, threads, train });
+    const comparator = input.comparator ?? defaultPairwiseComparator(workspaceId);
+    const preScreen = comparator
+      ? await preScreenEvalRun({
+          seed,
+          threads,
+          candidates: harness.candidates,
+          comparator,
+        })
+      : undefined;
     const [row] = await getDb()
       .insert(learningEvalRuns)
       .values({
@@ -296,13 +371,38 @@ export const neonLearningEngine: LearningEngine = {
       })
       .returning();
     if (!row) throw new Error("learning eval run insert returned no row");
-    return toEvalRun(row, []);
+    if (preScreen) {
+      try {
+        await getDb()
+          .insert(learningPairwise)
+          .values(
+            threads.map((thread) => ({
+              workspaceId,
+              runId: row.id,
+              community: thread.community,
+              threadId: thread.threadId,
+              threshold: preScreen.threshold,
+              result: preScreen.threads[threadKey(thread.community, thread.threadId)]!,
+            })),
+          );
+      } catch (error) {
+        // Pending migration 0016 is not applied until Liam approves it; the
+        // eval still opens without persisted pre-screen rather than failing.
+        if (!isMissingRelation(error)) throw error;
+        return toEvalRun(row, [], preScreen);
+      }
+    }
+    return toEvalRun(row, [], preScreen);
   },
 
   async getEval(workspaceId, id) {
     const row = await loadRunRow(workspaceId, id);
     if (!row) return null;
-    return toEvalRun(row, await scoresForRun(workspaceId, id));
+    return toEvalRun(
+      row,
+      await scoresForRun(workspaceId, id),
+      await loadPreScreen(workspaceId, row),
+    );
   },
 
   async blindCards(workspaceId, runId, community, threadId) {
@@ -396,6 +496,15 @@ export const neonLearningEngine: LearningEngine = {
       throw error;
     }
     const scores = await scoresForRun(workspaceId, runId);
+    const preScreen = await loadPreScreen(workspaceId, runRow);
+    const runForAgreement = toEvalRun(runRow, scores, preScreen);
+    await emitHumanPairwiseAgreements({
+      workspaceId,
+      run: runForAgreement,
+      community: input.community,
+      threadId: input.threadId,
+      preferred,
+    });
     if (scores.length === runRow.threads.length) {
       const [updated] = await getDb()
         .update(learningEvalRuns)
@@ -407,9 +516,9 @@ export const neonLearningEngine: LearningEngine = {
           ),
         )
         .returning();
-      return toEvalRun(updated ?? { ...runRow, status: "complete" }, scores);
+      return toEvalRun(updated ?? { ...runRow, status: "complete" }, scores, preScreen);
     }
-    return toEvalRun(runRow, scores);
+    return runForAgreement;
   },
 
   async summary(workspaceId, runId) {

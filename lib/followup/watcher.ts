@@ -43,8 +43,12 @@ const FIX_CONFIRMED = /\b(?:(?:that|this|it|everything|your (?:fix|answer|reply|
 const THANKS = /\b(?:thanks|thank you|thx|ty|appreciate(?:d|\s+(?:it|you|the|your|this|all))?|grateful)\b/;
 const QUESTION = /\?(?=\s|$|["'”’)\]`])/;
 
-/** Quoted parent text and code are not the author's own words, so they never signal. */
-function words(body: string): string {
+/**
+ * Quoted parent text and code are not the author's own words, so they never
+ * signal. Exported so the outcome labeller sees the same cleaned text as the
+ * regex watcher.
+ */
+export function signalText(body: string): string {
   return body
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/`[^`\n]*`/g, " ")
@@ -56,7 +60,12 @@ function words(body: string): string {
 }
 
 /** Only the thread itself and replies to the registered reply are "that exact thread". */
-function inScope(watch: FollowUpWatch, reply: FollowUpReply, postedAt: number, now: number): boolean {
+export function inScopeFollowUpReply(
+  watch: FollowUpWatch,
+  reply: FollowUpReply,
+  postedAt: number,
+  now: number,
+): boolean {
   const createdAt = Date.parse(reply.createdAt);
   if (createdAt < postedAt || createdAt > now) return false;
   return (
@@ -64,6 +73,24 @@ function inScope(watch: FollowUpWatch, reply: FollowUpReply, postedAt: number, n
     (reply.replyToPermalink !== undefined &&
       canonicalizePermalink(reply.replyToPermalink) === watch.permalink)
   );
+}
+
+const inScope = inScopeFollowUpReply;
+
+export type OutcomeLabelSet = {
+  fixConfirmed: boolean;
+  disagreement: boolean;
+  stillBroken: boolean;
+};
+
+/** Regex labeller used as the source of truth until the agreement report says otherwise. */
+export function regexOutcomeLabels(reply: FollowUpReply): OutcomeLabelSet {
+  const text = signalText(reply.body);
+  const stillBroken = BROKEN.test(text);
+  const disagreement = DISAGREEMENT.test(text);
+  const fixConfirmed =
+    !stillBroken && !disagreement && reply.authorIsOp && FIX_CONFIRMED.test(text);
+  return { fixConfirmed, disagreement, stillBroken };
 }
 
 /** A question nested under another user's reply is aimed at that user, not the founder. */
@@ -77,7 +104,7 @@ function directedAtFounder(watch: FollowUpWatch, reply: FollowUpReply): boolean 
 }
 
 function classify(watch: FollowUpWatch, reply: FollowUpReply): FollowUpSignal | "thank_you" | null {
-  const text = words(reply.body);
+  const text = signalText(reply.body);
   if (BROKEN.test(text) || DISAGREEMENT.test(text)) return "technical_correction";
   if (reply.authorIsOp && FIX_CONFIRMED.test(text)) return "op_confirmed_fix";
   if (QUESTION.test(text) && directedAtFounder(watch, reply)) return "direct_question";

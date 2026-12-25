@@ -5,6 +5,8 @@
  * training. Promotion is gated on human approval plus blind-holdout evidence.
  */
 
+import type { PairwisePreScreen } from "./pairwise";
+
 export const SKILL_DIFF_KINDS = ["fix", "specialize", "capture"] as const;
 export type SkillDiffKind = (typeof SKILL_DIFF_KINDS)[number];
 
@@ -117,6 +119,8 @@ export type EvalRun = {
   /** Train exemplar IDs whose why text is cached in candidates; gate re-check. */
   exemplarIds: string[];
   scores: ThreadScore[];
+  /** #198 pairwise model pre-screen; reviewOrder puts unstable threads first. */
+  preScreen?: PairwisePreScreen;
   status: "open" | "complete";
   createdAt: string;
 };

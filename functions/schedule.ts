@@ -5,7 +5,11 @@ type Summary = { ok: boolean } & Record<string, unknown>;
 
 // Only expose through Neon's proxy, which strips caller-supplied x-neon-* headers.
 // Both jobs are read-only. Use scheduled time, even on redelivery after midnight.
-export function scheduled(name: string, run: (window: Window) => Promise<Summary>) {
+export function scheduled(
+  name: string,
+  run: (window: Window) => Promise<Summary>,
+  options: { days?: number } = {},
+) {
   return {
     async fetch(request: Request): Promise<Response> {
       if (new URL(request.url).pathname !== "/run") return new Response(null, { status: 404 });
@@ -21,8 +25,10 @@ export function scheduled(name: string, run: (window: Window) => Promise<Summary
       const midnight = new Date(invocation.data.scheduledAt);
       if (!Number.isFinite(midnight.getTime())) return new Response(null, { status: 400 });
       midnight.setUTCHours(0, 0, 0, 0);
+      const days =
+        Number.isInteger(options.days) && (options.days ?? 0) > 0 ? options.days! : 1;
       const end = midnight.toISOString();
-      midnight.setUTCDate(midnight.getUTCDate() - 1);
+      midnight.setUTCDate(midnight.getUTCDate() - days);
       const start = midnight.toISOString();
       const day = start.slice(0, 10);
       const operation = { job: name, day, invocationId: invocation.invocationId };

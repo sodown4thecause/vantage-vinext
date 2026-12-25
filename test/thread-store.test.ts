@@ -80,7 +80,8 @@ describeWithDb("saved threads", () => {
 
     const [row] = await getDb().select().from(scanPicks).where(eq(scanPicks.workspaceId, id));
     expect([row!.gateDecision, row!.gateReason, row!.gateRule]).toEqual(["skip", "already-answered", "residual_judge"]);
-    expect(calls).toBe(1);
+    // Primary Jev + shadow OpenJev (#196), then no calls on replay.
+    expect(calls).toBe(2);
 
     expect(await saveDecision(id, { ...target, action: "use" })).toBe(true);
     expect(await saveDecision(id, { ...target, action: "skip", skipReason: "insufficient-evidence" })).toBe(true);

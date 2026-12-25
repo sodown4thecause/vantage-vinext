@@ -27,6 +27,8 @@ export type QueueThread = {
   action: string | null;
   skipReason: string | null;
   replyText: string | null;
+  /** Active learning #197: uncertain gate pick, shown first. */
+  helpGate?: boolean;
 };
 
 export type Choice =
@@ -55,9 +57,19 @@ export function ThreadCard({ thread, onChoose, saving = false }: {
       >
         {thread.title}
       </a>
-      <p className="mt-1 text-xs text-neutral-500">
-        {thread.source} · posted {thread.postedAt.slice(0, 10)}
-        {thread.action ? ` · ${CHOICE_LABELS[thread.action] ?? thread.action}` : ""}
+      <p className="mt-1 flex flex-wrap items-center gap-1 text-xs text-neutral-500">
+        <span>
+          {thread.source} · posted {thread.postedAt.slice(0, 10)}
+          {thread.action ? ` · ${CHOICE_LABELS[thread.action] ?? thread.action}` : ""}
+        </span>
+        {thread.helpGate ? (
+          <span
+            className="rounded-full border border-orange-400/40 px-2 py-0.5 text-[10px] font-medium text-orange-300"
+            title="The gate is unsure about this thread; your choice teaches it the most."
+          >
+            Help the gate
+          </span>
+        ) : null}
       </p>
       <p className="mt-2 line-clamp-3 text-sm text-neutral-300">{thread.excerpt}</p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -127,6 +139,7 @@ const active = (run: FirstScanRunView | null) => run?.status === "queued" || run
 
 export function ThreadQueue({ workspaceId }: { workspaceId: string }) {
   const [threads, setThreads] = useState<QueueThread[]>([]);
+  const [helpGate, setHelpGate] = useState<{ flagged: number; decided: number }>({ flagged: 0, decided: 0 });
   const [run, setRun] = useState<FirstScanRunView | null>(null);
   const [error, setError] = useState("");
   const [polls, setPolls] = useState(0);
@@ -141,7 +154,12 @@ export function ThreadQueue({ workspaceId }: { workspaceId: string }) {
         fetch(`/api/workspace/first-scan${query}`),
       ]);
       if (!list.ok || !status.ok) throw new Error("load failed");
-      setThreads(((await list.json()) as { threads: QueueThread[] }).threads);
+      const body = (await list.json()) as {
+        threads: QueueThread[];
+        helpGate?: { flagged: number; decided: number };
+      };
+      setThreads(body.threads);
+      setHelpGate(body.helpGate ?? { flagged: 0, decided: 0 });
       setRun(((await status.json()) as { run: FirstScanRunView | null }).run);
       setError("");
     } catch {
@@ -185,6 +203,11 @@ export function ThreadQueue({ workspaceId }: { workspaceId: string }) {
           {run ? (
             <p role="status" className="text-xs text-neutral-500">
               {active(run) ? "Scanning…" : `Last scan ${run.status}: read ${run.read}, picked ${run.picked}.`}
+            </p>
+          ) : null}
+          {helpGate.flagged > 0 ? (
+            <p className="text-xs text-orange-300/80">
+              Help the gate: {helpGate.flagged} flagged · {helpGate.decided} decided
             </p>
           ) : null}
         </div>

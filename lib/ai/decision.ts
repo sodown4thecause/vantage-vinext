@@ -5,6 +5,13 @@ import {
   type JSONValue,
 } from "ai";
 import { neon } from "@neon/ai-sdk-provider";
+import {
+  emitDecisionCall,
+  hashDecisionState,
+  probabilitiesFromAnswers,
+  resolveVerdict,
+  type DecisionCallContext,
+} from "./decision-calls";
 
 export const DEFAULT_DECISION_MODEL = "typesafeai-jev-1-14-0";
 export const ALTERNATE_DECISION_MODEL = "openjev-qwen35-4b";
@@ -30,10 +37,27 @@ export type DecideInput = {
   modelId?: string;
   state: unknown;
   questions: DecisionQuestions;
+  /** Logging context: stage/thread key/verdict/sink. Never raw thread text. */
+  call?: DecisionCallContext;
+};
+
+export type DecisionUsage = {
+  inputTokens?: number;
+  outputTokens?: number;
+  totalTokens?: number;
+};
+
+export type DecisionProviderMetadata = {
+  neon?: { confidence?: Record<string, number> };
+  [key: string]: unknown;
 };
 
 export type DecideResult = {
   answers: Record<string, DecisionAnswer>;
+  usage?: DecisionUsage;
+  providerMetadata?: DecisionProviderMetadata;
+  modelId?: string;
+  latencyMs?: number;
 };
 
 /** Injectable seam: one typed decide call, answers only (no provider body). */
@@ -49,16 +73,48 @@ export async function decideQuestions({
   modelId,
   state,
   questions,
+  call,
 }: DecideInput): Promise<DecideResult> {
+  const resolvedModelId = resolveDecisionModelId(modelId);
   // The provider package ships its own v4 structural types that are narrower
   // than the AI SDK's; the runtime call contract is the same.
-  const model = neon.decisionModel(resolveDecisionModelId(modelId)) as unknown as Experimental_DecisionModel;
+  const model = neon.decisionModel(resolvedModelId) as unknown as Experimental_DecisionModel;
+  const started = performance.now();
   const result = await experimental_decide({
     model,
     state: [{ type: "json", value: state as JSONValue }],
     questions,
   });
-  return { answers: result.answers as unknown as Record<string, DecisionAnswer> };
+  const latencyMs = performance.now() - started;
+  const answers = result.answers as unknown as Record<string, DecisionAnswer>;
+  const usage = (result as { usage?: DecisionUsage }).usage;
+  const providerMetadata = (result as { providerMetadata?: DecisionProviderMetadata })
+    .providerMetadata;
+  if (!call?.suppressLog) {
+    await emitDecisionCall(
+      {
+        workspaceId: call?.workspaceId ?? null,
+        threadKey: call?.threadKey ?? null,
+        stage: call?.stage ?? "other",
+        modelId: resolvedModelId,
+        stateSha256: await hashDecisionState(state),
+        probabilities: probabilitiesFromAnswers(answers),
+        confidence: providerMetadata?.neon?.confidence ?? null,
+        threshold: call?.threshold ?? null,
+        verdict: resolveVerdict(call?.verdict, answers),
+        latencyMs,
+        inputTokens: usage?.inputTokens ?? null,
+      },
+      call?.sink,
+    );
+  }
+  return {
+    answers,
+    ...(usage ? { usage } : {}),
+    ...(providerMetadata ? { providerMetadata } : {}),
+    modelId: resolvedModelId,
+    latencyMs,
+  };
 }
 
 export type DecisionInput =
@@ -73,6 +129,8 @@ export type DecideChoiceInput = {
     instructions: DecisionInput;
     criteria: Readonly<Record<string, DecisionInput | null>>;
   };
+  /** Logging context: stage/thread key/verdict/sink. Never raw thread text. */
+  call?: DecisionCallContext;
 };
 
 /**
@@ -80,16 +138,28 @@ export type DecideChoiceInput = {
  * Inputs are passed as JSON state; provider errors and refusals throw without
  * echoing the raw provider body.
  */
-export async function decideChoice({
+export type DecideChoiceResult = {
+  choice: string;
+  probabilities?: Record<string, number>;
+  confidence: number | null;
+  usage?: DecisionUsage;
+  modelId: string;
+  latencyMs: number;
+};
+
+export async function decideChoiceDetailed({
   modelId,
   state,
   question,
-}: DecideChoiceInput): Promise<string> {
+  call,
+}: DecideChoiceInput): Promise<DecideChoiceResult> {
+  const resolvedModelId = resolveDecisionModelId(modelId);
   // The provider package ships its own v4 structural types that are narrower
   // than the AI SDK's; the runtime call contract is the same.
   const model = neon.decisionModel(
-    resolveDecisionModelId(modelId),
+    resolvedModelId,
   ) as unknown as Experimental_DecisionModel;
+  const started = performance.now();
   const result = await experimental_decide({
     model,
     state: [{ type: "json", value: state as JSONValue }],
@@ -101,7 +171,7 @@ export async function decideChoice({
       },
     },
   });
-
+  const latencyMs = performance.now() - started;
   const answer = result.answers?.answer;
   if (!answer || answer.type !== "choice" || typeof answer.choice !== "string") {
     throw new Error("Decision model refused or returned no choice.");
@@ -109,5 +179,43 @@ export async function decideChoice({
   if (!Object.prototype.hasOwnProperty.call(question.criteria, answer.choice)) {
     throw new Error(`Decision model returned an unknown choice: ${answer.choice}`);
   }
-  return answer.choice;
+  const answers = result.answers as unknown as Record<string, DecisionAnswer>;
+  const usage = (result as { usage?: DecisionUsage }).usage;
+  const providerMetadata = (result as { providerMetadata?: DecisionProviderMetadata })
+    .providerMetadata;
+  const confidenceMap = providerMetadata?.neon?.confidence;
+  const confidence =
+    typeof confidenceMap?.answer === "number" && Number.isFinite(confidenceMap.answer)
+      ? confidenceMap.answer
+      : null;
+  if (!call?.suppressLog) {
+    await emitDecisionCall(
+      {
+        workspaceId: call?.workspaceId ?? null,
+        threadKey: call?.threadKey ?? null,
+        stage: call?.stage ?? "other",
+        modelId: resolvedModelId,
+        stateSha256: await hashDecisionState(state),
+        probabilities: probabilitiesFromAnswers(answers),
+        confidence: confidenceMap ?? null,
+        threshold: call?.threshold ?? null,
+        verdict: resolveVerdict(call?.verdict, answers) ?? answer.choice,
+        latencyMs,
+        inputTokens: usage?.inputTokens ?? null,
+      },
+      call?.sink,
+    );
+  }
+  return {
+    choice: answer.choice,
+    ...(answer.probabilities ? { probabilities: answer.probabilities } : {}),
+    confidence,
+    ...(usage ? { usage } : {}),
+    modelId: resolvedModelId,
+    latencyMs,
+  };
+}
+
+export async function decideChoice(input: DecideChoiceInput): Promise<string> {
+  return (await decideChoiceDetailed(input)).choice;
 }

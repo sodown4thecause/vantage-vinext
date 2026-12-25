@@ -9,6 +9,7 @@
  * overlap only.
  */
 import { eligibleForLearning } from "./store";
+import { cosineSimilarity } from "./embedding";
 import type { ExemplarTargetStage, ExemplarView } from "./types";
 
 export type ContrastTarget = {
@@ -17,6 +18,19 @@ export type ContrastTarget = {
   text?: string;
   tags?: string[];
 };
+
+export type ExemplarEmbeddingLookup =
+  | Map<string, number[] | null | undefined>
+  | Record<string, number[] | null | undefined>;
+
+function embeddingFor(
+  lookup: ExemplarEmbeddingLookup | undefined,
+  id: string,
+): number[] | null {
+  if (!lookup) return null;
+  const value = lookup instanceof Map ? lookup.get(id) : lookup[id];
+  return Array.isArray(value) && value.length > 0 ? value : null;
+}
 
 /** Lowercase alphanumeric tokens, len >= 2; deterministic and model-free. */
 function tokenSet(...texts: (string | undefined)[]): Set<string> {
@@ -51,13 +65,21 @@ function jaccard(a: Set<string>, b: Set<string>): number {
 export function selectCompactContrastExemplars(
   target: ContrastTarget,
   trainExemplars: ExemplarView[],
-  options: { k?: 1 | 2; stage?: ExemplarTargetStage } = {},
+  options: {
+    k?: 1 | 2;
+    stage?: ExemplarTargetStage;
+    /** Per-exemplar embeddings; missing entries fall back to Jaccard. */
+    embeddings?: ExemplarEmbeddingLookup;
+    /** Target embedding; absent means the Jaccard path. */
+    targetEmbedding?: number[] | null;
+  } = {},
 ): ExemplarView[] {
   const k = Math.max(0, Math.min(options.k ?? 2, 2));
   const stage = options.stage ?? "brief";
   const targetTokens = tokenSet(target.title, target.text, ...(target.tags ?? []));
   const targetTags = new Set((target.tags ?? []).map((tag) => tag.toLowerCase()));
   const targetCommunity = target.community.toLowerCase();
+  const targetEmbedding = options.targetEmbedding ?? null;
 
   return trainExemplars
     .filter((view) => view.split === "train" && eligibleForLearning(view))
@@ -74,10 +96,18 @@ export function selectCompactContrastExemplars(
         view.source.community.toLowerCase() === targetCommunity ? 2 : 0;
       const exemplarTokens = tokenSet(view.excerpt, view.why, ...view.tags);
       const exemplarTags = new Set(view.tags.map((tag) => tag.toLowerCase()));
+      const lexical = jaccard(targetTokens, exemplarTokens);
+      const tagScore = jaccard(targetTags, exemplarTags);
+      const embedding = embeddingFor(options.embeddings, view.id);
+      const cosine =
+        targetEmbedding && embedding
+          ? cosineSimilarity(targetEmbedding, embedding)
+          : null;
+      // Hybrid score when both vectors exist; Jaccard fallback otherwise.
       const score =
-        communityMatch +
-        jaccard(targetTokens, exemplarTokens) +
-        jaccard(targetTags, exemplarTags);
+        cosine !== null
+          ? communityMatch + 2 * Math.max(0, cosine) + 0.3 * lexical + tagScore
+          : communityMatch + lexical + tagScore;
       return { view, score };
     })
     .filter(({ score }) => score > 0)

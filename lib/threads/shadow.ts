@@ -1,7 +1,8 @@
 import { and, asc, eq, isNull } from "drizzle-orm";
 
 import type { DecideFn } from "@/lib/ai/decision";
-import { resolveDecisionModelId } from "@/lib/ai/decision";
+import { ALTERNATE_DECISION_MODEL, resolveDecisionModelId } from "@/lib/ai/decision";
+import type { DecisionCallSink } from "@/lib/ai/decision-calls";
 import { getDb } from "@/lib/db/client";
 import { scanPicks, threads } from "@/lib/db/schema";
 import { evaluateAbstentionGate, type GatePlatform } from "@/lib/gate/abstention-gate";
@@ -14,12 +15,13 @@ import { readProblemRuntimeEnv } from "@/lib/queue/problem-runtime";
  * verdict is stored beside the pick and nothing is hidden or reordered. Jev calls
  * count against the daily cap. Without gateway credentials nothing is recorded.
  */
-export const JUDGE_ESTIMATE_USD = 0.001;
+export const JUDGE_ESTIMATE_USD = 0.002;
 
 export type ShadowDeps = {
   env?: Record<string, string | undefined>;
   decide?: DecideFn;
   spendStore?: SpendStore;
+  decisionSink?: DecisionCallSink;
 };
 
 function platformOf(url: string): GatePlatform {
@@ -44,7 +46,15 @@ export async function shadowJudgePicks(workspaceId: string, runId: string, deps:
 
   const cap = createDailyCapGate(workspaceId, env, deps.spendStore);
   const model = resolveDecisionModelId(undefined, env);
-  const jev = createDecisionJudge({ modelId: model, ...(deps.decide ? { decide: deps.decide } : {}) });
+  const shadowModelId = env.VANTAGE_GATE_SHADOW_MODEL?.trim() || ALTERNATE_DECISION_MODEL;
+  const jev = createDecisionJudge({
+    modelId: model,
+    shadowModelId,
+    workspaceId,
+    stage: "gate",
+    ...(deps.decisionSink ? { sink: deps.decisionSink } : {}),
+    ...(deps.decide ? { decide: deps.decide } : {}),
+  });
 
   for (const pick of picks) {
     const platform = platformOf(pick.url);

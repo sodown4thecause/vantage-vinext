@@ -15,6 +15,9 @@ import {
   validateEvalInput,
 } from "./core";
 import { neonLearningEngine } from "./neon-store";
+import { emitHumanPairwiseAgreements } from "./agreement";
+import { preScreenEvalRun, type PairwiseComparator } from "./pairwise";
+import { defaultPairwiseComparator } from "./pairwise-runtime";
 import {
   BLIND_LABELS,
   LearningError,
@@ -55,7 +58,13 @@ export interface LearningEngine {
   ): Promise<SkillVersion>;
   startEval(
     workspaceId: string,
-    input: { proposalId: string; seed: number; liftTargetPp?: number },
+    input: {
+      proposalId: string;
+      seed: number;
+      liftTargetPp?: number;
+      /** Injectable pairwise comparator (tests/offline); default uses Jev when configured. */
+      comparator?: PairwiseComparator;
+    },
   ): Promise<EvalRun>;
   getEval(workspaceId: string, id: string): Promise<EvalRun | null>;
   blindCards(
@@ -192,6 +201,15 @@ export const memoryLearningEngine: LearningEngine = {
       (view) => view.source.community === proposal.community,
     );
     const harness = buildEvalHarness({ seed, proposal, threads, train });
+    const comparator = input.comparator ?? defaultPairwiseComparator(workspaceId);
+    const preScreen = comparator
+      ? await preScreenEvalRun({
+          seed,
+          threads,
+          candidates: harness.candidates,
+          comparator,
+        })
+      : undefined;
     const run: EvalRun = {
       id: crypto.randomUUID(),
       workspaceId,
@@ -200,6 +218,7 @@ export const memoryLearningEngine: LearningEngine = {
       liftTargetPp,
       threads,
       ...harness,
+      ...(preScreen ? { preScreen } : {}),
       scores: [],
       status: "open",
       createdAt: new Date().toISOString(),
@@ -265,6 +284,13 @@ export const memoryLearningEngine: LearningEngine = {
     };
     run.scores.push(score);
     if (run.scores.length === run.threads.length) run.status = "complete";
+    await emitHumanPairwiseAgreements({
+      workspaceId,
+      run,
+      community: input.community,
+      threadId: input.threadId,
+      preferred,
+    });
     return run;
   },
 
