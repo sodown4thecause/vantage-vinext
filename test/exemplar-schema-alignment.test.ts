@@ -54,13 +54,10 @@ function drizzleColumns(table: PgTable): Set<string> {
 }
 
 describe("approved migrations 0004 & 0005 match lib/db/schema.ts", () => {
-  it("0004 exemplars columns + pending 0017 embedding == the drizzle exemplars table", () => {
-    const columns = sqlColumns(migrationSql("0004_exemplars.sql"), "exemplars");
-    // #200 adds the pending embedding column; it stays out of the approved
-    // journal until Liam applies 0017_exemplar_embeddings.sql.
-    const pending = path.join(process.cwd(), "drizzle", "pending", "0017_exemplar_embeddings.sql");
-    if (fs.existsSync(pending)) columns.add("embedding");
-    expect(columns).toEqual(drizzleColumns(exemplars));
+  it("0004 exemplars columns == the drizzle exemplars table", () => {
+    expect(sqlColumns(migrationSql("0004_exemplars.sql"), "exemplars")).toEqual(
+      drizzleColumns(exemplars),
+    );
   });
 
   it("0005 learning columns == the drizzle learning tables", () => {

@@ -50,13 +50,6 @@ const tsvector = customType<{ data: string; driverData: string }>({
   dataType: () => "tsvector",
 });
 
-const halfvec = customType<{ data: number[]; driverData: string }>({
-  dataType: () => "halfvec(1024)",
-  toDriver: (value) => `[${value.join(",")}]`,
-  fromDriver: (value) =>
-    typeof value === "string" ? (JSON.parse(value) as number[]) : (value as number[]),
-});
-
 /* -------------------------------------------------------------------------- */
 /* Better Auth                                                                 */
 /* -------------------------------------------------------------------------- */
@@ -646,8 +639,6 @@ export const exemplars = pgTable(
     targetStage: text("target_stage").$type<ExemplarTargetStage>(),
     status: text("status").$type<ExemplarStatus>().notNull().default("saved"),
     split: text("split").$type<ExemplarSplit>().notNull(),
-    /** Learning loop #200: pending migration 0017 (halfvec 1024). */
-    embedding: halfvec("embedding"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
