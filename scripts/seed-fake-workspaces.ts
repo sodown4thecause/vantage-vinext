@@ -33,6 +33,11 @@ async function main(): Promise<void> {
     );
     return;
   }
+  if (process.env.NODE_ENV === "production" && process.env.ALLOW_FAKE_SEED !== "true") {
+    throw new Error(
+      "Refusing to seed fake workspaces in production; point DATABASE_URL at a development/staging branch (or set ALLOW_FAKE_SEED=true for a non-production target)",
+    );
+  }
   if (!hasDatabaseUrl()) {
     throw new Error("DATABASE_URL or TEST_DATABASE_URL is required to seed fake workspaces");
   }
@@ -45,23 +50,27 @@ async function main(): Promise<void> {
         target: user.id,
         set: { name: plan.user.name, email: plan.user.email, emailVerified: true },
       });
-    await db
+    const [workspaceRow] = await db
       .insert(workspaces)
       .values(plan.workspace)
       .onConflictDoUpdate({
         target: workspaces.slug,
         set: { name: plan.workspace.name, plan: plan.workspace.plan },
-      });
+      })
+      .returning({ id: workspaces.id });
+    // A pre-existing slug can belong to a different id; every child row must
+    // use the actual workspace id returned by the upsert.
+    const workspaceId = workspaceRow?.id ?? plan.workspace.id;
     await db
       .insert(workspaceMembers)
-      .values(plan.member)
+      .values({ ...plan.member, workspaceId })
       .onConflictDoUpdate({
         target: workspaceMembers.userId,
-        set: { workspaceId: plan.member.workspaceId, role: "owner" },
+        set: { workspaceId, role: "owner" },
       });
     await db
       .insert(workspaceContext)
-      .values(plan.context)
+      .values({ ...plan.context, workspaceId })
       .onConflictDoUpdate({
         target: workspaceContext.workspaceId,
         set: {
@@ -75,11 +84,26 @@ async function main(): Promise<void> {
           updatedAt: plan.context.updatedAt,
         },
       });
-    await db.insert(scanRuns).values(plan.run).onConflictDoNothing();
-    await db.insert(threads).values(plan.threads).onConflictDoNothing();
-    await db.insert(scanPicks).values(plan.picks).onConflictDoNothing();
-    await db.insert(threadDecisions).values(plan.decisions).onConflictDoNothing();
-    await db.insert(exemplars).values(plan.exemplars).onConflictDoNothing();
+    await db
+      .insert(scanRuns)
+      .values({ ...plan.run, workspaceId })
+      .onConflictDoNothing();
+    await db
+      .insert(threads)
+      .values(plan.threads.map((row) => ({ ...row, workspaceId })))
+      .onConflictDoNothing();
+    await db
+      .insert(scanPicks)
+      .values(plan.picks.map((row) => ({ ...row, workspaceId })))
+      .onConflictDoNothing();
+    await db
+      .insert(threadDecisions)
+      .values(plan.decisions.map((row) => ({ ...row, workspaceId })))
+      .onConflictDoNothing();
+    await db
+      .insert(exemplars)
+      .values(plan.exemplars.map((row) => ({ ...row, workspaceId })))
+      .onConflictDoNothing();
   }
   console.info(JSON.stringify({ ok: true, seeded: plans.length }));
 }

@@ -1,5 +1,9 @@
 import { neon } from "@neondatabase/serverless";
 import {
+  ALTERNATE_DECISION_MODEL,
+  resolveDecisionModelId,
+} from "@/lib/ai/decision";
+import {
   calibrateDecisionLabels,
   parseMinN,
   parseTargetPrecision,
@@ -43,9 +47,24 @@ export default scheduled("nightly-calibrate", async () => {
   const report = calibrateDecisionLabels(rows, {
     targetPrecision: parseTargetPrecision(process.env.VANTAGE_GATE_TARGET_PRECISION),
     minN: parseMinN(process.env.VANTAGE_GATE_MIN_N),
+    primaryModelId: resolveDecisionModelId(undefined, process.env),
+    alternateModelId:
+      process.env.VANTAGE_GATE_SHADOW_MODEL?.trim() || ALTERNATE_DECISION_MODEL,
   });
   for (const threshold of report.thresholds) {
-    if (!threshold.stored) continue;
+    if (!threshold.stored) {
+      // Below min n: clear any old active row so the runtime falls back to 0.5.
+      await sql`
+        update gate_thresholds
+           set active = false
+         where workspace_id = ${workspace}
+           and model_id = ${threshold.modelId}
+           and platform = ${threshold.platform}
+           and question = ${threshold.question}
+           and active
+      `;
+      continue;
+    }
     await sql`
       with deactivated as (
         update gate_thresholds

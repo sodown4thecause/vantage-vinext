@@ -438,6 +438,7 @@ export const neonLearningEngine: LearningEngine = {
     if (!runRow.threads.some((t) => threadKey(t.community, t.threadId) === key)) {
       throw new LearningError("invalid", "thread not in run");
     }
+    const preScreen = await loadPreScreen(workspaceId, runRow);
     const { preferred, criticalCitation, criticalPolicy } = normalizeScore(input);
     const existing = await findScore(
       workspaceId,
@@ -451,7 +452,7 @@ export const neonLearningEngine: LearningEngine = {
         sameLabels(existing.criticalCitation, criticalCitation) &&
         sameLabels(existing.criticalPolicy, criticalPolicy)
       ) {
-        return toEvalRun(runRow, await scoresForRun(workspaceId, runId));
+        return toEvalRun(runRow, await scoresForRun(workspaceId, runId), preScreen);
       }
       throw new LearningError("conflict");
     }
@@ -489,14 +490,13 @@ export const neonLearningEngine: LearningEngine = {
           sameLabels(raced.criticalCitation, criticalCitation) &&
           sameLabels(raced.criticalPolicy, criticalPolicy)
         ) {
-          return toEvalRun(runRow, await scoresForRun(workspaceId, runId));
+          return toEvalRun(runRow, await scoresForRun(workspaceId, runId), preScreen);
         }
         throw new LearningError("conflict");
       }
       throw error;
     }
     const scores = await scoresForRun(workspaceId, runId);
-    const preScreen = await loadPreScreen(workspaceId, runRow);
     const runForAgreement = toEvalRun(runRow, scores, preScreen);
     await emitHumanPairwiseAgreements({
       workspaceId,

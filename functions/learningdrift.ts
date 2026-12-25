@@ -1,5 +1,9 @@
 import { neon } from "@neondatabase/serverless";
 import {
+  ALTERNATE_DECISION_MODEL,
+  resolveDecisionModelId,
+} from "@/lib/ai/decision";
+import {
   calibrateDecisionLabels,
   parseMinN,
   parseTargetPrecision,
@@ -74,6 +78,9 @@ export default scheduled(
     const calibration = calibrateDecisionLabels(labelRows, {
       targetPrecision: parseTargetPrecision(process.env.VANTAGE_GATE_TARGET_PRECISION),
       minN: parseMinN(process.env.VANTAGE_GATE_MIN_N),
+      primaryModelId: resolveDecisionModelId(undefined, process.env),
+      alternateModelId:
+        process.env.VANTAGE_GATE_SHADOW_MODEL?.trim() || ALTERNATE_DECISION_MODEL,
     });
     const labelled = decisionRow.labelled as number;
     const rate = (count: number) => (labelled > 0 ? count / labelled : null);

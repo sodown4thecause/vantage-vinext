@@ -143,12 +143,12 @@ export async function runOutcomeShadow(input: {
     );
     if (logged) regexLogged += 1;
     try {
-      await labeller(reply, {
+      const result = await labeller(reply, {
         workspaceId: input.workspaceId,
         threadKey: input.watch.threadPermalink,
         watchId: input.watch.id,
       });
-      modelLogged += 1;
+      if (result.logged !== false) modelLogged += 1;
     } catch {
       // The regex stays the source of truth; a model error logs nothing extra.
     }

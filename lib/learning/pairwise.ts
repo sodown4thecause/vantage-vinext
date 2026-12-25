@@ -1,3 +1,4 @@
+import { isPaidCallDenied } from "@/lib/providers/paid-call";
 import type {
   EvalArm,
   EvalCandidate,
@@ -47,6 +48,8 @@ export type PairwiseOrderResult = {
   choice: PairwiseChoice;
   winner: EvalArm | "tie" | "neither";
   confidence: number | null;
+  /** True when the comparator failed (never treated as agreement). */
+  failed?: boolean;
 };
 
 export type PairwisePairResult = {
@@ -123,19 +126,24 @@ export async function preScreenPair(input: {
             ? result.confidence
             : null,
       };
-    } catch {
+    } catch (error) {
+      // A cap denial is terminal: stop the pre-screen instead of writing a
+      // denial event for every remaining pair/thread.
+      if (isPaidCallDenied(error)) throw error;
       // A model error is never a promotion signal; treat the pair as unstable.
       return {
         order,
         choice: "tie",
         winner: "tie",
         confidence: null,
+        failed: true,
       };
     }
   };
   const forward = await ask([input.firstArm, input.secondArm]);
   const reversed = await ask([input.secondArm, input.firstArm]);
-  const agreed = forward.winner === reversed.winner;
+  const agreed =
+    !forward.failed && !reversed.failed && forward.winner === reversed.winner;
   const stable =
     agreed &&
     confidencePasses(forward.confidence, threshold) &&
@@ -160,31 +168,43 @@ export async function preScreenEvalRun(input: {
   const threshold = input.threshold ?? PAIRWISE_STABLE_CONFIDENCE;
   const threads: Record<string, ThreadPairwisePreScreen> = {};
   const keysInOrder: string[] = [];
+  let capDenied = false;
   for (const thread of input.threads) {
     const key = threadKey(thread.community, thread.threadId);
     keysInOrder.push(key);
+    if (capDenied) {
+      threads[key] = { pairs: [], stable: false, needsHumanFirst: true };
+      continue;
+    }
     const order = seededArmOrder(input.seed, thread.community, thread.threadId);
     const candidates = input.candidates[key] ?? [];
     const textOf = (arm: EvalArm) => candidates.find((c) => c.arm === arm)?.text ?? "";
     const pairs: PairwisePairResult[] = [];
-    for (const arm of order) {
-      if (arm === "baseline") continue;
-      const pair = order.filter((candidate) => candidate === "baseline" || candidate === arm);
-      const firstArm = pair[0]!;
-      const secondArm = pair[1]!;
-      pairs.push(
-        await preScreenPair({
-          threadKey: key,
-          community: thread.community,
-          threadId: thread.threadId,
-          firstArm,
-          secondArm,
-          firstText: textOf(firstArm),
-          secondText: textOf(secondArm),
-          comparator: input.comparator,
-          threshold,
-        }),
-      );
+    try {
+      for (const arm of order) {
+        if (arm === "baseline") continue;
+        const pair = order.filter((candidate) => candidate === "baseline" || candidate === arm);
+        const firstArm = pair[0]!;
+        const secondArm = pair[1]!;
+        pairs.push(
+          await preScreenPair({
+            threadKey: key,
+            community: thread.community,
+            threadId: thread.threadId,
+            firstArm,
+            secondArm,
+            firstText: textOf(firstArm),
+            secondText: textOf(secondArm),
+            comparator: input.comparator,
+            threshold,
+          }),
+        );
+      }
+    } catch (error) {
+      if (!isPaidCallDenied(error)) throw error;
+      capDenied = true;
+      threads[key] = { pairs: [], stable: false, needsHumanFirst: true };
+      continue;
     }
     const stable = pairs.every((pair) => pair.stable);
     threads[key] = { pairs, stable, needsHumanFirst: !stable };

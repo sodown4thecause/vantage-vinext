@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import { exemplars, type Exemplar } from "@/lib/db/schema";
 import {
@@ -119,8 +119,14 @@ async function persistEmbedding(
          and id = ${id}::uuid
     `);
   } catch (error) {
-    // Pending migration 0017 may not be applied yet; keep the exemplar row.
-    if (!isMissingEmbeddingSchema(error)) throw error;
+    // Embedding persistence is best-effort; pending migration 0017 or a
+    // transient write failure must not fail the already-committed exemplar.
+    if (!isMissingEmbeddingSchema(error)) {
+      console.error(
+        "[exemplars] embedding write failed",
+        error instanceof Error ? error.name : "UnknownError",
+      );
+    }
   }
 }
 
@@ -257,8 +263,19 @@ export async function retrieveNeonHybridExemplars(
     `);
     const rows = rowsOf(result);
     if (!rows.length) return null;
-    const all = await list(workspaceId);
-    const byId = new Map(all.map((view) => [view.id, view]));
+    const selected = await getDb()
+      .select(exemplarColumns)
+      .from(exemplars)
+      .where(
+        and(
+          eq(exemplars.workspaceId, workspaceId),
+          inArray(
+            exemplars.id,
+            rows.map((row) => row.id),
+          ),
+        ),
+      );
+    const byId = new Map(selected.map((row) => [row.id, toView(row)]));
     return rows
       .map((row) => byId.get(row.id))
       .filter((view): view is ExemplarView => Boolean(view))

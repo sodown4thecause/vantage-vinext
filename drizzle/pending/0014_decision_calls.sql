@@ -13,6 +13,7 @@ CREATE TABLE "decision_calls" (
 	"probabilities" jsonb DEFAULT '{}'::jsonb NOT NULL,
 	"confidence" jsonb,
 	"threshold" real,
+	"thresholds" jsonb,
 	"verdict" text,
 	"latency_ms" integer DEFAULT 0 NOT NULL,
 	"input_tokens" integer,
@@ -31,8 +32,8 @@ SELECT dc."workspace_id",
        dc."run_id",
        dc."model_id",
        CASE
-         WHEN t."url" ILIKE '%ycombinator.com%' THEN 'hn'
-         WHEN t."url" ILIKE '%reddit.com%' THEN 'reddit'
+         WHEN t."url" ~* '^https?://(www\.)?news\.ycombinator\.com([/:?#]|$)' THEN 'hn'
+         WHEN t."url" ~* '^https?://([a-z0-9-]+\.)?reddit\.com([/:?#]|$)' THEN 'reddit'
          ELSE 'x'
        END AS "platform",
        dc."verdict",

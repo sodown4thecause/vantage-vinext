@@ -91,7 +91,7 @@ export async function decideQuestions({
   const providerMetadata = (result as { providerMetadata?: DecisionProviderMetadata })
     .providerMetadata;
   if (!call?.suppressLog) {
-    await emitDecisionCall(
+    void emitDecisionCall(
       {
         workspaceId: call?.workspaceId ?? null,
         threadKey: call?.threadKey ?? null,
@@ -102,6 +102,7 @@ export async function decideQuestions({
         probabilities: probabilitiesFromAnswers(answers),
         confidence: providerMetadata?.neon?.confidence ?? null,
         threshold: call?.threshold ?? null,
+        thresholds: call?.thresholds ?? null,
         verdict: resolveVerdict(call?.verdict, answers),
         latencyMs,
         inputTokens: usage?.inputTokens ?? null,
@@ -190,7 +191,7 @@ export async function decideChoiceDetailed({
       ? confidenceMap.answer
       : null;
   if (!call?.suppressLog) {
-    await emitDecisionCall(
+    void emitDecisionCall(
       {
         workspaceId: call?.workspaceId ?? null,
         threadKey: call?.threadKey ?? null,
@@ -201,6 +202,7 @@ export async function decideChoiceDetailed({
         probabilities: probabilitiesFromAnswers(answers),
         confidence: confidenceMap ?? null,
         threshold: call?.threshold ?? null,
+        thresholds: call?.thresholds ?? null,
         verdict: resolveVerdict(call?.verdict, answers) ?? answer.choice,
         latencyMs,
         inputTokens: usage?.inputTokens ?? null,

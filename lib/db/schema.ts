@@ -526,6 +526,7 @@ export const decisionCalls = pgTable(
       .default({}),
     confidence: jsonb("confidence").$type<Record<string, number> | null>(),
     threshold: real("threshold"),
+    thresholds: jsonb("thresholds").$type<Record<string, number> | null>(),
     verdict: text("verdict"),
     latencyMs: integer("latency_ms").notNull().default(0),
     inputTokens: integer("input_tokens"),
@@ -808,7 +809,6 @@ export const learningPairwise = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.workspaceId, table.runId, table.community, table.threadId] }),
-    index("learning_pairwise_workspace_run_idx").on(table.workspaceId, table.runId),
     foreignKey({
       name: "learning_pairwise_run_fk",
       columns: [table.workspaceId, table.runId],

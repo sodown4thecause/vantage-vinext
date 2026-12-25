@@ -5,8 +5,10 @@
  * stays FLAT. Select at most k (1..2) contrast exemplars by thread similarity
  * at prompt time — never stuff the prompt (the long-rubric failure in
  * disguise). Strictly eligible TRAIN-split exemplars; holdout never leaks.
- * Popularity metrics play no part: similarity is community/topic/token
- * overlap only.
+ * Popularity metrics play no part. When a target embedding and per-exemplar
+ * embeddings are supplied the score is communityMatch + 2·cosine +
+ * 0.3·lexicalJaccard + tagJaccard; without embeddings it falls back to the
+ * original overlap-only Jaccard score (communityMatch + lexical + tagJaccard).
  */
 import { eligibleForLearning } from "./store";
 import { cosineSimilarity } from "./embedding";
@@ -52,10 +54,10 @@ function jaccard(a: Set<string>, b: Set<string>): number {
 
 /**
  * Mechanical compactness: k is clamped to <= 2 no matter what a caller
- * passes. Score = 2·communityMatch + Jaccard(target tokens, exemplar
- * excerpt+why+tags) + Jaccard(target tags, exemplar tags); zero-score
- * exemplars are dropped, ties break createdAt asc then id asc. Returns
- * structuredClone copies, never live references.
+ * passes. Hybrid score (when both embeddings exist) or Jaccard fallback
+ * (otherwise) is used; zero-score exemplars are dropped, ties break
+ * createdAt asc then id asc. Returns structuredClone copies, never live
+ * references.
  *
  * Stage separation: the default `brief` stage never returns gate-stage
  * exemplars, no_reply exemplars or exemplars without an excerpt, so gate

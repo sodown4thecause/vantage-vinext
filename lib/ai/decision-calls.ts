@@ -32,6 +32,7 @@ export type DecisionCallRecord = {
   probabilities: DecisionCallProbabilities;
   confidence?: Record<string, number> | null;
   threshold?: number | null;
+  thresholds?: Record<string, number> | null;
   verdict?: string | null;
   latencyMs: number;
   inputTokens?: number | null;
@@ -45,7 +46,9 @@ export type DecisionCallSink = (
 export function stableStringify(value: unknown): string {
   if (value === null || typeof value !== "object") return JSON.stringify(value);
   if (Array.isArray(value)) {
-    return `[${value.map((item) => stableStringify(item)).join(",")}]`;
+    return `[${value
+      .map((item) => (item === undefined ? "null" : stableStringify(item)))
+      .join(",")}]`;
   }
   const entries = Object.entries(value as Record<string, unknown>)
     .filter(([, item]) => item !== undefined)
@@ -99,6 +102,7 @@ export type DecisionCallContext = {
   runId?: string | null;
   stage?: DecisionCallStage;
   threshold?: number | null;
+  thresholds?: Record<string, number> | null;
   verdict?: DecisionVerdictResolver;
   sink?: DecisionCallSink;
   /** Caller logs the record itself (e.g. with extra fields); skip auto-emit. */
@@ -136,6 +140,7 @@ async function defaultDecisionCallSink(record: DecisionCallRecord): Promise<void
       probabilities: record.probabilities,
       confidence: record.confidence ?? null,
       threshold: record.threshold ?? null,
+      thresholds: record.thresholds ?? null,
       verdict: record.verdict ?? null,
       latencyMs: Math.max(0, Math.round(record.latencyMs)),
       inputTokens: record.inputTokens ?? null,

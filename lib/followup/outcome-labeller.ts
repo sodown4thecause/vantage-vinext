@@ -30,6 +30,8 @@ export type OutcomeLabellerResult = {
   labels: OutcomeLabelSet;
   probabilities: Record<OutcomeLabel, number>;
   modelId: string;
+  /** False when the decision-call sink failed to persist the row. */
+  logged?: boolean;
 };
 
 export type OutcomeLabeller = (
@@ -67,7 +69,9 @@ export function buildOutcomeQuestions(): DecisionQuestions {
 
 /** Same cleaned text as the regex watcher: quoted parent text and code never enter. */
 export function buildOutcomeState(reply: FollowUpReply) {
-  return { reply: signalText(reply.body), authorIsOp: reply.authorIsOp };
+  // replyId keeps identical replies in one thread distinct in the state hash
+  // and in the agreement report.
+  return { replyId: reply.id, reply: signalText(reply.body), authorIsOp: reply.authorIsOp };
 }
 
 export function outcomeVerdictString(labels: OutcomeLabelSet): string {
@@ -149,7 +153,7 @@ export function createOutcomeLabeller(
     });
     const probabilities = probabilitiesFromOutcomeAnswers(result.answers);
     const labels = labelsFromProbabilities(probabilities);
-    await emitDecisionCall(
+    const logged = await emitDecisionCall(
       {
         workspaceId: options.workspaceId ?? context.workspaceId ?? null,
         threadKey: context.threadKey,
@@ -169,6 +173,7 @@ export function createOutcomeLabeller(
       labels,
       probabilities,
       modelId,
+      logged,
     };
   };
 }

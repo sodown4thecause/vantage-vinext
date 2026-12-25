@@ -16,5 +16,4 @@ CREATE TABLE "learning_pairwise" (
 ALTER TABLE "learning_pairwise" ADD CONSTRAINT "learning_pairwise_workspace_id_workspaces_id_fk" FOREIGN KEY ("workspace_id") REFERENCES "public"."workspaces"("id") ON DELETE cascade ON UPDATE no action;
 --> statement-breakpoint
 ALTER TABLE "learning_pairwise" ADD CONSTRAINT "learning_pairwise_run_fk" FOREIGN KEY ("workspace_id","run_id") REFERENCES "public"."learning_eval_runs"("workspace_id","id") ON DELETE cascade ON UPDATE no action;
---> statement-breakpoint
-CREATE INDEX "learning_pairwise_workspace_run_idx" ON "learning_pairwise" USING btree ("workspace_id","run_id");
+

@@ -175,9 +175,9 @@ describe("decision call log (#195)", () => {
     expect(sql).toContain("PINNED UNAPPLIED");
     expect(sql).toContain('CREATE TABLE "decision_calls"');
     for (const column of [
-      "workspace_id", "thread_key", "stage", "model_id", "state_sha256",
-      "probabilities", "confidence", "threshold", "verdict", "latency_ms",
-      "input_tokens", "created_at",
+      "workspace_id", "thread_key", "run_id", "stage", "model_id", "state_sha256",
+      "probabilities", "confidence", "threshold", "thresholds", "verdict",
+      "latency_ms", "input_tokens", "created_at",
     ]) {
       expect(sql).toContain(`"${column}"`);
     }

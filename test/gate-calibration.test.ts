@@ -208,6 +208,17 @@ describe("gate calibration (#196)", () => {
       agreement: { paired: 0, agreed: 0, rate: null },
     });
     expect(report.thresholds.length).toBe(4);
+    expect(Object.keys(report).sort()).toEqual(
+      [
+        "agreement", "brierByModel", "day", "invocationId",
+        "job", "labelled", "minN", "n", "ok", "targetPrecision", "thresholds",
+      ].sort(),
+    );
+    for (const threshold of report.thresholds as Array<Record<string, unknown>>) {
+      expect(Object.keys(threshold).sort()).toEqual(
+        ["brier", "modelId", "platform", "question", "sampleSize", "threshold"],
+      );
+    }
     expect(JSON.stringify(report)).not.toContain("liveOpening\":0.9,\"verdict");
     // One select + four INSERT INTO gate_thresholds writes with values.
     expect(sql.mock.calls).toHaveLength(5);

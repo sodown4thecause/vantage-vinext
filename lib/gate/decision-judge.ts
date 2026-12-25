@@ -232,6 +232,12 @@ export function createDecisionJudge(
       stage: options.stage ?? "gate",
       threshold:
         options.threshold !== undefined ? thresholds.alreadyAnswered : DEFAULT_GATE_THRESHOLD,
+      thresholds: {
+        alreadyAnswered: thresholds.alreadyAnswered,
+        liveOpening: thresholds.liveOpening,
+        founderCanAdd: thresholds.founderCanAdd,
+        concreteEvidence: thresholds.concreteEvidence,
+      },
       verdict: (answers: Record<string, DecisionAnswer>) => {
         try {
           const probabilities = {
