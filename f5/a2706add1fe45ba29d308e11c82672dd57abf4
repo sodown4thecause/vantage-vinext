@@ -1,0 +1,78 @@
+.gitignore
+  h_8caffbe5526538 19
+app/api/integrations/google-search-console/callback/route.ts
+  h_8caffbe5526538 1-144
+app/api/integrations/google-search-console/connect/route.ts
+  h_8caffbe5526538 1-74
+app/api/integrations/google-search-console/sites/route.ts
+  h_8caffbe5526538 1-78
+app/workspace/seo/google-search-console/page.tsx
+  h_8caffbe5526538 1-99
+app/workspace/seo/page.tsx
+  h_8caffbe5526538 16-37
+components/gsc-connection-panel.tsx
+  h_8caffbe5526538 1-305
+components/workspace-lane-page.tsx
+  h_8caffbe5526538 2,20,24-25,49-52
+docs/google-search-console.md
+  h_8caffbe5526538 1-83
+docs/parity.md
+  h_8caffbe5526538 195-197,201
+drizzle/0003_google_search_console_connections.sql
+  h_8caffbe5526538 1-13
+drizzle/meta/0003_snapshot.json
+  h_8caffbe5526538 1-1670
+drizzle/meta/_journal.json
+  h_8caffbe5526538 25-31
+lib/agent/mcp/tools.ts
+  h_8caffbe5526538 7-13,22-23,37,103-173
+lib/agent/oauth/metadata.ts
+  h_8caffbe5526538 94-95
+lib/db/schema.ts
+  h_8caffbe5526538 321-352,436-437
+lib/integrations/google-search-console/api.ts
+  h_8caffbe5526538 1-272
+lib/integrations/google-search-console/config.ts
+  h_8caffbe5526538 1-47
+lib/integrations/google-search-console/connections.ts
+  h_8caffbe5526538 1-212
+lib/integrations/google-search-console/crypto.ts
+  h_8caffbe5526538 1-86
+lib/integrations/google-search-console/errors.ts
+  h_8caffbe5526538 1-67
+lib/integrations/google-search-console/http.ts
+  h_8caffbe5526538 1-99
+lib/integrations/google-search-console/oauth-state.ts
+  h_8caffbe5526538 1-130
+lib/integrations/google-search-console/service.ts
+  h_8caffbe5526538 1-329
+skills/vantage/SKILL.md
+  h_8caffbe5526538 3,51-52
+test/00-db-migration.test.ts
+  h_8caffbe5526538 56
+test/gsc-crypto.test.ts
+  h_8caffbe5526538 1-109
+test/gsc-page.test.ts
+  h_8caffbe5526538 1-99
+test/gsc-routes.test.ts
+  h_8caffbe5526538 1-430
+test/gsc-service.test.ts
+  h_8caffbe5526538 1-399
+test/gsc-tools.test.ts
+  h_8caffbe5526538 1-226
+test/mcp-route.test.ts
+  h_8caffbe5526538 113-114,128-129
+test/mcp-tools.test.ts
+  h_8caffbe5526538 13,66,71-72,160-166
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f5a2706add1fe45ba29d308e11c82672dd57abf4",
+  "prompts": {},
+  "humans": {
+    "h_8caffbe5526538": {
+      "author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}
