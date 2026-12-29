@@ -10,7 +10,7 @@ import { savedArtifacts, workspaces, workspaceContext } from "@/lib/db/schema";
 import type { RetrievalResult } from "@/lib/rag/retrieve";
 
 /**
- * Task 9 — the four tools. Every tool is scoped by the token's workspace, never
+ * Task 9 — the tools. Every tool is scoped by the token's workspace, never
  * by an argument, and no tool sends anything anywhere.
  */
 
@@ -63,11 +63,13 @@ afterAll(async () => {
 });
 
 describe("tool registry", () => {
-  it("exposes exactly the four tools, each with a schema and a scope", () => {
+  it("exposes the workspace and Search Console tools, each with a schema and a scope", () => {
     const tools = agentTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
       "draft_reply",
       "get_workspace_context",
+      "gsc_performance",
+      "list_gsc_properties",
       "list_saved_artifacts",
       "search_evidence",
     ]);
@@ -155,7 +157,13 @@ describeWithDb("search_evidence", () => {
 describeWithDb("draft_reply", () => {
   it("is the only tool behind vantage.draft", () => {
     expect(tool("draft_reply").requiredScope).toBe(AGENT_DRAFT_SCOPE);
-    for (const name of ["get_workspace_context", "list_saved_artifacts", "search_evidence"]) {
+    for (const name of [
+      "get_workspace_context",
+      "list_saved_artifacts",
+      "search_evidence",
+      "list_gsc_properties",
+      "gsc_performance",
+    ]) {
       expect(tool(name).requiredScope).toBe(AGENT_READ_SCOPE);
     }
   });

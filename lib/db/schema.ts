@@ -1178,3 +1178,38 @@ export const workspaceUsage = pgTable(
   },
   (table) => [primaryKey({ columns: [table.workspaceId, table.period] })],
 );
+
+/* -------------------------------------------------------------------------- */
+/* Integrations                                                                */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * One Google Search Console connection per workspace member. The refresh token
+ * is encrypted at rest with GSC_TOKEN_ENCRYPTION_KEY; `selected_site_url` is the
+ * property the user picked after Google's /webmasters/v3/sites listing.
+ */
+export const googleSearchConsoleConnections = pgTable(
+  "google_search_console_connections",
+  {
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull(),
+    encryptedRefreshToken: text("encrypted_refresh_token").notNull(),
+    selectedSiteUrl: text("selected_site_url"),
+    scopes: text("scopes").array().notNull(),
+    connectedAt: timestamp("connected_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.workspaceId, table.userId] }),
+    index("gsc_connections_workspace_idx").on(table.workspaceId),
+  ],
+);
+
+export type GoogleSearchConsoleConnection =
+  typeof googleSearchConsoleConnections.$inferSelect;

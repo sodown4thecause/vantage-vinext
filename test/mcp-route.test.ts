@@ -110,6 +110,8 @@ describeWithDb("POST /api/mcp", () => {
     expect(names.sort()).toEqual([
       "draft_reply",
       "get_workspace_context",
+      "gsc_performance",
+      "list_gsc_properties",
       "list_saved_artifacts",
       "render-ui",
       "search_evidence",
@@ -123,6 +125,8 @@ describeWithDb("POST /api/mcp", () => {
       (await list.json()) as { result: { tools: Array<{ name: string }> } }
     ).result.tools.map((tool) => tool.name);
     expect(names).not.toContain("draft_reply");
+    expect(names).toContain("list_gsc_properties");
+    expect(names).toContain("gsc_performance");
   });
 
   it("rejects an unsupported protocol version and a malformed body", async () => {

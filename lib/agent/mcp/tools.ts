@@ -4,6 +4,13 @@ import { AGENT_DRAFT_SCOPE, AGENT_READ_SCOPE } from "@/lib/agent/config";
 import type { McpContext, McpTool } from "@/lib/agent/mcp/protocol";
 import { getDb } from "@/lib/db/client";
 import { savedArtifacts, workspaceContext } from "@/lib/db/schema";
+import { GSC_PERFORMANCE_DIMENSIONS } from "@/lib/integrations/google-search-console/api";
+import { GscInvalidInputError } from "@/lib/integrations/google-search-console/errors";
+import { gscToolError } from "@/lib/integrations/google-search-console/http";
+import {
+  getGscService,
+  type GscService,
+} from "@/lib/integrations/google-search-console/service";
 import { getAi, type AiBinding } from "@/lib/rag/ai";
 import { draftModel } from "@/lib/rag/models";
 import { retrieve, type RetrievalResult } from "@/lib/rag/retrieve";
@@ -12,6 +19,8 @@ export type AgentToolDeps = {
   retrieve?: (input: { workspaceId: string; query: string; limit?: number }) => Promise<RetrievalResult>;
   /** Injected in tests; omitted means the real Workers AI binding (or none). */
   ai?: AiBinding | null;
+  /** Injected in tests; omitted means the Neon-backed Search Console service. */
+  gsc?: Pick<GscService, "listProperties" | "performance">;
 };
 
 const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
@@ -25,6 +34,7 @@ const ARTIFACT_LIMIT = 20;
  */
 export function agentTools(deps: AgentToolDeps = {}): McpTool[] {
   const search = deps.retrieve ?? retrieve;
+  const gsc = deps.gsc ?? getGscService();
 
   return [
     {
@@ -87,6 +97,77 @@ export function agentTools(deps: AgentToolDeps = {}): McpTool[] {
             createdAt: row.createdAt.toISOString(),
           })),
         };
+      },
+    },
+
+    {
+      name: "list_gsc_properties",
+      title: "Search Console properties",
+      description:
+        "Lists Google Search Console properties available to this workspace's connected Google account, plus the selected property. Read-only. Returns connected:false when Search Console is not connected.",
+      requiredScope: AGENT_READ_SCOPE,
+      inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      async run(_input, ctx) {
+        try {
+          return await gsc.listProperties(ctx.workspaceId, ctx.userId);
+        } catch (error) {
+          return gscToolError(error);
+        }
+      },
+    },
+
+    {
+      name: "gsc_performance",
+      title: "Search Console performance",
+      description:
+        "Queries Google Search Console search analytics for a property: clicks, impressions, CTR and average position grouped by dimensions. siteUrl defaults to the workspace's selected property; dates are YYYY-MM-DD and inclusive. Read-only.",
+      requiredScope: AGENT_READ_SCOPE,
+      inputSchema: {
+        type: "object",
+        properties: {
+          siteUrl: {
+            type: "string",
+            description:
+              "Search Console property URL, for example https://example.com/ or sc-domain:example.com. Defaults to the selected property.",
+          },
+          startDate: {
+            type: "string",
+            pattern: "^\\d{4}-\\d{2}-\\d{2}$",
+            description: "Start date, YYYY-MM-DD (UTC).",
+          },
+          endDate: {
+            type: "string",
+            pattern: "^\\d{4}-\\d{2}-\\d{2}$",
+            description: "End date, YYYY-MM-DD (UTC), inclusive.",
+          },
+          dimensions: {
+            type: "array",
+            items: { type: "string", enum: [...GSC_PERFORMANCE_DIMENSIONS] },
+            minItems: 1,
+            maxItems: 4,
+            description:
+              "Grouping dimensions. Defaults to [\"query\"].",
+          },
+        },
+        required: ["startDate", "endDate"],
+        additionalProperties: false,
+      },
+      async run(input, ctx) {
+        try {
+          const startDate = text(input.startDate);
+          const endDate = text(input.endDate);
+          if (!startDate) throw new GscInvalidInputError("startDate is required.");
+          if (!endDate) throw new GscInvalidInputError("endDate is required.");
+          const result = await gsc.performance(ctx.workspaceId, ctx.userId, {
+            siteUrl: text(input.siteUrl) || undefined,
+            startDate,
+            endDate,
+            dimensions: input.dimensions as readonly string[] | undefined,
+          });
+          return result;
+        } catch (error) {
+          return gscToolError(error);
+        }
       },
     },
 

@@ -91,6 +91,8 @@ metadata, which is where discovery starts.
 - \`list_saved_artifacts\` — saved drafts and analyses, newest first.
 - \`search_evidence\` — hybrid search over the workspace's evidence, with citations or an explicit refusal.
 - \`draft_reply\` — a grounded reply as text, with citations. Nothing is saved, sent or posted.
+- \`list_gsc_properties\` — Google Search Console properties and the selected property for this workspace (read-only).
+- \`gsc_performance\` — Search Console search analytics for a property and date range (read-only).
 
 ## Rules
 

@@ -92,6 +92,13 @@
       "when": 1798105200000,
       "tag": "0013_learning_one_promoted",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798532746212,
+      "tag": "0018_google_search_console_connections",
+      "breakpoints": true
     }
   ]
 }

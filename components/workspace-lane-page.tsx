@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import type { ReactNode } from "react";
 import { z } from "zod";
 
 import { WorkspaceAccessDenied } from "@/components/workspace-access-denied";
@@ -18,9 +19,12 @@ export type PlaceholderLane = Exclude<SavedArtifactLane, "gtm">;
 export async function WorkspaceLanePage({
   lane,
   searchParams,
+  renderBefore,
 }: {
   lane: PlaceholderLane;
   searchParams: Promise<{ workspaceId?: string | string[] }>;
+  /** Optional lane-specific content rendered above the lane chat. */
+  renderBefore?: (workspaceId: string) => ReactNode;
 }) {
   const params = await searchParams;
   const requested = workspaceIdParam(params.workspaceId)?.trim();
@@ -55,6 +59,9 @@ export async function WorkspaceLanePage({
 
   return (
     <WorkspaceFrame workspaceId={workspaceId} active={lane}>
+      {renderBefore ? (
+        <div className="mb-4">{renderBefore(workspaceId)}</div>
+      ) : null}
       <WorkspaceChat
         workspaceId={workspaceId}
         lane={lane}
