@@ -1,0 +1,31 @@
+test/experiment-core.test.ts
+  s_e4f1252c39f0e9::t_d2dc81bae6e0df 1-170
+lib/experiments/types.ts
+  s_e4f1252c39f0e9::t_eda6d9f32abbd4 1-97
+lib/experiments/budget.ts
+  s_e4f1252c39f0e9::t_eda6d9f32abbd4 1-86
+lib/experiments/treg.ts
+  s_e4f1252c39f0e9::t_eda6d9f32abbd4 1-41
+lib/experiments/decision.ts
+  s_e4f1252c39f0e9::t_eda6d9f32abbd4 1-45
+lib/experiments/budget-store.ts
+  s_e4f1252c39f0e9::t_a3d39c474640e9 1-36
+test/experiment-budget-store.test.ts
+  s_e4f1252c39f0e9::t_a9dfcd4ced7433 1-34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ed251355591cfcfa2582e9183caf96ad4a5b33b4",
+  "prompts": {},
+  "sessions": {
+    "s_e4f1252c39f0e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1878952-cc52-4320-be45-99b94399a5d2",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}
