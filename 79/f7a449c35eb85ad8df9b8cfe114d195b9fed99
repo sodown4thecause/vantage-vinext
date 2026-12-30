@@ -1,0 +1,39 @@
+docs/research/client-zero-baseline.md
+  s_e4f1252c39f0e9::t_af26680b7f280a 44-48
+  s_e4f1252c39f0e9::t_637a8d48662387 1-43
+  s_e4f1252c39f0e9::t_92da0b491b06da 49-53
+docs/research/positioning.md
+  s_e4f1252c39f0e9::t_637a8d48662387 1-85
+docs/research/proof-geo-gsc.md
+  s_e4f1252c39f0e9::t_e8fbbd8b05eefb 1-254
+docs/research/platform-rules.md
+  s_e4f1252c39f0e9::t_334aa7773a6564 1-172
+docs/research/pricing.md
+  s_e4f1252c39f0e9::t_95e476c2850b82 1-178
+docs/research/proof-community-growth.md
+  s_e4f1252c39f0e9::t_9c189fb078fd30 1-263
+docs/research/budget.md
+  s_e4f1252c39f0e9::t_637a8d48662387 1-49
+  s_e4f1252c39f0e9::t_d4cd81e361924d 50
+docs/research/icp.md
+  s_e4f1252c39f0e9::t_ffad42133f0cfc 1-193,195-301
+  s_e4f1252c39f0e9::t_9dae9ccef15eb5 194
+docs/research/competitors.md
+  s_e4f1252c39f0e9::t_111846fea36892 1-354
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "79f7a449c35eb85ad8df9b8cfe114d195b9fed99",
+  "prompts": {},
+  "sessions": {
+    "s_e4f1252c39f0e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1878952-cc52-4320-be45-99b94399a5d2",
+        "model": "unknown"
+      },
+      "human_author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}
