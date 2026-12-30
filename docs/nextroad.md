@@ -1,237 +1,218 @@
-# Vantage next road (draft v4, as supplied 30 December 2026)
+# Vantage: the next road
 
-Recommendation: build and validate a founder-led B2B demand desk, not an AI reply bot and not an all-founder SEO/GEO dashboard.
-The product turns public buyer questions into a small weekly set of useful, human-posted expert replies and Google Search Console (GSC)-backed page fixes, each with dated receipts and a 28-day outcome review.
-Positioning: Find the questions your buyers are already asking in public, answer them usefully as yourself, and make your pages the best answer in Google and AI search.
-Promise: Every week, see the few buyer conversations worth joining and the pages worth fixing — each with the receipts, a reply in your voice that you approve, and what changed in Google after.
-This document is a hypothesis-led operating plan. It explicitly distinguishes verified research from assumptions that must be proven in Client Zero and paid pilots.
-1. Decision summary
+Written 30 December 2026. Replaces draft v4, which is in git history at `6f79b1b`.
 
-Question	Decision
-Who is the launch customer?	Founder/owner at a 1–50 person B2B SaaS, technical/AI developer-tool, consultancy or professional-services firm with a verified GSC property, 3–6+ months of non-brand impressions, 20+ indexable pages, ability to publish weekly, no dedicated SEO specialist, and already active under their own name in a buyer community (especially X and Reddit for ADE, code-review, MCP and skill buyers).
-What is the product?	A weekly buyer-question brief: permitted social listening → evidence-backed reply cards in the founder's voice → GSC-backed page cards → human approval → outcome review.
-What is the only user-facing integration?	Google Search Console (OAuth + CSV fallback). No GitHub connection.
-What powers the backend?	DataForSEO, anyapi (permitted sources only), Firecrawl, official Hacker News/YouTube APIs, a graded RAG corpus, and a classifier → planner → executor → claim verifier → json-render pipeline.
-What is explicitly not the product?	AI auto-replies, auto-posting, auto-DMs, mass outreach, unlicensed scraping, "all founders" messaging, cross-engine GEO rank guarantees, generic article writing, GitHub integration.
-How does this differ from v2?	v2 assumed a unified SEO/GEO/GTM suite with GitHub PRs and a broad ICP. v4 narrows to one founder, one combined job, human-approved participation, and a deterministic evidence spine.
-Why "all founders" is not the launch headline
-"All founders" remains a long-term accessibility aspiration, not a launch message. It forces one product to serve incompatible jobs — first indexing, local calls, ecommerce orders, creator audience, B2B pipeline and agency reporting — and triggers the cheapest comparison set. The evidence supports one joint job: the same founder does sales, social participation and content, and buyers validate vendors on social and in communities before search.
-Explicit non-goals: no auto-posting/commenting/DMs, no "AI SDR", no engagement pods, no unlicensed Reddit/X/LinkedIn/Meta/TikTok scraping, no source without permission or clear terms, no local/GBP/Maps/reviews, no ecommerce revenue attribution, no creator analytics, no precise "AI rank" claims, no full technical audits, no autonomous publishing, no GitHub integration, no public API/MCP, mobile apps, SSO, white-label portals, lifetime deals or multi-agent architecture at launch.
-Landing-page hero requirement: X and Reddit must be named at the top of the landing page, not buried in a feature list. They are where technical founders discover and discuss new ADEs, code reviewers, MCP servers and skills, and they are our primary listening sources alongside Hacker News and the public web. Lead with the buyer question, then the sources. Example:
-Find the questions your buyers are asking on X and Reddit. Answer them usefully as yourself — with receipts — and make your pages the best answer in Google and AI search.
-Listen to X, Reddit, Hacker News and the public web. Get a weekly shortlist of buyer conversations worth joining and GSC-backed pages worth fixing. You approve every reply; we track what changed after you post.
+Every market claim links to a file in [docs/research](research/). IDs such as ICP-04 point to the entry in that file, with its source, date and confidence. Lines marked *(judgement)* are choices, not findings.
 
-2. What the evidence changed
-- Social listening is real but platform-constrained. Forrester (Jan 2026, 17,000+ buyers) found social media the #2 buyer-information source behind generative-AI search. But automated replies to discovered posts are effectively blocked or high-risk on X, LinkedIn, Reddit and Hacker News in Dec 2026. The viable product is permissioned listening plus human-approved drafts, never auto-reply.
-- A useful reply can still be good promotion. X ranking rewards replies and likes provide social proof, but likes are non-monotonic with clicks, attribution is mostly dark, and AI/templated replies are increasingly hidden or removed. Measure qualified conversations and outcomes, not vanity likes.
-- Native GSC now includes Google generative-AI reporting. Another AI visibility dashboard is a weak wedge. The opening is a weekly, evidence-backed action queue with outcome tracking.
-- The low end is crowded. GSC dashboards cost roughly $10–$59/month; social reply tools $19–$39/month; monitoring suites $159–$249+/month. The defensible gap is a joined workflow for the same founder, not a cheaper dashboard.
-- The evidence for the combined product is still indirect. No controlled study proves permissioned listening + founder replies + GSC page actions beats any channel alone. Client Zero must test that claim.
-3. Product shape
+**The plan in short:** prove that Vantage can pick the few threads worth answering, using Liam as the only customer, by 1 February. If it can, ask ten founders to pay $49. Don't build anything else until then.
 
-3.1 The weekly loop
-1. Connect or upload GSC. Read-only least-privilege OAuth, property picker, encrypted tokens, deletion path; CSV fallback for pilots. Import 16 months of page/query/date/country/device data.
-2. Listen through permitted sources. Primary lanes: X and Reddit (via anyapi where platform terms allow), plus the official Hacker News API and public web via Firecrawl/DataForSEO; add LinkedIn and Perplexity where permitted. Listening is read-only; replies are always human-approved and posted manually. Capture thread URL, date, author context (minimal), question, rules/permission reference and evidence availability.
-3. Classify and score. Filter for ICP relevance, buyer intent, expertise fit, promotional risk, answerability with evidence, freshness and duplicates. Return an explicit skip / monitor / reply decision with reasons.
-4. Produce reply cards. Each card contains: thread link, why now, evidence bullets with citations, outline in the founder's voice, disclosure line, risk flags and recommended action. The founder edits and posts manually. No write API.
-5. Produce page cards. Cluster repeated questions and pair them with GSC page/query rows (including Google AI clicks/impressions where available) into 1–3 specific page/query opportunities, each with dated SERP or AI-answer receipts.
-6. Approve and track. Founder marks planned / done / ignored with a reason. Record change date and review GSC at 28 days. Weekly digest shows actions, outcomes, failures and abstentions.
-7. Abstain honestly. "Insufficient evidence", "not authorized", "source unavailable" and "no action this week" are first-class outcomes.
+Three things decide whether this works, and none of them is more features:
 
-3.2 MVP surfaces
-- GSC onboarding + baseline + three transparent opportunity rules (striking distance, declining pages, high-impression/low-CTR, only clearly explainable cannibalization).
-- Listening sweep with dedupe and evidence capture.
-- Classifier + opportunity merge/score.
-- Reply brief, approval/reject/request-changes, copy/export, manual mark-posted.
-- Page brief with exact GSC rows and evidence receipts.
-- Claim verifier and citation cards.
-- json-render generative UI for brief/reply/evidence cards with safe fallback.
-- 28-day outcome review + weekly email digest.
-- Small GEO spot-check: 10 founder-approved buyer topics × 2 engines × 3 samples per month, displayed as "mentioned/cited in x of y sampled answers on [date]" with raw receipts and no precise rank claim.
+1. **Labels.** There are none yet ([CZ-02](research/client-zero-baseline.md)). Without them no experiment can say which version is better.
+2. **Reddit's permission.** A paid product needs it in writing ([RULE-02](research/platform-rules.md)).
+3. **Freshness.** Reddit comment activity falls about 60% after the first hour, by one vendor's count ([CLG-12](research/proof-community-growth.md)), and only 3 of 25 results in our live check were under a day old ([CZ-04](research/client-zero-baseline.md)).
 
-3.3 Architecture: deterministic evidence spine
-User question / schedule
-  → deterministic normalizer + query planner
-  → embedding retrieval over endpoint cards
-  → calibrated small classifier/planner over top-k
-  → deterministic plan runner (approved endpoints only)
-  → normalized Evidence[] (immutable receipts, versions, URLs, dates)
-  → synthesis-only executor model
-  → claim verifier (support / narrow / contradict / unverified)
-  → json-render spec (Zod catalog + validation + safe fallback)
-  → human approval → manual post/publish → outcome tracking
-Classifier: hybrid cascade rather than one giant prompt. Use deterministic normalization, endpoint-card retrieval, then a calibrated small model over top-k. Select endpoints across DataForSEO, anyapi and Firecrawl with cost/latency awareness and explicit fallbacks. DataForSEO's MCP is meta-tool based (docs_* + api_request), not ~100 separate MCP tools; AnyAPI exposes its catalog through one MCP server with failover and max_cost_usd; Firecrawl covers web search, scrape, extract and monitoring.
-Executor: deterministic plan runner first, then a synthesis-only model over normalized evidence. Emit json-render UI plus claim→evidence citations. Validate the spec; reject/repair invalid output; fall back deterministically. Treat all scraped content as untrusted data.
-json-render: verified vercel-labs/json-render (Apache-2.0, @json-render/core 0.24.0, Dec 2026), Zod catalog, catalog.prompt(), catalog.jsonSchema(), catalog.validate(), SpecStream RFC-6902 JSONL streaming, React/Vue/Svelte/Solid/RN renderers. It is pre-1.0; pin the version and keep a fallback renderer.
-Models (29 Dec 2026 snapshot, re-benchmark before commit): classifier candidates include Claude Haiku 5.5, DeepSeek V4 Flash, GLM-5.3 Flash, Gemini Decision 2; executor candidates include Gemini 3.7 Flash or Claude Sonnet 5.6, escalating to Opus 5.6 / GPT-5.6 Sol. Treat vendor benchmarks as hypotheses.
-3.4 Functions to build
-Reuse from neondatabase/examples (commit 5a46ff1a…, 22 Dec 2026):
-Reuse	Why
-answer-support-questions	RAG + citations + escalation pattern
-with-hybrid-search-api	BM25/vector/RRF + metadata filters
-scrape-web-page	SSRF-safe extraction
-receive-webhooks	HMAC, dedupe, lease, replay
-jev-triage	Calibrated classifier pattern
-openai-agents / google-adk	Structured output / grounded fact-check
-mcp-oauth	OAuth MCP pattern
-software-factory / workos-sync	Tick/lease/job patterns
-aiinbx	Threaded replies + idempotency
-notra / context-dev / lobstr-io	GEO/web/social data references
-improve-text / rate-limit-postgres / x402-paid-api	Usage limits and ledger patterns
-export-csv / delete-old-data	Retention/export
-Gaps we must build:
- 1. Workspace/auth/RBAC and tenant isolation (RLS fail-closed).
- 2. Encrypted connection vault + GSC OAuth/CSV sync.
- 3. Provider adapters (Firecrawl, DataForSEO, AnyAPI permitted sources, HN official API) with caching and request IDs.
- 4. Postgres-backed job queue, leases, retries/backoff, idempotency and scheduler tick.
- 5. Unified cost_ledger with reservation, budget preflight, per-workspace caps and hard stop.
- 6. Immutable evidence store: source version, passage offsets, hash, permissions, retrieval log.
- 7. Claim/provenance model: claims, citations, verdicts, entailment labels, abstention.
- 8. Social listening monitors + permission/rule register + dedupe.
- 9. Classifier/planner with confidence, abstention and endpoint routing.
-10. Executor + json-render catalog/registry + validation/fallback.
-11. Reply approval state machine: draft → changes → approved → manually posted → outcome.
-12. GSC opportunity rules, baselines and 28-day outcome review.
-13. RAG ingestion/retrieval/evaluation: hybrid pgvector + tsvector, freshness decay, conflict surfacing.
-14. Observability, audit log, kill switch, export/deletion.
+## 1. The promise
 
-Suggested schema (high level): workspaces, users, memberships, connections, gsc_properties, gsc_snapshots, sources, source_versions, passages, claims, claim_citations, opportunities, evidence_items, reply_candidates, approvals, outcomes, monitors, jobs, cost_ledger, audit_log. Enforce RLS and least privilege; store tokens server-side encrypted; never log raw secrets or private social data in analytics.
+> Every day, Vantage shows you the few developer conversations worth your reply, tells you why it held back the rest, and keeps a record of what came of it.
 
-4. Data stack, routing and costs
+It does not promise customers, rankings or citations. No trustworthy figure for sign-ups per reply exists ([community growth, numbers table](research/proof-community-growth.md)), and nothing shows that commenting in a thread earns an AI citation ([GEO-04](research/proof-geo-gsc.md)).
 
-Provider	Role in MVP	Guardrail
-Google Search Console	Only user-facing integration; first-party queries/pages/clicks/impressions/CTR/position; generativeAi scope where available	Read-only OAuth, least privilege, CSV fallback; note no query-level AI breakdown or average position in generativeAi
-DataForSEO	SERP/keyword/AI-answer context, competitor snapshots, live evidence	Prefer /live/ for interactive; cache; per-workspace caps; ~$70 credits = limited runway
-anyapi	Core listening source for X and Reddit (plus LinkedIn/HN/Perplexity where permitted)	Pricing is per 1,000 requests ("from" prices); platform authorization/legal compliance is not guaranteed by vendor — review terms, keep listening read-only and never auto-reply/post
-Firecrawl	Web search/scrape/monitor/research, page evidence	lane: "instant" where possible; 23k credits origin/expiry unknown; cap per workspace
-Official HN / YouTube APIs	Permission-clear listening/trends	Respect terms; no generated HN text; no auto-posting
-Cost envelope (derived, not a quote): a lean workload (100 tracked queries/week, 20 AI-Mode prompts/week, 1k keyword metrics, selective social calls and 1k Firecrawl credits) is roughly $2.12/active user/month in third-party data; a heavier $20-tier workload is ~$11.51/user/month. Both exclude app LLM reasoning, hosting, database, email, payment fees, support and OAuth verification. At supplied balances, expect roughly 110 user-months of DataForSEO, 94 of AnyAPI and only 23 of Firecrawl at the lean mix. Every paid call needs a per-workspace dollar/credit cap, cost ledger, request ID and global reserve; block before execution if cap would be exceeded.
-Routing principle: classifier selects the smallest endpoint set that answers the question, with explicit fallback. Cache by URL/query/location/date. Prefer GSC first-party data; use DataForSEO/Firecrawl only to add dated receipts and competitive context; use social sources only when permitted.
+## 2. Who it's for, and the position
 
-5. RAG corpus and evidence rules
+**First customer: a solo or two-person founder with a live product who already finds and answers threads by hand** (segment A, [ICP-21](research/icp.md)).
 
-Start Client Zero with ~25–40 curated sources + 4 datasets, not broad crawling.
-- Official docs: Google Search Central, GSC API, Bing Webmaster docs, OpenAI/Perplexity/Anthropic retrieval guidance, llms.txt docs.
-- Core papers: GEO (KDD 2024), C-SEO Bench, CC-GSEO-Bench, Search Arena, 2026 measurement/attribution papers, RAG/citation verification papers.
-- Large-sample studies: Pew, Semrush, Ahrefs, Seer Interactive, Yext; treat vendor studies as evidence with method/COI notes.
-- Datasets: GEO-bench, C-SEO Bench, E-GEO, Search Arena.
-- Providers: DataForSEO, Serpstat, SearchAPI, Similarweb, CrUX, web-archive-org via Alexandria where useful.
+- It takes real time. Two founders report 1 to 3 hours a day on searching, reading and replying ([ICP-04](research/icp.md)). That's thin evidence, so ask about it in the January conversations.
+- They already pay for tools in the $13 to $50 range, or see them priced there ([ICP-17](research/icp.md)). How many pay is unknown.
+- Their complaints are noise, weak drafts and bans ([ICP-19](research/icp.md)).
+- They need an aged account that takes part under their own name. New accounts get removed ([ICP-05](research/icp.md)).
 
-Evidence grading: A–D rubric (official spec / controlled large study / practitioner case / opinion), source-version metadata (method, sample, COI, rights, expiry, hash), claim/passage spans with offsets and entailment labels.
-Retrieval: allowlisted Firecrawl pipeline, immutable versions, near-dup dedupe, structure-aware chunking, pinned embeddings, pgvector + tsvector hybrid RRF, reranking, sufficiency gates, conflict surfacing, class-based freshness decay, RLS-isolated workspace corpus.
-Rights: FULL / QUOTE / LINK / PRIVATE tiers with quote caps, attribution and revocation. Do not mix client-private data into the shared corpus. Legal review for quote limits and dataset redistribution before commercial launch.
-Evaluation: golden set covering recall@k, citation entailment, false-approval rate, abstention precision and update drift. Every published claim carries an evidence ID.
+**Second: new solo builders and vibecoders** (segment B, [ICP-22](research/icp.md)). They hurt just as much but have less money, and often can't use a good thread because their account is too new.
 
-6. Automations
+Search Console history and page count are recorded, not required. No evidence supports the draft's thresholds ([ICP-23](research/icp.md)).
 
-MVP (build now)
-1. GSC sync + baseline — scheduled snapshot, 16-month backfill, data-state labels.
-2. GSC decay/anomaly + opportunity rules — weekly three-action queue with exact rows.
-3. Content-refresh briefs — page/query opportunity → specific edit brief + receipts.
-4. Conversation listening sweep — X + Reddit + HN official API + public web via Firecrawl/DataForSEO (LinkedIn/Perplexity where permitted); dedupe, classify, score, abstain.
-5. Evidence-backed reply drafts — claim receipts, founder-voice outline, disclosure, approval state.
-6. 28-day outcome review — planned/done/ignored reasons + GSC follow-up.
-7. Evidence/source freshness monitor — flag stale sources, revalidate or supersede.
-8. Weekly digest — only notify when there is something new; no filler.
+**Position: the thread finder that tells you what not to answer.** It scored best of four angles ([positioning.md](research/positioning.md)). None of the tools we checked gives a written reason for leaving a thread alone. The closest, EarShots, gives reasons for muted noise ([COMP-EARSHOTS-02](research/competitors.md)) and starts at $249 a month ([COMP-EARSHOTS-01](research/competitors.md)).
 
-Phase 2 (after retention signal)
-- Competitor page/SERP monitoring via Firecrawl monitor/changeTracking + DataForSEO.
-- Small AI-visibility spot-check (GSC generativeAi + repeated sampled probes).
-- Thin source-freshness automation and shareable saved reports.
+**Moat: none today.** The bet is that a founder's recorded decisions and outcomes become one ([POS-05](research/positioning.md)). Data access won't, because the platforms are closing it ([RULE-04](research/platform-rules.md)).
 
-Later (after gates)
-- Broad trend monitoring, deeper GEO probes, GA4/CRM outcome tracking, agency multi-site controls, CMS draft handoff.
+## 3. The smallest product that proves it
 
-Execution plane: keep the existing Cloudflare Worker cron + Queue + Workflow; use Firecrawl monitor webhooks and DataForSEO pingback/postback for event-driven work; on-demand calls for paid evidence/drafting. Do not add Neon Functions as a second scheduler unless the existing plane cannot meet a named test. Every automation needs idempotency, retries/backoff, a kill switch, per-workspace caps and human approval for any external write.
+One screen, once a day:
 
-7. Experiments and decision models
+1. **At most five threads**, newest first. Fewer is fine, and none is an honest answer.
+2. **For each: why it's worth it**, what has already been said, the point only this founder can add, evidence for that point, and the community's rules.
+3. **A count of what was held back**, with the reason for each. The four reasons are already in the code ([CZ-03](research/client-zero-baseline.md)).
+4. **One tap:** worth answering, or not and why. That tap is the label.
+5. **An outcome line** for each reply: posted, answered, removed, visit, conversation, sign-up.
 
-Hypotheses to test (H1–H7)
-1. The narrow founder has recurring buyer questions and page opportunities.
-2. A weekly brief changes decisions/actions versus manual or generic LLM.
-3. Evidence-backed replies are preferred by blind reviewers and avoid spam signals.
-4. GSC + live evidence produces more specific, defensible recommendations than GSC alone.
-5. Founders return weekly and mark actions done.
-6. At least 5–10 target firms pay and renew.
-7. The combined loop beats a GSC-only wedge and a social-only wedge.
+The founder writes every word. Hacker News is links and research only, because the site bans AI-edited text ([RULE-14](research/platform-rules.md)).
 
-Decision models
-- Reply-worthiness score: hard gates (permission, relevance, expertise fit, no auto-post) + weighted score with cutoffs (proposed 65 / 45; recalibrate on first 100 labels).
-- Evidence sufficiency: source authority, recency, directness, contradiction, coverage; otherwise abstain.
-- Intent/trend scoring: z-score rules with dedupe and freshness decay.
-- Priority queue: impact × evidence confidence × timeliness ÷ effort/risk.
-- Abstention/coverage rules: "insufficient evidence / not authorized / source unavailable" are valid outcomes.
-- Calibration: Brier/ECE on classifier confidence; measure false approvals and false flags separately.
+**SEO and GEO in this version** are one small loop: a question that turns up in three or more threads becomes a page idea, and Liam decides whether to write it. Pages come before clever GEO formatting because:
 
-Rubrics
-- Reply rubric (6 dimensions): accuracy/citation support, usefulness, specificity, founder voice, disclosure/risk, spam risk. Hard fails for unsupported claims, undisclosed affiliation or rule violations.
-- SEO/GEO recommendation rubric (6 dimensions): evidence, specificity, feasibility, expected impact, measurement plan, risk. Hard fail for fabricated metrics or guaranteed rankings.
+- A company's own pages make up most AI citations; third-party sites matter more for developer tools ([GEO-05](research/proof-geo-gsc.md)).
+- Being found and having a title that matches the question matter far more than page tricks ([GEO-09](research/proof-geo-gsc.md)).
+- GEO rewriting recipes mostly fail to reproduce ([GEO-08](research/proof-geo-gsc.md)).
+- For GitHub, repo front pages and Markdown docs are what gets cited ([GEO-06](research/proof-geo-gsc.md)).
 
-Measurement
-Track minimum events separately: preview_started, gsc_connected_or_exported, brief_viewed, action_accepted, reply_posted_manually, page_marked_done, outcome_reviewed_28d, paid, renewed, refunded, cancelled. Keep raw text, handles, tokens and private URLs out of analytics. Report counts and denominators; do not call likes or opens "customers".
-30/60/90-day gates (proposed, calibrate in pilot)
-- Days 1–30: 30 interviews; 15 concierge reports; ≥10 data handoffs; ≥5 non-friend payers; ≥5 implement one action within 14 days; ≥3 ask for next report unprompted. Stop if <5 non-friend paid pilots after 30 qualified pitches or <8/30 show repeated workflow.
-- Days 31–60: 10 paid pilots; 80% reach first useful action in <15 min; 60% accept at least one action; 50% mark one done in 14 days; 6/10 complete two cycles; 5/10 "very disappointed" if lost. Stop/change if <40% complete an action or <50% of 20 qualified GSC attempts connect/export after one redesign.
-- Days 61–90: 6/10 renew month two; 5/10 paid through month three; 40% of accepted actions marked done; 3 referrals; 20 accounts / ~$1k MRR; 60% active at 8 weeks; provider cost <15–20% of revenue. Stop/pivot if <5/10 remain paid through month three; if social reply shows no lift vs holdout, keep GSC-first wedge and make social an evidence layer only; if users only pay for one-time audits, become a productized audit/service.
-8. Client Zero run and case study
+Articles, comparisons and case studies are Vantage's own marketing for now (section 6). They become a product feature only if the pages we write for ourselves bring visits. *(judgement)*
 
-Scope: the founder's own contextfor.dev workspace — one property, one founder-operator, one independent non-founder reviewer, 4 active weeks + 28-day outcome window, primary listening sources X + Reddit plus official HN API and public web via Firecrawl/DataForSEO (LinkedIn/Perplexity optional where permitted), one GSC property, fixed 10-prompt GEO panel (2 engines × 2 draws per wave).
-Caps: ≤12 reply candidates, 6–8 replies posted manually, ≤12 SEO actions generated with 3–5 shipped, cash capped at $30–50 (DataForSEO ≤$20, Firecrawl ≤2,500 credits, LLM ≤$10), founder time ≤6 hours/week, and no new feature built just for the case study.
-Mandatory Day-0 dry run: run five threads and one GSC snapshot through the product; classify each step as product / operator-assisted / manual. If a surface cannot run end-to-end, label the case study "concierge-assisted Client Zero" and publish the manual-step count. The 8 Dec 2026 product audit found claim receipts and RAG retrieval in code but no production evidence ingestion, no wired abstention gate, fixture-only watchlists, memory-only approvals and placeholder SEO/GEO workspaces — the dry run is required.
-Timeline: setup/pre-registration Days −5 to 0; active run Days 1–28; outcome window and data freeze Days 56–60; writing/publication Days 57–65. Cadence: Monday GSC snapshot + three actions; Monday/Thursday listening sweeps + top-5 reply briefs; daily 10–15 minutes for reply notifications; Friday evidence-pack close + 15-minute reviewer check.
-Measurement: pre-register three arms for replies (manual, generic LLM, product) and three sources for SEO/GEO recommendations; blind reviewer scoring; founder separately records which draft they would post and which action they would ship. Use 84-day GSC + 14-day social baselines, matched controls, alternating-week manual vs assisted, blind paired comparisons (30 pairs; 20/30 wins ≈ p 0.049), 25% holdout, codebook/κ protocol and confounder log. Small samples are descriptive, not causal.
-Evidence ledger: append-only record of source URLs/archived snapshots, exact GSC rows, thread text, retrieval logs, model/prompt versions, claim→evidence receipts, founder decisions and edit diffs, posted URLs/timestamps, +72h/+7d metrics, 28-day GSC rows, matched-page rows, GEO probe outputs, provider request IDs, costs and stopwatch minutes. Every published number maps to an internal evidence ID audited by the reviewer.
-Publication gates:
-- Gate A — Client Zero results report: requires public pre-registration, ≥12 reply candidates and ≥6 posted product-assisted replies, ≥3 SEO/GEO actions shipped with ≥28-day post data (or ≥2 with data and rest pending), ≥80% of claims mapped to evidence IDs, reviewer audit signed, redactions done, no unresolved community-rule violation.
-- Gate B — Client Zero learning report: no outcome/ROI claims; publishes process metrics, receipts, failures, manual-step count and next tests when volume or 28-day data is insufficient.
-- Gate C — delay publication if product failure blocks evidence; do not silently extend the window.
+## 4. What to cut
 
-Case study structure (~2,000–3,000 words + appendix): disclosure box (n=1, founder is customer, concierge-assisted where noted) → counts-not-adjectives TL;DR → what it wanted to falsify → method and arms → before/after and arm comparisons → 3–4 worked receipts including one rejection/abstention and one caught failure → product changes/issue links → limitations → redacted reproduction appendix. Supportable claims: activity counts, blinded preference (single-rater limits), self-timed efficiency, cost; GSC associations are observational with matched pages and confounders. "Our product increases traffic/revenue" is not supportable from n=1.
-Weak-results playbook: at Day 28 publish Gate B, separate product failure from market noise, fix the top product failure, and run a second pre-registered cycle as a separate dated update — never swap metrics or turn observational deltas into causal claims.
+| Cut or park | Why |
+|---|---|
+| Search Console as the core of the product | Small sites hide a median 78.8% of clicks' queries ([GSC-06](research/proof-geo-gsc.md)); no evidence its picks beat guessing ([GSC-07](research/proof-geo-gsc.md)); not live yet ([CZ-07](research/client-zero-baseline.md)). Keep it as an optional connection. |
+| Weekly brief | Threads go stale in hours ([CLG-12](research/proof-community-growth.md)). Daily, with a weekly summary at most. |
+| The 10-question AI-visibility panel | Noise. Around 50 questions are needed, and moves under 14 points mean nothing ([GEO-11](research/proof-geo-gsc.md)). |
+| Finished reply drafts as a selling point | Nearly everyone has them ([competitors.md](research/competitors.md)), and many communities ban AI text ([CLG-21](research/proof-community-growth.md)). Give evidence and an outline. |
+| "Reddit and X" in the headline | Selling on Reddit data without a contract is a high risk ([RULE-02](research/platform-rules.md)). |
+| Rebuilding the foundations (14 items in the draft) | One user doesn't need them. The spend gate, claim checks and queue already exist in this repo. *(judgement)* |
+| A curated library of GEO papers | It doesn't help pick a thread. *(judgement)* |
+| llms.txt work | No measured effect on citations ([LLM-01](research/proof-geo-gsc.md)). |
+| Free tier and lifetime deals | Free alerts already exist ([PRICE-09](research/pricing.md)); lifetime buyers cost money forever ([PRICE-14](research/pricing.md)). |
 
-9. Roadmap for nextroad.md
+## 5. Pricing
 
-Phase 0 — Foundation and guardrails (Weeks 1–2)
-Ship workspace/auth/RBAC, encrypted connection vault, explicit migrations, RLS fail-closed policies, audit log, Postgres-backed job queue, cost_ledger with reservation/budget preflight, GSC OAuth + CSV fallback, 16-month baseline and three transparent opportunity rules.
-Deliverable: a workspace can connect or upload GSC and see three opportunities with exact rows/reasons; cross-tenant tests pass; every paid call is metered.
-Stop: GSC connect/export below 50% of 20 qualified attempts after one onboarding redesign.
-Phase 1 — Listening and evidence (Weeks 2–3)
-Add provider adapters (Firecrawl, DataForSEO, AnyAPI permitted sources, HN official API), monitors + scheduler tick, webhook verification/dedupe, normalizer, classifier with confidence/abstention, opportunity merge/score, immutable evidence capture and hybrid retrieval.
-Deliverable: scheduled sweep produces deduped items and evidence-linked opportunities; a budget hard stop prevents an over-cap call.
-Stop: opportunity volume below 10/week for the design partner → fall back to GSC-only wedge.
-Phase 2 — Reply briefs, approval, generative UI (Week 3)
-Add deterministic planner, executor, claim verifier, json-render catalog/registry for brief/reply/evidence cards, approval/reject/request-changes, copy/export and manual mark-posted/implemented.
-Deliverable: every factual claim is cited or returns "insufficient evidence"; verifier rejects an unsupported claim in test; approval writes audit; spec validates with safe fallback; no social or CMS write API.
-Stop: blind reply win rate ≤50% or accuracy fails → keep GSC-first positioning.
-Phase 3 — GEO spot-check, outcomes, Client Zero (Week 4)
-Add 10-prompt × 2-engine × 3-sample monthly GEO panel with raw receipts, 28-day outcome review, weekly digest, golden-set evaluation, observability, alerts, security/cost/load tests and the Client Zero runbook.
-Deliverable: one complete loop on Client Zero data with "mentioned/cited in x of y sampled answers on [date]", data-state labels, cost per approved action, incident/kill-switch drill.
-Gate to Phase 4: 30-day gates met — ≥5 non-friend payers, ≥60% accept at least one action, ≥50% mark one done in 14 days, reply quality holds across two blind batches, no policy or disclosure incident.
-Phase 4 — Paid pilots, retention, case studies (Days 31–90)
-Run 10 paid pilots at $49–79/month, the 25% social holdout, GSC-only vs GSC+evidence blind comparison, matched-page 28-day reads, PMF survey and five case studies. Build competitor monitoring, deeper GEO probes and thin source-freshness automation only after retention signals.
-Gate to scaling: 6/10 complete two weekly cycles, ≥40% "very disappointed", 6/10 renew month two, 5/10 paid through month three, provider cost below 15–20% of revenue, a $29 account served for under $6/month.
-Stop/pivot: fewer than 5/10 paid through month three → stop scaling and rerun discovery; users only pay for one-time audits → become a productized audit/agency service; social reply shows no lift vs holdout → keep GSC-first wedge and make social an evidence layer only.
-Deferred until after gates
-Autonomous posting/publishing, GA4/CRM/Shopify/CMS/GitHub connectors, broad X/LinkedIn/Instagram/TikTok monitoring without documented permission, daily all-engine AI rank tracking, public API/MCP, mobile apps, SSO, white-label portals, multi-agent architecture, usage-based enterprise billing.
+**$49 a month, monthly, flat, with a stated cap. No free tier, no overage, no lifetime deal** ([pricing.md recommendation](research/pricing.md)). No source proves $49. Most tools that score threads start there, but Needle and RedReplier start at $19 ([PRICE-02](research/pricing.md)), so the pilot has to show that a good "no" is worth the difference. $49 also leaves room for data costs, such as $15 a month per user for 100 X posts a day at official prices ([PRICE-18](research/pricing.md)).
 
-10. What remains unverified
-- No direct customer interviews, paid pilots, churn data or conversion tests for this exact combined product.
-- No reliable 2025–2026 survey measures software willingness to pay by founder segment.
-- No data shows what share of founder-led B2B firms have both a GSC-verified site and active social participation.
-- No controlled study proves permissioned listening + founder replies + GSC page actions beats any channel alone.
-- No public benchmark exists for "useful reply rate", evidence-backed reply acceptance or reply-to-qualified-conversation conversion.
-- Client Zero property, traffic, content, GSC history and permissioned social source have not been inspected/consented.
-- Provider costs, latency and output quality were not tested live; AnyAPI $20 balance conversion, rate limits, uptime and upstream authorization are unmeasured.
-- Platform facts need rechecking before publication: X AI-reply approval conflict, YouTube quota changes, LinkedIn/Meta/TikTok API eligibility, and no published classifier thresholds/false-positive rates for AI-text enforcement.
-- Hosted product end-to-end capability is known only from the 8 Dec 2026 audit; the Day-0 dry run must settle it.
-- Open items: Google OAuth sensitive-scope review timing; Firecrawl credit origin/expiry and monitor failure semantics; DataForSEO exact callable MCP tool list and Section 7.1 enforcement for AI-answer products; embedding/reranker performance on SEO/GEO jargon; json-render token overhead; claim-verification accuracy; legal review of quote limits, consent templates and FTC/EU AI Act disclosure for short replies; whether rubric weights/thresholds survive first-100-label calibration.
-11. Immediate next actions
-1. Confirm this v4 plan and whether nextroad.md should replace or sit beside nextroadmap.md in the repo.
-2. Run the Day-0 dry run on contextfor.dev: five threads + one GSC snapshot through the current product; label product / operator-assisted / manual steps.
-3. Pre-register Client Zero (arms, baselines, metrics, gates, caps, publication gate) before posting or shipping anything.
-4. Start GSC OAuth verification and prepare CSV fallback.
-5. Build Phase 0 only — auth/workspace/RBAC, encrypted vault, cost ledger, job queue, GSC connect/upload + baseline + three opportunity rules.
-6. Curate the initial RAG corpus (~25–40 sources + 4 datasets) with rights/expiry metadata.
-7. Run 30 interviews across the narrow ICP and record evidence in the ledger; do not broaden to "all founders" unless the gates support it.
+**Test it by hand after 1 February.** Offer ten founders a 30-day pilot at $49, paid up front. *(judgement on all thresholds)*
 
-Sources and detailed evidence: Evidence reply SaaS architecture report. All thresholds, pricing, platform policies and model prices are 29 December 2026 snapshots and proposals unless marked verified in the report.
+| Result | Next step |
+|---|---|
+| At least 5 pay, 3 renew, and each renewer got a thread a week worth acting on | Build self-serve billing, with a 14-day trial that asks for a card. Such trials convert around 30%, against under 6% without a card ([PRICE-06](research/pricing.md)) |
+| Fewer than 3 pay, mainly over price | Retest at $29 with narrower coverage |
+| Fewer than 3 pay for another reason | Price isn't the problem. Don't discount |
+| Measured cost above $15 a user a month | Raise to $79 or drop a source |
+
+Plan for losing 6% to 7% of customers a month at this price ([PRICE-16](research/pricing.md)).
+
+## 6. Launch channels
+
+In order. Nothing here is automated: Liam posts.
+
+1. **Answering threads where Liam already has standing.** This is also the product test. Expect small numbers: helping in threads was how 13% of a hand-read sample got their first customer, and the median first customer took 28 days ([CLG-05](research/proof-community-growth.md)).
+2. **Pages that answer the questions the radar keeps finding**, one a week. Start with people left behind by closed tools: GummySearch dropped Reddit, and users report their old data was deleted on 1 December ([ICP-20](research/icp.md)).
+3. **The Client Zero write-up**, with the failures in it. Published proof in this field is thin even at large companies ([CLG-01](research/proof-community-growth.md)), so honest numbers would stand out. *(judgement)*
+4. **Personal invitations** to ten founders for the pilot.
+5. **One Show HN**, only once people can try it. The median post gets 2 points and no comments ([CLG-19](research/proof-community-growth.md)), so treat it as a free ticket, not a launch.
+
+**Don't use:** r/SaaS, which bans posts about this kind of tool ([ICP-07](research/icp.md)); high-volume X replies, where a typical reply gets 10 to 56 views ([CLG-13](research/proof-community-growth.md)); or a Product Hunt spike, which often brings votes and not users ([ICP-02](research/icp.md)).
+
+## 7. Client Zero: what counts as success
+
+The five conditions in [issue #92](https://github.com/sodown4thecause/vantage-vinext/issues/92) stay exactly as written ([CZ-01](research/client-zero-baseline.md)).
+
+| Measure | Pass | How it's counted |
+|---|---|---|
+| Threads worth answering in 28 days | at least 20 | Liam's tap |
+| Share of the daily top five worth answering | at least 50% | taps over cards shown |
+| Against 15 minutes of manual search or Lurk | at least 1.5 times | proposed: 8 paired days, manual search done first |
+| Replies with a recorded outcome | at least 10, across 3 kinds of outcome | outcome line |
+| Unsupported claims posted | 0 | claim check plus Liam |
+
+**The second one is the real test.** Twenty good threads out of 140 cards would pass the first condition at only 14% precision. With 140 cards, a measured 50% is accurate to about 8 points either way. For comparison, one Syften user found about 2% of alerts worth acting on ([PRICE-12](research/pricing.md)).
+
+Two definitions to settle before 4 January, because #92 leaves them open:
+- On days with fewer than five cards, count the cards shown. An empty day is reported, not scored.
+- "3 outcomes" is read here as three different kinds of outcome. Liam should confirm.
+
+**Health targets.** These don't decide the verdict, but they show early whether it will mean anything. *(judgement)*
+
+| Measure | Target |
+|---|---|
+| Cards answered | at least 25 in week 1, and 110 of up to 140 by the end |
+| Time to answer the day's cards | under 5 minutes |
+| Age of a thread when shown | median under 12 hours |
+| Replies posted | 1 or 2 a day at most |
+| Removed or locked replies | under 10% |
+| Data and model cost | under $15 for the month, run as one user |
+
+Sign-ups are recorded but not a target. With under 100 replies, one sign-up swings any rate.
+
+## 8. The next 30 days
+
+**The dates don't fit the brief.** The brief asks for 30 days of improvement before the test, but the test is set for 4 January, five days from now. This plan keeps the date:
+
+- Improvement needs labels, and the test is what produces them.
+- Reddit access gets worse from 12 January ([RULE-04](research/platform-rules.md)), so waiting costs more than it gains.
+
+**The tested version is frozen on 3 January.** Experiments run beside it all month on their own data and can only suggest changes. Nothing changes in the tested version before the verdict, except a safety fix, which is logged and splits the results.
+
+About 20 runs a day are scheduled: 10 on Neon and 10 in Aside. See [automations.md](automations.md) and [aside-routines.md](aside-routines.md).
+
+### 31 December to 3 January: get ready
+- Liam: merge or reject this branch; paste in the new Aside routines; answer the first five cards; verify a Search Console property for contextfor.dev.
+- Agent: rehearse the pending migrations on a Neon branch, then apply them to staging; turn on the experiment schedules there; run the test pipeline end to end once; freeze the version.
+- Liam: ask Reddit for commercial approval, and ask AnyAPI in writing where its Reddit and X data comes from ([before any paid release](research/platform-rules.md)).
+- **Done when** five cards are answered and one daily report has arrived.
+
+### Week 1, 4 to 10 January: the habit
+- Five cards a day. First two paired manual-search days.
+- Experiments: search phrases for each segment, and Reddit against X.
+- **Check on 10 January:** at least 25 cards answered. If not, pause every experiment and fix the review.
+
+### Week 2, 11 to 17 January: the first real signal
+- Compare the strict gate with the current one once 30 labels exist, and Jev with OpenJev on the same threads.
+- 12 January: Reddit starts removing unregistered apps. Check the data still arrives, that day.
+- 15 January: last SEO and GEO baseline. 17 January: reread X's new terms ([RULE-09](research/platform-rules.md)).
+- **Check on 17 January:** at least 25% of cards worth answering. Below that, thresholds won't rescue it; the sources are wrong.
+
+### Week 3, 18 to 24 January: quality
+- Evidence-first brief against the current one, judged blind in both orders.
+- First comparison of SEO briefs with and without Search Console data, if the property has data.
+- Liam: talk to five segment A founders about how they pick threads today. No selling.
+- **Check on 24 January:** 5 replies with outcomes, and no unsupported claims.
+
+### Week 4, 25 to 31 January: the verdict
+- No new experiments. Finish the paired days and outcomes.
+- Agent: draft the write-up from recorded numbers, including failures.
+- 1 February: Liam decides to continue, change or stop, and picks which winning experiments to adopt. Each one still has to pass the blind evaluation and lift gate in `lib/learning`.
+
+## 9. Risks and when to stop
+
+| Risk | Evidence | What we do | Stop or change when |
+|---|---|---|---|
+| Nobody labels the cards | [CZ-02](research/client-zero-baseline.md) | Five cards, one tap, five minutes | Under 25 by 10 January: pause experiments. Under 60 by 24 January: the test can't give a verdict, so call it off rather than guess |
+| Reddit closes the door | [RULE-01 to RULE-05](research/platform-rules.md) | Ask now; report each source separately; no Reddit data in a paid pilot without approval | No approval, and fewer than 10 worthwhile threads came from elsewhere: don't sell a thread finder |
+| Our own data route breaks platform terms | The free Reddit and X searches aren't official access and come with no consent ([CZ-09](research/client-zero-baseline.md), [RULE-09](research/platform-rules.md)) | Personal test only, at low volume. Liam decides whether to keep it on | Before anyone pays: move to official or licensed access, or drop the source |
+| Threads aren't good enough | [CZ-04, CZ-05](research/client-zero-baseline.md) | Test search phrases and sources before thresholds | 31 January: under 20 good threads, or no better than manual search: stop |
+| Threads are good but not consistently | #92 | One more 28-day run with a changed gate | Second run also under 50%: stop |
+| Replies get Liam removed or banned | [CLG-11](research/proof-community-growth.md) | Show the rules; 1 or 2 replies a day; disclose the product | Two removals in one community: leave it. Any ban: pause all replies |
+| "It's just AI spam" | [ICP-06](research/icp.md), [CLG-22](research/proof-community-growth.md) | No finished drafts; HN is read-only | A moderator complaint: stop there and publish what happened |
+| Buyers build it themselves | [ICP-24, ICP-27](research/icp.md) | Sell judgement and history, not alerts | Fewer than 3 of 10 pay |
+| Experiments fool us | About 600 looks in 30 days | A change needs its last 3 results on different data to all win, on 3 days, then the blind gate and Liam | Any change goes live without approval: turn the schedules off |
+| A cheap rival copies the "no" | [competitors.md, threats](research/competitors.md) | Watch competitor pages weekly | Copied under $50, and founders can't tell us apart: rethink the position |
+
+## 10. Later niches
+
+The same pain shows up here. Don't widen the customer now.
+
+- **Freelancers looking for work.** One user of a Reddit alert app won two clients from it ([icp.md, later niches](research/icp.md)). Low confidence, but the pay-off per thread is the clearest.
+- **Agencies and GEO consultants.** An agency complained that ChatGPT names its competitors ([icp.md, later niches](research/icp.md)). They could pay more, but would want volume. Low confidence.
+- **Open-source maintainers.** Real pain, no sign of payment ([icp.md, later niches](research/icp.md)).
+- **Mobile and indie game developers.** Their problem is the app store, not threads ([icp.md, later niches](research/icp.md)). Low confidence.
+
+## What changed from the draft, and why
+
+| Draft v4 | Now | Why |
+|---|---|---|
+| Founder at a 1 to 50 person B2B firm, with Search Console history and 20 or more pages | Solo or two-person founder with a live product, replying by hand | The claim isn't supported ([ICP-23](research/icp.md)) |
+| A weekly "B2B demand desk" joining threads and Search Console | A daily thread finder that says no | Best of four angles ([POS-01, POS-04](research/positioning.md)); weekly is too slow ([CLG-12](research/proof-community-growth.md)) |
+| Search Console is the only integration and drives the pages | Optional, later | Little query data on small sites ([GSC-06](research/proof-geo-gsc.md)) |
+| Name X and Reddit at the top of the landing page | Name neither until permission is settled | [RULE-02, RULE-09](research/platform-rules.md) |
+| Listening "where platform terms allow", through AnyAPI | Treated as a risk that can end the product | A provider in the middle doesn't give permission, and its terms put the liability on us ([RULE-03](research/platform-rules.md)). The free routes used in the test can't serve customers ([CZ-09](research/client-zero-baseline.md)) |
+| Reply in the founder's voice, ready to approve | Evidence and an outline; the founder writes | Bans on AI text ([CLG-21](research/proof-community-growth.md)) |
+| GEO check with 10 questions | About 50 questions, run as an experiment | [GEO-11](research/proof-geo-gsc.md) |
+| $49 to $79 pilots, ten of them, within the 90-day plan | $49, ten founders, only after the verdict | [pricing.md](research/pricing.md); billing waits for the verdict ([CZ-01](research/client-zero-baseline.md)) |
+| A separate Client Zero design: three arms, 28 days plus 28 of follow-up | Issue #92 as written | The test was already agreed ([CZ-01](research/client-zero-baseline.md)) |
+| Phase 0 builds 14 foundations first | Prove thread quality first | One user, five days |
+| No Neon Functions as a second scheduler | Neon Functions run experiments and reports only | The Cloudflare Worker still owns every scan, so there is one scan scheduler |
+| 30 interviews in 30 days | Five conversations in January, ten pilot offers in February | Liam's time goes to labels first *(judgement)* |
+
+Kept from the draft: a person writes and posts every reply, "no" is a real answer, every claim needs a receipt, spend is capped, and a likes count is not a customer.
+
+## Not known
+
+- Whether anyone will pay for this. No customer has been asked.
+- Whether Reddit will approve it.
+- Whether the gate agrees with Liam. No labels exist.
+- How long a founder keeps this habit up ([CLG-25](research/proof-community-growth.md)).
