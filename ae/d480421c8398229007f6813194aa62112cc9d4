@@ -1,0 +1,184 @@
+lib/experiments/budget.ts
+  s_e4f1252c39f0e9::t_eda6d9f32abbd4 1-86
+test/experiment-runner.test.ts
+  s_e4f1252c39f0e9::t_43c123040fbbdd 1-163
+functions/experimentrunner.ts
+  s_e4f1252c39f0e9::t_e4deb2c903310a 1-32
+lib/experiments/routine-results.ts
+  s_e4f1252c39f0e9::t_9bfddf11f69fea 1-79
+  s_e4f1252c39f0e9::t_ddf5867015ec18 80-100
+test/aside-routines-doc.test.ts
+  s_e4f1252c39f0e9::t_cd3cbed9907345 1-9
+  s_e4f1252c39f0e9::t_78e08d258af889 10
+scripts/experiments/collect-routines.ts
+  s_e4f1252c39f0e9::t_9bfddf11f69fea 1-155
+test/experiment-migrations.test.ts
+  s_e4f1252c39f0e9::t_ea0266f94dd1f9 1-53
+lib/experiments/evaluators.ts
+  s_e4f1252c39f0e9::t_b5f1eb66c6fb5c 57,215,243-245
+  s_e4f1252c39f0e9::t_677a4d271ab59c 1-5,7-56,58-80,86-121,123-142,144-151,153-164,166-169,171-214,216-242,246-288,290-304,306-328,330-332,334,344-365,368-394,396-444
+  s_e4f1252c39f0e9::t_74712c6ce6e8fc 6,81-85,122,143,152,165,170,289,305,329,333,335-343,366-367,395
+  s_e4f1252c39f0e9::t_b31c3ba9eb8c88 445-457
+lib/seo/gsc-opportunities.ts
+  s_e4f1252c39f0e9::t_16b2fda977dc84 1-109
+functions/schedule.ts
+  s_e4f1252c39f0e9::t_b9d638e23d6d1f 3-4,8,28,38
+scripts/experiments/report.ts
+  s_e4f1252c39f0e9::t_b33990bbea8fc4 1-57
+.opencode/commands/plan-diff.md
+  s_e4f1252c39f0e9::t_e4deb2c903310a 1-15
+.opencode/agents/researcher.md
+  s_e4f1252c39f0e9::t_e4deb2c903310a 1-34
+functions/routineingest.ts
+  s_e4f1252c39f0e9::t_807c4a42177b3b 97-98
+  s_e4f1252c39f0e9::t_0615bfbe1a0d92 1-96,99-112
+  s_e4f1252c39f0e9::t_3b6255868efa6f 113-114
+lib/experiments/experiment-store.ts
+  s_e4f1252c39f0e9::t_e4deb2c903310a 1-70
+lib/experiments/registry.ts
+  s_e4f1252c39f0e9::t_e4deb2c903310a 1-48,57-60,62-63,65-176,180-189,192-213,215-248
+  s_e4f1252c39f0e9::t_b0aabc9d8d12ed 190-191,214
+  s_e4f1252c39f0e9::t_b5f1eb66c6fb5c 49-56,61,64,177-179
+  s_e4f1252c39f0e9::t_3744cbcf1c52d5 249-285
+test/icp-signal-digest.test.ts
+  s_e4f1252c39f0e9::t_1dac89d92ce885 1-73
+functions/budgetguard.ts
+  s_e4f1252c39f0e9::t_e4deb2c903310a 1-71
+  s_e4f1252c39f0e9::t_16d055e37e7182 72-76
+lib/experiments/budget-store.ts
+  s_e4f1252c39f0e9::t_a3d39c474640e9 1-36
+lib/experiments/page-diff.ts
+  s_e4f1252c39f0e9::t_0615bfbe1a0d92 1-84
+functions/experimentreport.ts
+  s_e4f1252c39f0e9::t_0615bfbe1a0d92 1-17,19-23,26-28,30-55
+  s_e4f1252c39f0e9::t_c22daf00a9138a 18,29
+  s_e4f1252c39f0e9::t_74712c6ce6e8fc 24-25
+  s_e4f1252c39f0e9::t_dc37e234e2cc64 56-58
+functions/gscopportunities.ts
+  s_e4f1252c39f0e9::t_16b2fda977dc84 1-92
+test/experiment-budget-store.test.ts
+  s_e4f1252c39f0e9::t_a9dfcd4ced7433 1-34
+.opencode/commands/defect-hunt.md
+  s_e4f1252c39f0e9::t_e4deb2c903310a 1-16
+lib/db/schema.ts
+  s_e4f1252c39f0e9::t_fbfe550d93e18a 5,584-754
+  s_e4f1252c39f0e9::t_e01d9562f34f46 755
+test/experiment-evaluators.test.ts
+  s_e4f1252c39f0e9::t_b5f1eb66c6fb5c 3
+  s_e4f1252c39f0e9::t_9ece9860e5e401 309
+  s_e4f1252c39f0e9::t_e8a26624375ff3 73-106
+  s_e4f1252c39f0e9::t_8a080ca1b5a9b9 1-2,4-72,107-130,132-148,169-175,177-178,180-182,190-272,275-308,310-338
+  s_e4f1252c39f0e9::t_cda4d8f0dfa808 273-274
+  s_e4f1252c39f0e9::t_ecff69a8f5a4d5 131,149-168,176,179,183-189
+  s_e4f1252c39f0e9::t_cb9344647b4852 339-431
+neon.ts
+  s_e4f1252c39f0e9::t_e4deb2c903310a 2,7-18,46-83,102-124
+  s_e4f1252c39f0e9::t_94edb0cf34556a 125-126
+test/experiment-functions-c.test.ts
+  s_e4f1252c39f0e9::t_29bd18354d4c38 1-127,129-207
+  s_e4f1252c39f0e9::t_c22daf00a9138a 128
+  s_e4f1252c39f0e9::t_eb6269c88b5c23 208-225
+test/opencode-commands.test.ts
+  s_e4f1252c39f0e9::t_be373f12f56fe6 1-133
+lib/experiments/decision.ts
+  s_e4f1252c39f0e9::t_74712c6ce6e8fc 33-34,37-42,48-54
+  s_e4f1252c39f0e9::t_eda6d9f32abbd4 1-32,35-36,43-47,55-56,58
+  s_e4f1252c39f0e9::t_8433ab01bf0264 57,59-71
+lib/experiments/competitors.ts
+  s_e4f1252c39f0e9::t_1b5c16938e6656 1-27
+functions/icpsignaldigest.ts
+  s_e4f1252c39f0e9::t_74712c6ce6e8fc 21-23
+  s_e4f1252c39f0e9::t_c22daf00a9138a 1-20,24-77
+test/competitor-watch.test.ts
+  s_e4f1252c39f0e9::t_ebadb2cf149054 1-190
+test/experiment-routines.test.ts
+  s_e4f1252c39f0e9::t_c11947e7de9953 1-200
+  s_e4f1252c39f0e9::t_02756fd58323cf 201-219
+test/experiment-functions-a.test.ts
+  s_e4f1252c39f0e9::t_92fa996914ed61 140
+  s_e4f1252c39f0e9::t_ad1a962f2af5d9 1-139,141-146
+  s_e4f1252c39f0e9::t_b427507faf1489 147
+lib/experiments/types.ts
+  s_e4f1252c39f0e9::t_eda6d9f32abbd4 1-97
+.opencode/commands/research-refresh.md
+  s_e4f1252c39f0e9::t_e4deb2c903310a 1-19
+test/neon-schedules.test.ts
+  s_e4f1252c39f0e9::t_6989de95532cf8 161-206
+lib/experiments/runner.ts
+  s_e4f1252c39f0e9::t_e4deb2c903310a 1-66
+lib/experiments/report.ts
+  s_e4f1252c39f0e9::t_74712c6ce6e8fc 31
+  s_e4f1252c39f0e9::t_b33990bbea8fc4 1-30,32-136
+  s_e4f1252c39f0e9::t_150f80b497abeb 137-152
+.opencode/agents/experiment-reviewer.md
+  s_e4f1252c39f0e9::t_e4deb2c903310a 1-30
+.opencode/agents/defect-hunter.md
+  s_e4f1252c39f0e9::t_e4deb2c903310a 1-30
+.opencode/agents/plan-auditor.md
+  s_e4f1252c39f0e9::t_e4deb2c903310a 1-28
+functions/competitorwatch.ts
+  s_e4f1252c39f0e9::t_0615bfbe1a0d92 1-128
+test/experiment-report.test.ts
+  s_e4f1252c39f0e9::t_b33990bbea8fc4 1-130
+  s_e4f1252c39f0e9::t_79e11e2411b8cf 131-151
+test/gsc-opportunities.test.ts
+  s_e4f1252c39f0e9::t_29bd18354d4c38 20
+  s_e4f1252c39f0e9::t_fe47e744b3cdb7 1-19,21-151
+.gitignore
+  s_e4f1252c39f0e9::t_74712c6ce6e8fc 19-22
+lib/experiments/ports.ts
+  s_e4f1252c39f0e9::t_74712c6ce6e8fc 186
+  s_e4f1252c39f0e9::t_b5f1eb66c6fb5c 37,63-65
+  s_e4f1252c39f0e9::t_dadc11a0c6ae66 1-36,38-62,66-185,187-278
+  s_e4f1252c39f0e9::t_c0612cec56b6c2 279-293
+test/experiment-core.test.ts
+  s_e4f1252c39f0e9::t_d2dc81bae6e0df 1-49,58-178
+  s_e4f1252c39f0e9::t_e35245c331f2d6 50-57
+  s_e4f1252c39f0e9::t_9062547fcf501e 179-201
+drizzle/pending/0020_gsc_snapshots.sql
+  s_e4f1252c39f0e9::t_fc41d85987880c 1-35
+lib/experiments/treg.ts
+  s_e4f1252c39f0e9::t_eda6d9f32abbd4 1-41
+scripts/experiments/seed.ts
+  s_e4f1252c39f0e9::t_e4deb2c903310a 1-61
+  s_e4f1252c39f0e9::t_bb2ba9a9299c16 62-81
+test/experiment-registry.test.ts
+  s_e4f1252c39f0e9::t_ec7c0328d95590 2-146
+  s_e4f1252c39f0e9::t_d7b57ccebd2eb7 1
+  s_e4f1252c39f0e9::t_0d3ee4324d340a 147-172
+.opencode/commands/experiment-review.md
+  s_e4f1252c39f0e9::t_64469f1ede2132 12-13,17
+  s_e4f1252c39f0e9::t_e4deb2c903310a 1-11,14-16,18-20
+drizzle/pending/0019_experiments.sql
+  s_e4f1252c39f0e9::t_59a91e419c1645 1-108
+test/experiment-ports.test.ts
+  s_e4f1252c39f0e9::t_9932ec8c632293 1-165,181-200
+  s_e4f1252c39f0e9::t_40fc993e8ebc65 166-180
+  s_e4f1252c39f0e9::t_d6c91f8aa9a94d 201-227
+package.json
+  s_e4f1252c39f0e9::t_e4deb2c903310a 74-77
+scripts/opencode/run.mjs
+  s_e4f1252c39f0e9::t_e4deb2c903310a 1-98
+lib/ai/decision.ts
+  s_e4f1252c39f0e9::t_04c7991a4d9519 127-129,139,161,180
+lib/ai/neon-gateway.ts
+  s_e4f1252c39f0e9::t_ff1070c510ed3f 55,57
+test/model-call-limits.test.ts
+  s_e4f1252c39f0e9::t_ac772268e61263 1-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "aed480421c8398229007f6813194aa62112cc9d4",
+  "prompts": {},
+  "sessions": {
+    "s_e4f1252c39f0e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1878952-cc52-4320-be45-99b94399a5d2",
+        "model": "unknown"
+      },
+      "human_author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}
