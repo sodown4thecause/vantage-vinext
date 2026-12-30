@@ -1,0 +1,33 @@
+docs/README.md
+  s_e4f1252c39f0e9::t_8d54b74dae7ec8 3-5
+docs/neon-client-zero.md
+  s_e4f1252c39f0e9::t_70568fbb64b407 3-4
+docs/nextroad.md
+  s_e4f1252c39f0e9::t_af26680b7f280a 176,202
+  s_e4f1252c39f0e9::t_36f8469f920c50 57-58,93,150
+  s_e4f1252c39f0e9::t_48cafc43dc6e45 1-56,59-92,94-149,151-175,177-201,203-218
+docs/aside-routines.md
+  s_e4f1252c39f0e9::t_a6dea07945e194 25,27-28,41,97-101,125,165,168-169,231-232,234-235,296-297,299-300,364-365,367-368,427-428,430-431,501-502,560-561,563-564,630,632-633,697-698
+  s_e4f1252c39f0e9::t_cd3cbed9907345 1-24,26,29-40,42-96,102-124,126-164,166-167,170-230,233,236-295,298,301-363,366,369-426,429,432-500,503-559,562,565-629,631,634-696,699-700
+  s_e4f1252c39f0e9::t_1ce3dda58298d4 701-703
+docs/automations.md
+  s_e4f1252c39f0e9::t_a6dea07945e194 1-169
+  s_e4f1252c39f0e9::t_723c3a74c68c83 170
+  s_e4f1252c39f0e9::t_2461e7beae05e3 171-178
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "434426d788467469db2980f4b275861720328f3e",
+  "prompts": {},
+  "sessions": {
+    "s_e4f1252c39f0e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1878952-cc52-4320-be45-99b94399a5d2",
+        "model": "unknown"
+      },
+      "human_author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}
