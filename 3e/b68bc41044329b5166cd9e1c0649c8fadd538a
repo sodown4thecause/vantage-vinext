@@ -1,0 +1,21 @@
+test/exemplar-hybrid-retrieval.test.ts
+  s_e4f1252c39f0e9::t_fe5df43c53fbbb 213-214
+drizzle/pending/0017_exemplar_embeddings.sql
+  s_e4f1252c39f0e9::t_fe5df43c53fbbb 9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3eb68bc41044329b5166cd9e1c0649c8fadd538a",
+  "prompts": {},
+  "sessions": {
+    "s_e4f1252c39f0e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1878952-cc52-4320-be45-99b94399a5d2",
+        "model": "unknown"
+      },
+      "human_author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}
