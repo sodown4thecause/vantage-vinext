@@ -158,3 +158,49 @@ describe("Neon scheduled functions", () => {
     expect(JSON.stringify(vi.mocked(console.info).mock.calls)).not.toContain("private");
   });
 });
+
+describe("experiment loop wiring", () => {
+  const functions = {
+    experimentrunner: ["experiment-runner", "40 1-19/2 * * *"],
+    budgetguard: ["budget-guard", "5 * * * *"],
+    routineingest: ["routine-ingest", "25 * * * *"],
+    icpsignaldigest: ["icp-signal-digest", "35 0 * * *"],
+    gscopportunities: ["gsc-opportunities", "45 0 * * 1"],
+    competitorwatch: ["competitor-watch", "15 1 * * 1"],
+    experimentreport: ["experiment-report", "50 0 * * *"],
+  } as const;
+  const load = async (flag: string) => {
+    vi.stubEnv("VANTAGE_EXPERIMENT_SCHEDULES", flag);
+    vi.stubEnv("VANTAGE_LEARNING_SCHEDULES", "");
+    vi.resetModules();
+    return (await import("../neon")).default as unknown as {
+      functions: Record<string, { source: string; env?: Record<string, { required: boolean }> }>;
+      triggers: Record<string, unknown>;
+    };
+  };
+
+  it("always registers the seven functions with valid slugs", async () => {
+    const wired = (await load("")).functions;
+    for (const slug of Object.keys(functions)) {
+      expect(slug).toMatch(/^[a-z0-9]{1,20}$/);
+      expect(wired[slug].source).toBe(`functions/${slug}.ts`);
+      if (slug !== "gscopportunities") expect(wired[slug].env?.CLIENT_ZERO_WORKSPACE_ID.required).toBe(true);
+    }
+    expect(wired.experimentrunner.env?.TREG_TOKEN.required).toBe(false);
+    expect(wired.competitorwatch.env?.TREG_TOKEN.required).toBe(false);
+    expect(wired.budgetguard.env?.VANTAGE_BUDGET_NEON_GATEWAY.required).toBe(false);
+    expect(wired.experimentrunner.env?.VANTAGE_BUDGET_NEON_GATEWAY.required).toBe(false);
+  });
+
+  it("adds no trigger while the flag is off", async () => {
+    expect(Object.keys((await load("")).triggers).sort()).toEqual(["daily-client-zero", "nightly-eval"]);
+  });
+
+  it("adds all seven triggers with their UTC crons when the flag is on", async () => {
+    const { triggers } = await load("on");
+    expect(Object.keys(triggers)).toHaveLength(9);
+    for (const [slug, [name, cron]] of Object.entries(functions)) {
+      expect(triggers[name]).toEqual({ type: "schedule", function: slug, functionPath: "/run", cron });
+    }
+  });
+});

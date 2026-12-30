@@ -1,8 +1,21 @@
 import { defineConfig } from "@neon/config/v1";
+import { BUDGET_PROVIDERS } from "./lib/experiments/types";
 
 // Learning-loop schedules depend on pending migrations 0014-0015; enable them
 // only after those tables/views exist on the target branch.
 const learningSchedules = process.env.VANTAGE_LEARNING_SCHEDULES === "on";
+// Experiment-loop schedules depend on pending migrations 0019-0020.
+const experimentSchedules = process.env.VANTAGE_EXPERIMENT_SCHEDULES === "on";
+
+const workspaceEnv = {
+  CLIENT_ZERO_WORKSPACE_ID: { value: process.env.CLIENT_ZERO_WORKSPACE_ID, required: true },
+};
+const tregEnv = { TREG_TOKEN: { value: process.env.TREG_TOKEN, required: false as const } };
+// Optional per-provider overrides; they can only lower a daily limit.
+const budgetEnv = Object.fromEntries(BUDGET_PROVIDERS.map((provider) => {
+  const key = `VANTAGE_BUDGET_${provider.toUpperCase()}`;
+  return [key, { value: process.env[key], required: false as const }];
+}));
 
 export default defineConfig({
   auth: false,
@@ -30,6 +43,44 @@ export default defineConfig({
         CLIENT_ZERO_WORKSPACE_ID: { value: process.env.CLIENT_ZERO_WORKSPACE_ID, required: true },
       },
     },
+    experimentrunner: {
+      name: "Experiment runner",
+      source: "functions/experimentrunner.ts",
+      env: { ...workspaceEnv, ...tregEnv, ...budgetEnv },
+    },
+    budgetguard: {
+      name: "Provider budget guard",
+      source: "functions/budgetguard.ts",
+      env: {
+        ...workspaceEnv,
+        ...budgetEnv,
+        FIRECRAWL_CREDIT_USD: { value: process.env.FIRECRAWL_CREDIT_USD, required: false },
+      },
+    },
+    routineingest: {
+      name: "Routine result ingest",
+      source: "functions/routineingest.ts",
+      env: workspaceEnv,
+    },
+    icpsignaldigest: {
+      name: "ICP signal digest",
+      source: "functions/icpsignaldigest.ts",
+      env: workspaceEnv,
+    },
+    gscopportunities: {
+      name: "Search Console opportunities",
+      source: "functions/gscopportunities.ts",
+    },
+    competitorwatch: {
+      name: "Competitor page watch",
+      source: "functions/competitorwatch.ts",
+      env: { ...workspaceEnv, ...tregEnv, ...budgetEnv },
+    },
+    experimentreport: {
+      name: "Daily experiment report",
+      source: "functions/experimentreport.ts",
+      env: workspaceEnv,
+    },
   },
   triggers: {
     "nightly-eval": {
@@ -45,6 +96,31 @@ export default defineConfig({
           },
           "weekly-learning-drift": {
             type: "schedule", function: "learningdrift", functionPath: "/run", cron: "30 0 * * 1",
+          },
+        }
+      : {}),
+    ...(experimentSchedules
+      ? {
+          "experiment-runner": {
+            type: "schedule", function: "experimentrunner", functionPath: "/run", cron: "40 1-19/2 * * *",
+          },
+          "budget-guard": {
+            type: "schedule", function: "budgetguard", functionPath: "/run", cron: "5 * * * *",
+          },
+          "routine-ingest": {
+            type: "schedule", function: "routineingest", functionPath: "/run", cron: "25 * * * *",
+          },
+          "icp-signal-digest": {
+            type: "schedule", function: "icpsignaldigest", functionPath: "/run", cron: "35 0 * * *",
+          },
+          "gsc-opportunities": {
+            type: "schedule", function: "gscopportunities", functionPath: "/run", cron: "45 0 * * 1",
+          },
+          "competitor-watch": {
+            type: "schedule", function: "competitorwatch", functionPath: "/run", cron: "15 1 * * 1",
+          },
+          "experiment-report": {
+            type: "schedule", function: "experimentreport", functionPath: "/run", cron: "50 0 * * *",
           },
         }
       : {}),

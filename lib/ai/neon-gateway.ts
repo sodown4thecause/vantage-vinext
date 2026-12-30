@@ -52,7 +52,8 @@ export async function listNeonGatewayModels(
 export async function generateNeonReply(
   prompt: string,
   modelId: string = neonGatewayModel(),
+  limits: { maxRetries?: number; maxOutputTokens?: number; abortSignal?: AbortSignal } = {},
 ): Promise<string> {
-  const { text } = await generateText({ model: neon(modelId), prompt });
+  const { text } = await generateText({ model: neon(modelId), prompt, ...limits });
   return text;
 }

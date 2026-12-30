@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   customType,
+  date,
   foreignKey,
   index,
   integer,
@@ -579,6 +580,178 @@ export const gateThresholds = pgTable(
       table.workspaceId,
       table.modelId,
       table.platform,
+    ),
+  ],
+);
+
+/* -------------------------------------------------------------------------- */
+/* Experiment loop. Pending migrations drizzle/pending/0019 and 0020.         */
+/* -------------------------------------------------------------------------- */
+const tenantId = () =>
+  uuid("workspace_id")
+    .notNull()
+    .references(() => workspaces.id, { onDelete: "cascade" });
+const stamp = (name: string) =>
+  timestamp(name, { withTimezone: true }).notNull().defaultNow();
+
+export const experiments = pgTable(
+  "experiments",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: tenantId(),
+    slug: text("slug").notNull(),
+    source: text("source").notNull(),
+    kind: text("kind").notNull(),
+    segment: text("segment"),
+    hypothesis: text("hypothesis").notNull(),
+    metric: text("metric").notNull(),
+    decisionRule: jsonb("decision_rule").notNull(),
+    config: jsonb("config").notNull().default({}),
+    status: text("status").notNull().default("proposed"),
+    priority: integer("priority").notNull().default(100),
+    createdAt: stamp("created_at"),
+    updatedAt: stamp("updated_at"),
+  },
+  (table) => [
+    uniqueIndex("experiments_workspace_slug_uidx").on(table.workspaceId, table.slug),
+    uniqueIndex("experiments_workspace_id_uidx").on(table.workspaceId, table.id),
+  ],
+);
+
+export const evalResults = pgTable(
+  "eval_results",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: tenantId(),
+    experimentId: uuid("experiment_id").notNull(),
+    runKey: text("run_key").notNull(),
+    runDay: date("run_day").notNull(),
+    status: text("status").notNull(),
+    n: integer("n").notNull().default(0),
+    baseline: real("baseline"),
+    variant: real("variant"),
+    delta: real("delta"),
+    verdict: text("verdict"),
+    criticalRegressions: integer("critical_regressions").notNull().default(0),
+    details: jsonb("details").notNull().default({}),
+    costUsd: numeric("cost_usd", { precision: 12, scale: 6 }).notNull().default("0"),
+    startedAt: stamp("started_at"),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (table) => [
+    foreignKey({
+      name: "eval_results_experiment_fk",
+      columns: [table.workspaceId, table.experimentId],
+      foreignColumns: [experiments.workspaceId, experiments.id],
+    }).onDelete("cascade"),
+    uniqueIndex("eval_results_experiment_run_uidx").on(table.experimentId, table.runKey),
+    index("eval_results_workspace_day_idx").on(table.workspaceId, table.runDay),
+  ],
+);
+
+export const routineInbox = pgTable(
+  "routine_inbox",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: tenantId(),
+    routine: text("routine").notNull(),
+    runAt: timestamp("run_at", { withTimezone: true }).notNull(),
+    payload: jsonb("payload").notNull(),
+    payloadSha256: text("payload_sha256").notNull(),
+    status: text("status").notNull().default("pending"),
+    rejectReason: text("reject_reason"),
+    createdAt: stamp("created_at"),
+    processedAt: timestamp("processed_at", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("routine_inbox_payload_uidx").on(table.workspaceId, table.payloadSha256),
+  ],
+);
+
+export const providerBudgetDays = pgTable(
+  "provider_budget_days",
+  {
+    workspaceId: tenantId(),
+    provider: text("provider").notNull(),
+    day: date("day").notNull(),
+    limitUnits: numeric("limit_units").notNull(),
+    reserved: numeric("reserved").notNull().default("0"),
+    external: numeric("external").notNull().default("0"),
+    stoppedAt: timestamp("stopped_at", { withTimezone: true }),
+    updatedAt: stamp("updated_at"),
+  },
+  (table) => [
+    primaryKey({ name: "provider_budget_days_pk", columns: [table.workspaceId, table.provider, table.day] }),
+  ],
+);
+
+export const experimentReports = pgTable(
+  "experiment_reports",
+  {
+    workspaceId: tenantId(),
+    day: date("day").notNull(),
+    report: jsonb("report").notNull(),
+    createdAt: stamp("created_at"),
+  },
+  (table) => [
+    primaryKey({ name: "experiment_reports_pk", columns: [table.workspaceId, table.day] }),
+  ],
+);
+
+export const competitorSnapshots = pgTable(
+  "competitor_snapshots",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: tenantId(),
+    url: text("url").notNull(),
+    contentSha256: text("content_sha256").notNull(),
+    content: text("content").notNull(),
+    fetchedAt: stamp("fetched_at"),
+  },
+  (table) => [
+    index("competitor_snapshots_latest_idx").on(table.workspaceId, table.url, table.fetchedAt.desc()),
+  ],
+);
+
+export const gscQuerySnapshots = pgTable(
+  "gsc_query_snapshots",
+  {
+    workspaceId: tenantId(),
+    siteUrl: text("site_url").notNull(),
+    query: text("query").notNull(),
+    page: text("page").notNull(),
+    dayStart: date("day_start").notNull(),
+    dayEnd: date("day_end").notNull(),
+    clicks: integer("clicks").notNull(),
+    impressions: integer("impressions").notNull(),
+    position: real("position").notNull(),
+    ctr: real("ctr").notNull(),
+  },
+  (table) => [
+    primaryKey({
+      name: "gsc_query_snapshots_pk",
+      columns: [table.workspaceId, table.siteUrl, table.query, table.page, table.dayStart, table.dayEnd],
+    }),
+  ],
+);
+
+export const gscOpportunities = pgTable(
+  "gsc_opportunities",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: tenantId(),
+    siteUrl: text("site_url").notNull(),
+    rule: text("rule").notNull(),
+    query: text("query").notNull(),
+    page: text("page").notNull(),
+    evidence: jsonb("evidence").notNull(),
+    score: real("score").notNull(),
+    status: text("status").notNull().default("open"),
+    createdDay: date("created_day").notNull(),
+  },
+  (table) => [
+    uniqueIndex("gsc_opportunities_uidx").on(
+      table.workspaceId, table.siteUrl, table.rule, table.query, table.page, table.createdDay,
     ),
   ],
 );
