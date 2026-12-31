@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, date, index, integer, pgTable, smallint, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { check, date, index, integer, jsonb, pgTable, smallint, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 /**
  * Shared expert guidance (drizzle/pending/0021_expert_guidance.sql). This is
@@ -58,3 +58,14 @@ export const advicePositions = pgTable("advice_positions", {
   index("advice_positions_search_idx").using("gin", sql`to_tsvector('english', ${table.topic} || ' ' || ${table.guidance})`),
   check("advice_positions_status_check", sql`${table.status} in ('settled', 'contested')`),
 ]);
+
+/**
+ * When each topic was last researched, so a topic that yields no position does
+ * not stay first in the queue, and which page text it has already read.
+ */
+export const adviceTopicChecks = pgTable("advice_topic_checks", {
+  topic: text("topic").primaryKey(),
+  checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
+  /** Page URL to content hash; no page text is stored. */
+  seen: jsonb("seen").$type<Record<string, string>>().notNull().default({}),
+});
