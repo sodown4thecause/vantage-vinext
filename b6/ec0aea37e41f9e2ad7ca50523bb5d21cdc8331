@@ -1,0 +1,57 @@
+test/chat-tools.test.ts
+  s_e4f1252c39f0e9::t_8179dfae7a6be5 693,1072,1092
+lib/prompts/suggest.ts
+  s_e4f1252c39f0e9::t_8179dfae7a6be5 69,87,90
+components/genui/blocks.tsx
+  s_e4f1252c39f0e9::t_8179dfae7a6be5 163
+lib/chat/service.ts
+  s_e4f1252c39f0e9::t_8179dfae7a6be5 16,18,88,258,266,275
+test/ai-check-answers.test.ts
+  s_e4f1252c39f0e9::t_8179dfae7a6be5 1-184
+lib/dataforseo/ai-answers.ts
+  s_e4f1252c39f0e9::t_8179dfae7a6be5 1-79
+lib/dataforseo/types.ts
+  s_e4f1252c39f0e9::t_8179dfae7a6be5 12-15
+lib/ai-checks/store.ts
+  s_e4f1252c39f0e9::t_8179dfae7a6be5 1-48
+components/workspace-chat.tsx
+  s_e4f1252c39f0e9::t_9ca70f00c67cab 102
+lib/ai-checks/answers.ts
+  s_e4f1252c39f0e9::t_8179dfae7a6be5 1-133
+lib/chat/ai-check.ts
+  s_e4f1252c39f0e9::t_8179dfae7a6be5 1-257
+lib/dataforseo/usage.ts
+  s_e4f1252c39f0e9::t_8179dfae7a6be5 7-9,23,43
+lib/chat/messages.ts
+  s_e4f1252c39f0e9::t_8179dfae7a6be5 278
+lib/chat/approval-store.ts
+  s_e4f1252c39f0e9::t_8179dfae7a6be5 3,5,21-41,46,57,86,114
+lib/chat/tools.ts
+  s_e4f1252c39f0e9::t_8179dfae7a6be5 10,18-22,74,171-175,177,193,218-234,436-458
+lib/chat/prompt.ts
+  s_e4f1252c39f0e9::t_8179dfae7a6be5 2,14,51-55,66-71
+lib/dataforseo/client.ts
+  s_e4f1252c39f0e9::t_8179dfae7a6be5 337-354,356,358-363,375,377,383,393-394,396-413,416-420,422-432,435,441,447-449,451-467
+lib/chat/approval.ts
+  s_e4f1252c39f0e9::t_8179dfae7a6be5 21,26,76,102,124-126,129-130,165,170,197-199,201
+test/ai-check.test.ts
+  s_e4f1252c39f0e9::t_8179dfae7a6be5 1-429
+lib/chat/approval-gate.ts
+  s_e4f1252c39f0e9::t_8179dfae7a6be5 1-61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b6ec0aea37e41f9e2ad7ca50523bb5d21cdc8331",
+  "prompts": {},
+  "sessions": {
+    "s_e4f1252c39f0e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1878952-cc52-4320-be45-99b94399a5d2",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}
