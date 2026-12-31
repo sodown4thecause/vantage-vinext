@@ -1,0 +1,23 @@
+AGENTS.md
+  s_e4f1252c39f0e9::t_6c8b2ca21d9bba 11
+docs/aside-routines.md
+  s_e4f1252c39f0e9::t_6c8b2ca21d9bba 11,14,582,588,600-601,654
+docs/nextroad.md
+  s_e4f1252c39f0e9::t_6c8b2ca21d9bba 7,50-51,65,69,71,79,116,133,135,137-139,141,143-148,150-151,153,155-156,160-176,182,184-185,190,206,209-210,218
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "22add07955a3adf845039389f278fd6484905f23",
+  "prompts": {},
+  "sessions": {
+    "s_e4f1252c39f0e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1878952-cc52-4320-be45-99b94399a5d2",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}
