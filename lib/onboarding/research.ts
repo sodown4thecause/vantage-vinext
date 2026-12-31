@@ -34,6 +34,7 @@ const BLOCK_CHARS = 2_000;
 const LIKELY_PAGES = [/pric/i, /about/i, /docs|documentation/i, /product|features/i];
 
 export type SitePage = { url: string; title: string; markdown: string };
+type Scraped = SitePage & { links: string[]; description: string; finalUrl: string };
 export type ResearchDeps = {
   env?: AdapterEnv;
   gate?: PaidCallGate;
@@ -83,13 +84,13 @@ function likelyPages(links: string[], base: string, home: string): string[] {
 }
 
 /** Keeps only competitors whose address was really seen, never the founder's own. */
-function checkDraft(raw: z.infer<typeof modelSchema>, base: string, seen: string[]): Omit<ResearchDraft, "sources"> {
+function checkDraft(raw: z.infer<typeof modelSchema>, owned: string[], seen: string[]): Omit<ResearchDraft, "sources"> {
   const urls = seen.filter(isPublicHttpUrl);
   const pages = new Set(urls.map(pageKey));
   const hosts = new Set(urls.map(hostOf));
   const found = new Map<string, ResearchDraft["competitors"][number]>();
   for (const { name, url, difference } of raw.competitors) {
-    if (!isPublicHttpUrl(url) || onSite(url, base) || !clip(name, 80)) continue;
+    if (!isPublicHttpUrl(url) || owned.some((base) => onSite(url, base)) || !clip(name, 80)) continue;
     const homepage = new URL(url).pathname === "/" && !new URL(url).search;
     if (!pages.has(pageKey(url)) && !(homepage && hosts.has(hostOf(url)))) continue;
     found.set(pageKey(url), { name: clip(name, 80), url, difference: clip(difference, 240) });
@@ -143,7 +144,7 @@ export async function researchCompany(
   let credits = 0;
   const afford = (cost: number) => (credits + cost <= MAX_RESEARCH_CREDITS ? ((credits += cost), true) : false);
 
-  async function scrape(url: string, homepage: boolean): Promise<SitePage & { links: string[] }> {
+  async function scrape(url: string, homepage: boolean): Promise<Scraped> {
     return gate({ context: { sourceKey: "firecrawl" }, provider: "firecrawl", action: "scrape", estimateUsd: creditUsd }, async () => {
       const { response, text } = await fetchPublicText(SCRAPE_URL, {
         method: "POST",
@@ -162,23 +163,27 @@ export async function researchCompany(
           url,
           title: clip(str(metadata.title), 200),
           markdown: str(data.markdown).slice(0, PAGE_CHARS),
-          links: [...(Array.isArray(data.links) ? data.links.map(str) : []), str(metadata.url)].filter(Boolean),
+          links: (Array.isArray(data.links) ? data.links.map(str) : []).filter(Boolean),
           description: str(metadata.description),
+          finalUrl: str(metadata.url),
         },
       };
     });
   }
 
   try {
-    const base = hostOf(website);
     afford(1);
-    const home = await scrape(website, true) as SitePage & { links: string[]; description: string };
+    const home = await scrape(website, true);
+    // A site that redirects to another domain is still the founder's own.
+    const landed = isPublicHttpUrl(home.finalUrl) ? home.finalUrl : website;
+    const base = hostOf(landed);
+    const owned = [base, hostOf(website)];
     const pages: SitePage[] = [{ url: home.url, title: home.title, markdown: home.markdown }];
-    for (const url of likelyPages(home.links, base, website)) {
+    for (const url of likelyPages(home.links, base, landed)) {
       if (!afford(1)) break;
       try {
-        const { links: _, ...page } = await scrape(url, false);
-        pages.push({ url: page.url, title: page.title, markdown: page.markdown });
+        const { title, markdown } = await scrape(url, false);
+        pages.push({ url, title, markdown });
       } catch (error) {
         if (isPaidCallDenied(error)) throw error;
       }
@@ -208,7 +213,7 @@ export async function researchCompany(
       { context: { sourceKey: "onboarding" }, provider: "neon_gateway", action: "onboarding_research", estimateUsd: MODEL_ESTIMATE_USD },
       async () => ({ value: await generate({ ...request, abortSignal: AbortSignal.timeout(MODEL_TIMEOUT_MS) }) }),
     );
-    const checked = checkDraft(modelSchema.parse(raw), base, [...home.links, ...hits.map((hit) => hit.url)]);
+    const checked = checkDraft(modelSchema.parse(raw), owned, [...home.links, ...hits.map((hit) => hit.url)]);
     return { draft: { ...checked, sources: pages.map(({ url, title }) => ({ url, title })) }, pages };
   } catch (error) {
     if (isPaidCallDenied(error)) {

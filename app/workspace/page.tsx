@@ -4,11 +4,14 @@ import { z } from "zod";
 
 import { ANALYTICS_EVENTS, pageVisitedProperties, workspaceOpenedProperties } from "@/lib/analytics/events";
 import { requestAnalytics } from "@/lib/analytics/posthog";
+import { OnboardingChat } from "@/components/onboarding/onboarding-chat";
 import { WorkspaceAccessDenied } from "@/components/workspace-access-denied";
 import { WorkspaceChat } from "@/components/workspace-chat";
 import { WorkspaceFrame } from "@/components/workspace-frame";
 import { storedMessagesToUIMessages } from "@/lib/chat/messages";
 import { getMessageStore } from "@/lib/chat/message-store";
+import { getGscService } from "@/lib/integrations/google-search-console/service";
+import { onboardingGate } from "@/lib/onboarding/store";
 import { authorizeWorkspace } from "@/lib/workspace/access";
 import { LearningPanel } from "./learning-panel";
 import { ThreadQueue } from "./thread-queue";
@@ -23,7 +26,7 @@ export const dynamic = "force-dynamic";
 export default async function WorkspacePage({
   searchParams,
 }: {
-  searchParams: Promise<{ workspaceId?: string | string[] }>;
+  searchParams: Promise<{ workspaceId?: string | string[]; gsc_error?: string | string[] }>;
 }) {
   const params = await searchParams;
   const requested = workspaceIdParam(params.workspaceId)?.trim();
@@ -55,6 +58,20 @@ export default async function WorkspacePage({
     pageVisitedProperties("/workspace", workspaceId),
     context,
   );
+
+  // A new workspace starts in the onboarding chat, full screen, without the frame.
+  const onboarding = await onboardingGate(workspaceId);
+  if (onboarding) {
+    const gsc = await getGscService().getSummary(workspaceId, authorization.userId).catch(() => null);
+    return (
+      <OnboardingChat
+        workspaceId={workspaceId}
+        initialState={onboarding}
+        gsc={{ connected: gsc?.connected ?? false, selectedSiteUrl: gsc?.selectedSiteUrl ?? null }}
+        gscError={workspaceIdParam(params.gsc_error) ?? null}
+      />
+    );
+  }
 
   const initialMessages = storedMessagesToUIMessages(
     await getMessageStore().list(workspaceId),

@@ -71,6 +71,8 @@ export const NOTES = {
   connected: "Google Search Console is connected.",
   connectFailed: "Google Search Console did not connect. Try again or skip.",
   checkConfirm: "Add your product and buyer to continue.",
+  badWebsite: "That does not look like a public web address. Please check it.",
+  invalid: "Please check what you entered, including any web addresses.",
 };
 
 export const progress = (question: Question): string => {

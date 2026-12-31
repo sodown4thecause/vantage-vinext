@@ -75,6 +75,21 @@ describe("researchCompany", () => {
     }
   });
 
+  it("treats a redirected domain as the founder's own", async () => {
+    const fetched: string[] = [];
+    const fetchImpl = async (url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
+      if (url.endsWith("/search")) return json({ success: true, data: { web: [{ url: "https://acme.io/", title: "Acme" }] } });
+      fetched.push(body.url);
+      return json({ success: true, data: { markdown: "Acme", links: ["https://acme.io/pricing"], metadata: { url: "https://acme.io/" } } });
+    };
+    const gate: PaidCallGate = async (_call, work) => (await work()).value;
+    const self = { ...draft, competitors: [{ name: "Self", url: "https://acme.io/", difference: "" }] };
+    const result = await researchCompany({ workspaceId: WS, website: "https://acme.dev/" }, { env, fetchImpl, gate, generate: async () => self });
+    expect(fetched).toEqual(["https://acme.dev/", "https://acme.io/pricing"]);
+    expect(result.draft.competitors).toEqual([]);
+  });
+
   it("refuses private and local sites before calling any provider", async () => {
     const fetchImpl = vi.fn();
     const generate = vi.fn();

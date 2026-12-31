@@ -77,6 +77,40 @@ describe("return to onboarding", () => {
   });
 });
 
+describe("selecting a property", () => {
+  const select = async (analytics: () => Response) => {
+    const { getGscService } = await import("@/lib/integrations/google-search-console/service");
+    await getGscService().saveConnection({ workspaceId: DEV, userId: "dev-user", refreshToken: "r", scopes: [GSC_SCOPE] });
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === GSC_TOKEN_ENDPOINT) return Response.json({ access_token: "a", scope: GSC_SCOPE });
+      if (url.endsWith("/sites")) return Response.json({ siteEntry: [{ siteUrl: "sc-domain:acme.dev", permissionLevel: "siteOwner" }] });
+      return analytics();
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+    const { POST } = await import("@/app/api/integrations/google-search-console/sites/route");
+    const response = await POST(new Request(`${api}/sites`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ workspaceId: DEV, siteUrl: "sc-domain:acme.dev" }),
+    }));
+    return { response, calls: fetchSpy.mock.calls.filter(([url]) => String(url).includes("searchanalytics")) };
+  };
+
+  it("stays connected when the first sync fails", async () => {
+    const { response, calls } = await select(() => new Response("{}", { status: 500 }));
+    expect(response.status).toBe(200);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("syncs both windows straight away", async () => {
+    const { response, calls } = await select(() => Response.json({ rows: [{ keys: ["q", "https://acme.dev/"], clicks: 1, impressions: 2, ctr: 0.5, position: 3 }] }));
+    expect(response.status).toBe(200);
+    expect(calls).toHaveLength(2);
+    const { listMemoryEvidence } = await import("@/lib/rag/ingest");
+    expect(listMemoryEvidence(DEV).map((row) => row.source)).toContain("search_console");
+  });
+});
+
 describe("syncSearchConsole", () => {
   const row = (query: string, clicks: number) => ({ keys: [query, "https://acme.dev/a"], clicks, impressions: 100, ctr: clicks / 100, position: 6.4 });
   const gsc = () => ({
