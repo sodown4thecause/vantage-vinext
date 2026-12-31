@@ -1,8 +1,9 @@
-import { betterAuth } from "better-auth";
+import { betterAuth, type BetterAuthPlugin } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { emailOTP } from "better-auth/plugins";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { getDb, schema } from "@/lib/db/client";
+import { agentAuthEnabled, vantageAgentAuth } from "./agent-auth";
 import { sendSignInCode } from "./email";
 import { isInvitedEmail, isInviteRequired } from "./invite";
 
@@ -42,6 +43,23 @@ const OTP_SIGN_IN_PATHS = new Set([
 function createAuth() {
   const secret = resolveAuthSecret();
   const db = getDb();
+  // Off by default: the Agent Auth tables come from a pending migration.
+  const agentAuthOn = agentAuthEnabled();
+  const plugins = [
+    emailOTP({
+      async sendVerificationOTP({ email, otp, type }) {
+        if (type === "sign-in") {
+          await sendSignInCode(email, otp);
+          return;
+        }
+        // For now only sign-in is supported in this slice
+        await sendSignInCode(email, otp);
+      },
+      otpLength: 6,
+      expiresIn: 300, // 5 minutes
+    }),
+  ];
+  if (agentAuthOn) (plugins as BetterAuthPlugin[]).push(vantageAgentAuth());
   return betterAuth({
     database: drizzleAdapter(db, {
       provider: "pg",
@@ -50,6 +68,13 @@ function createAuth() {
         session: schema.session,
         account: schema.account,
         verification: schema.verification,
+        ...(agentAuthOn && {
+          agent: schema.agent,
+          agentHost: schema.agentHost,
+          agentCapabilityGrant: schema.agentCapabilityGrant,
+          approvalRequest: schema.approvalRequest,
+          agentAuthReplay: schema.agentAuthReplay,
+        }),
       },
     }),
     secret,
@@ -78,20 +103,7 @@ function createAuth() {
         }
       }),
     },
-    plugins: [
-      emailOTP({
-        async sendVerificationOTP({ email, otp, type }) {
-          if (type === "sign-in") {
-            await sendSignInCode(email, otp);
-            return;
-          }
-          // For now only sign-in is supported in this slice
-          await sendSignInCode(email, otp);
-        },
-        otpLength: 6,
-        expiresIn: 300, // 5 minutes
-      }),
-    ],
+    plugins,
     session: {
       expiresIn: 60 * 60 * 24 * 30, // 30 days
       updateAge: 60 * 60 * 24, // update every day
