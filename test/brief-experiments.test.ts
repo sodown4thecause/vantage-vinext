@@ -101,7 +101,8 @@ function snapshot(
   return {
     workspaceId,
     snapshotId: "synthetic-snapshot-1",
-    capturedAt: "2026-12-31T00:00:00.000Z",
+    // Exemplars are saved at the real time, and must predate the snapshot.
+    capturedAt: "2099-12-31T00:00:00.000Z",
     cases,
   };
 }
