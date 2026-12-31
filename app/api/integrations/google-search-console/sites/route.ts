@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { gscRouteError } from "@/lib/integrations/google-search-console/http";
 import { getGscService } from "@/lib/integrations/google-search-console/service";
+import { syncSearchConsole } from "@/lib/integrations/google-search-console/sync";
 import { authorizeWorkspace } from "@/lib/workspace/access";
 
 export const dynamic = "force-dynamic";
@@ -67,6 +68,8 @@ export async function POST(req: Request): Promise<Response> {
       authorization.userId,
       siteUrl,
     );
+    // Never throws, so a failed first sync leaves the selection in place.
+    await syncSearchConsole(workspaceId, authorization.userId);
     return Response.json(result, { headers: NO_STORE });
   } catch (error) {
     const mapped = gscRouteError(error);

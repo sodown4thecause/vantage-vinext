@@ -9,6 +9,7 @@ import {
 import { gscRouteError } from "@/lib/integrations/google-search-console/http";
 import {
   createGscOAuthState,
+  GSC_RETURN_TARGETS,
   gscStateCookieHeader,
 } from "@/lib/integrations/google-search-console/oauth-state";
 import { authorizeWorkspace } from "@/lib/workspace/access";
@@ -24,6 +25,11 @@ export async function GET(req: Request): Promise<Response> {
   const url = new URL(req.url);
   const rawWorkspace = url.searchParams.get("workspaceId");
   if (rawWorkspace !== null && !z.uuid().safeParse(rawWorkspace).success) {
+    return Response.json({ error: "invalid_request" }, { status: 400 });
+  }
+
+  const returnTo = z.enum(GSC_RETURN_TARGETS).default("seo").safeParse(url.searchParams.get("returnTo") ?? undefined);
+  if (!returnTo.success) {
     return Response.json({ error: "invalid_request" }, { status: 400 });
   }
 
@@ -47,6 +53,7 @@ export async function GET(req: Request): Promise<Response> {
       workspaceId: authorization.workspaceId,
       key,
       now: new Date(),
+      returnTo: returnTo.data,
     });
     const location = buildGscAuthorizationUrl({
       clientId: credentials.clientId,
