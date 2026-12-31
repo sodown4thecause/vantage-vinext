@@ -1,0 +1,37 @@
+lib/db/schema.ts
+  s_e4f1252c39f0e9::t_abd8bdbe055c86 1216-1219
+package.json
+  s_e4f1252c39f0e9::t_db14cddbe97e72 8,21-22
+lib/prompts/types.ts
+  s_e4f1252c39f0e9::t_abd8bdbe055c86 1-11
+lib/questions/types.ts
+  s_e4f1252c39f0e9::t_abd8bdbe055c86 1-31
+lib/onboarding/types.ts
+  s_e4f1252c39f0e9::t_abd8bdbe055c86 1-54
+lib/db/advice-schema.ts
+  s_e4f1252c39f0e9::t_abd8bdbe055c86 1-60
+lib/db/agent-auth-schema.ts
+  s_e4f1252c39f0e9::t_abd8bdbe055c86 1-2
+lib/db/onboarding-schema.ts
+  s_e4f1252c39f0e9::t_abd8bdbe055c86 1-34
+docs/onboarding-workspace.md
+  s_e4f1252c39f0e9::t_0fb68f8db3742d 1-56
+pnpm-lock.yaml
+  s_e4f1252c39f0e9::t_88f2e3b3cc12c8 175-177,214-219,821-826,897-899,1572-1574,1890-1892,2298-2336,2340-2390,2610-2613,3357-3360,3458-3465,4869-4873,5687-5693,5769-5771,5829-5831,6204-6207,7590-7598,7649-7650,8156-8157,8410-8411,8813-8840,8843-8942,9088-9098,9796-9801,9854-9862,11262-11265,12356-12361,12462-12463,12563-12564,12992-12995
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0af3937d921ab45dc4d05a847b99d387b4677313",
+  "prompts": {},
+  "sessions": {
+    "s_e4f1252c39f0e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1878952-cc52-4320-be45-99b94399a5d2",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}
