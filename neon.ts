@@ -89,6 +89,7 @@ export default defineConfig({
       env: {
         ...workspaceEnv,
         ...budgetEnv,
+        ...tregEnv,
         FIRECRAWL_API_KEY: { value: process.env.FIRECRAWL_API_KEY, required: false },
         FIRECRAWL_CREDIT_USD: { value: process.env.FIRECRAWL_CREDIT_USD, required: false },
       },

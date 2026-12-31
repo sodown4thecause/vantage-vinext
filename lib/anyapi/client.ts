@@ -4,15 +4,12 @@ import { fetchPublicText } from "@/lib/http/public-fetch";
 import { ungatedPaidCall, type PaidCallGate } from "@/lib/providers/paid-call";
 
 /**
- * AnyAPI `twitter.search` and `reddit.search` (https://getanyapi.com). Provider output is untrusted
+ * AnyAPI `twitter.search` (https://getanyapi.com), used for X only. Provider output is untrusted
  * data and errors carry no provider bodies or credentials.
  */
 export const ANYAPI_X_SEARCH_URL = "https://api.getanyapi.com/v1/run/twitter.search";
 /** Published failover ceiling per page; sent as `max_cost_usd` so it cannot be exceeded. */
 export const ANYAPI_X_MAX_USD = 0.003;
-export const ANYAPI_REDDIT_SEARCH_URL = "https://api.getanyapi.com/v1/run/reddit.search";
-/** Failover ceiling for one page of Reddit search. */
-export const ANYAPI_REDDIT_MAX_USD = 0.0012;
 export const ANYAPI_SHAPE_ERROR = "Invalid AnyAPI response";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -84,15 +81,4 @@ export async function anyapiXSearch(query: string, opts: AnyapiOptions & { curso
     };
   });
   return { records, cursor: typeof data?.nextCursor === "string" ? data.nextCursor : null };
-}
-
-/** Newest Reddit posts for a query (Reddit's boolean syntax is supported). */
-export async function anyapiRedditSearch(query: string, opts: AnyapiOptions & {
-  timeframe: "day" | "week" | "month";
-}): Promise<Array<Record<string, unknown>>> {
-  const { rows } = await runSearch({
-    url: ANYAPI_REDDIT_SEARCH_URL, maxUsd: ANYAPI_REDDIT_MAX_USD, action: "reddit_search", label: "Reddit", sourceKey: "reddit",
-    field: "posts", input: { query, sort: "new", timeframe: opts.timeframe, pages: 1 },
-  }, opts);
-  return rows;
 }

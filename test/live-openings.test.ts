@@ -49,14 +49,15 @@ describe("topics with alternatives", () => {
 
   it("searches Reddit with the whole topic and holds results to it", async () => {
     let sent = "";
-    const post = (id: string, title: string) => ({ id, title, selftext: "" });
+    const pages: Record<string, string> = { abc1: "How did you get your first users?", abc2: "My first users love it" };
     const result = await redditCollector.run(
       { workspaceId: "ws-1", sourceId: "reddit", config: { queries: [topic], content: "snippet", unmetered: false, openings: true } },
-      { env: { ANYAPI_API_KEY: "aa_test", NODE_ENV: "test" }, fetchImpl: async (_url: string, init?: RequestInit) => {
-        sent = JSON.parse(String(init?.body)).query;
-        return new Response(JSON.stringify({ output: { found: true, data: { posts: [
-          post("abc1", "How did you get your first users?"), post("abc2", "My first users love it"),
-        ] } } }));
+      { env: { TREG_TOKEN: "treg_test", NODE_ENV: "test" }, fetchImpl: async (_url: string, init?: RequestInit) => {
+        const url = new URL(JSON.parse(String(init?.body)).url);
+        const id = /\/comments\/(\w+)\//.exec(url.pathname)?.[1];
+        if (!id) sent = url.searchParams.get("q") ?? "";
+        const markdown = id ? `# ${pages[id]}` : Object.entries(pages).map(([key, title]) => `## [${title}](/r/dev/comments/${key}/slug/)`).join("\n\n");
+        return new Response(JSON.stringify({ data: { ok: true, markdown } }));
       } },
     );
     expect(sent).toBe('("how did you get" OR "how do I get") AND ("first users" OR "first customers")');

@@ -1,12 +1,13 @@
 import { BUDGET_PROVIDERS, type BudgetProvider, type BudgetStore, type Charge, type Meter } from "./types";
 
 /**
- * Daily limits set by Liam. Firecrawl is in credits, treg_free in requests
+ * Daily limits set by Liam, except treg_paid (Exa and Crawl4AI), a starting value. Firecrawl is in credits, treg_free in requests
  * (10,500 a month over 31 days), the rest in USD.
  */
 export const DAILY_LIMITS: Record<BudgetProvider, number> = {
   firecrawl: 500,
   treg_free: 338,
+  treg_paid: 1,
   dataforseo: 2,
   anyapi: 0.6,
   neon_gateway: 7,

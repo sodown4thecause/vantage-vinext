@@ -75,6 +75,23 @@ describe("researchCompany", () => {
     }
   });
 
+  it("searches with Exa when treg is set up, and with Firecrawl if Exa fails", async () => {
+    for (const status of [200, 500]) {
+      const { calls, fetchImpl } = firecrawl();
+      const actions: string[] = [];
+      const gate: PaidCallGate = async (call, work) => { actions.push(`${call.provider}:${call.action}`); return (await work()).value; };
+      const result = await researchCompany({ workspaceId: WS, website: "https://acme.dev/" }, {
+        env: { ...env, TREG_TOKEN: "treg" }, gate, generate: async () => draft,
+        fetchImpl: async (url, init) => url.startsWith("https://treg.to/")
+          ? new Response(JSON.stringify({ results: [{ url: "https://rival.com/pricing", title: "Rival", highlights: ["x"] }] }), { status })
+          : fetchImpl(url, init),
+      });
+      expect(actions.filter((action) => action === "treg:exa_search")).toHaveLength(3);
+      expect(calls.filter((call) => call.url.endsWith("/search"))).toHaveLength(status === 200 ? 0 : 3);
+      expect(result.draft.competitors.map((c) => c.name)).toContain("Rival");
+    }
+  });
+
   it("treats a redirected domain as the founder's own", async () => {
     const fetched: string[] = [];
     const fetchImpl = async (url: string, init?: RequestInit) => {

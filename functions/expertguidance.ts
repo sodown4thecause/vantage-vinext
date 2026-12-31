@@ -4,6 +4,7 @@ import { runGuidance } from "@/lib/advice/run";
 import { scrapePage } from "@/lib/advice/scrape";
 import { createNeonAdviceStore } from "@/lib/advice/store";
 import { generateNeonReply } from "@/lib/ai/neon-gateway";
+import { exaSearch, hasExa } from "@/lib/exa/client";
 import { createNeonBudgetStore } from "@/lib/experiments/budget-store";
 import { firecrawlCreditUsd } from "@/lib/firecrawl/alexandria";
 import { firecrawlSearch } from "@/lib/firecrawl/search";
@@ -26,7 +27,7 @@ export default scheduled("expert-guidance", async ({ scheduledAt }) => {
   }
   const apiKey = process.env.FIRECRAWL_API_KEY?.trim();
   if (!apiKey) {
-    return { ok: true, status: "no_data", topics: 0, kept: 0, dropped: 0, settled: 0, contested: 0, unchanged: 0, failed: 0, credits: 0 };
+    return { ok: true, status: "no_data", topics: 0, kept: 0, dropped: 0, settled: 0, contested: 0, unchanged: 0, failed: 0, disputed: 0, credits: 0 };
   }
 
   const sql = neon(url);
@@ -36,6 +37,15 @@ export default scheduled("expert-guidance", async ({ scheduledAt }) => {
     day: scheduledAt.slice(0, 10),
     store: createNeonAdviceStore(sql),
     budgetStore: createNeonBudgetStore(sql, workspace),
+    ...(hasExa() ? {
+      exa: async (query, options, position) => {
+        const { hits, yes } = await exaSearch(query, {
+          ...options,
+          ...(position ? { ask: { disputes: `Does at least one result report evidence against this answer? ${position}` } } : {}),
+        });
+        return { urls: hits.map((hit) => hit.url), disputed: yes.disputes };
+      },
+    } : {}),
     search: async (query, options) => (await firecrawlSearch(query, { ...options, apiKey, creditUsd })).hits,
     scrape: (page) => scrapePage(page, { apiKey }),
     generate: (prompt) => generateNeonReply(prompt, undefined, {

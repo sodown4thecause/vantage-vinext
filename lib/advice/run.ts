@@ -2,14 +2,15 @@ import { withBudget } from "@/lib/experiments/budget";
 import { normalisePage, sha256 } from "@/lib/experiments/page-diff";
 import type { BudgetStore, Meter } from "@/lib/experiments/types";
 import { extractClaim } from "./extract";
-import { writeGuidance } from "./guidance";
+import { EXA_SEARCH_MAX_USD } from "@/lib/exa/client";
+import { LABEL, writeGuidance } from "./guidance";
 import { addDays, planPublish, resolve } from "./resolve";
 import type { ScrapedPage } from "./scrape";
 import { ALL_DOMAINS, domainsForTiers, ownerOf, sourceFor, type AllowedUrl } from "./sources";
 import type { AdviceStore, TopicState } from "./store";
 import { normalise } from "./text";
 import { TOPICS } from "./topics";
-import type { Topic } from "./types";
+import type { LivePosition, Topic } from "./types";
 
 export const TOPICS_PER_RUN = 3;
 export const RUN_CREDIT_CAP = 60;
@@ -24,10 +25,19 @@ export const MODEL_CALL_USD = 0.01;
 /** One extraction per page and one guidance text. */
 const MODEL_CALLS_PER_TOPIC = PAGES_PER_TOPIC + 1;
 const SEEN_LIMIT = 50;
+/** How sure Exa must be that new pages dispute a position, and how soon it is then checked again. */
+const DISPUTED = 0.8;
+const DISPUTED_REVIEW_DAYS = 7;
 
 export type SearchOptions = { includeDomains: string[]; limit: number; tbs?: string };
+/** `position` asks whether the results dispute it, from 0 to 1. */
+export type ExaGuidanceSearch = (
+  query: string, options: { includeDomains: string[]; since?: string }, position?: string,
+) => Promise<{ urls: string[]; disputed?: number }>;
 export type RunDeps = {
   day: string;
+  /** Searched first when set; Firecrawl search is then only the fallback. */
+  exa?: ExaGuidanceSearch;
   store: AdviceStore;
   budgetStore: BudgetStore;
   search: (query: string, options: SearchOptions) => Promise<{ url: string }[]>;
@@ -40,6 +50,7 @@ export type RunDeps = {
 
 type Counts = {
   topics: number; kept: number; dropped: number; settled: number; contested: number; unchanged: number; failed: number;
+  disputed: number;
 };
 export type RunReport = Counts & { status: "done" | "skipped_budget"; credits: number };
 
@@ -61,12 +72,13 @@ export function pickTopics(topics: readonly Topic[], states: readonly TopicState
 export async function runGuidance(deps: RunDeps): Promise<RunReport> {
   const all = deps.topics ?? TOPICS;
   const count = Math.min(deps.perRun ?? TOPICS_PER_RUN, Math.floor(RUN_CREDIT_CAP / MAX_TOPIC_CREDITS), all.length);
-  const counts: Counts = { topics: 0, kept: 0, dropped: 0, settled: 0, contested: 0, unchanged: 0, failed: 0 };
+  const counts: Counts = { topics: 0, kept: 0, dropped: 0, settled: 0, contested: 0, unchanged: 0, failed: 0, disputed: 0 };
   // Read before reserving, so a database fault does not hold budget for the day.
   const states = await deps.store.states();
   const result = await withBudget(deps.budgetStore, deps.day, [
     { provider: "firecrawl", units: count * MAX_TOPIC_CREDITS },
     { provider: "neon_gateway", units: count * MODEL_CALLS_PER_TOPIC * MODEL_CALL_USD },
+    ...(deps.exa ? [{ provider: "treg_paid" as const, units: count * SEARCHES_PER_TOPIC * EXA_SEARCH_MAX_USD }] : []),
   ], async (meter) => {
     for (const topic of pickTopics(all, states, deps.day, count)) {
       counts.topics += 1;
@@ -82,7 +94,9 @@ export async function runGuidance(deps: RunDeps): Promise<RunReport> {
   return { status: "done", ...counts, credits: result.used.firecrawl ?? 0 };
 }
 
-async function findPages(deps: RunDeps, meter: Meter, topic: Topic, seen: Record<string, string>): Promise<AllowedUrl[]> {
+async function findPages(
+  deps: RunDeps, meter: Meter, topic: Topic, seen: Record<string, string>, live: LivePosition | null,
+): Promise<{ pages: AllowedUrl[]; disputed: boolean }> {
   const [main, second] = topic.queries as [string, string?];
   // Platform documents are living pages, so they are not filtered by date.
   const searches: [string, Omit<SearchOptions, "limit">][] = [
@@ -92,7 +106,22 @@ async function findPages(deps: RunDeps, meter: Meter, topic: Topic, seen: Record
     [main, { includeDomains: ["arxiv.org"], tbs: "qdr:y" }],
     ...(second ? [[second, { includeDomains: ALL_DOMAINS, tbs: "qdr:y" }] as [string, Omit<SearchOptions, "limit">]] : []),
   ];
-  const results = await Promise.allSettled(searches.map(async ([query, options]) => {
+  // Asked once, of the independent sources: a yes only brings the next check forward.
+  const position = live?.status === "settled" ? `${topic.question} ${sentenceCase(LABEL[live.stance])}.` : undefined;
+  let disputed = false;
+  const results = await Promise.allSettled(searches.map(async ([query, options], index) => {
+    if (deps.exa) {
+      try {
+        meter.spend("treg_paid", EXA_SEARCH_MAX_USD);
+        const found = await deps.exa(query, {
+          includeDomains: options.includeDomains, ...(options.tbs ? { since: addDays(deps.day, -365) } : {}),
+        }, index === 1 ? position : undefined);
+        disputed ||= (found.disputed ?? 0) >= DISPUTED;
+        return found.urls.map((url) => ({ url }));
+      } catch {
+        // Firecrawl answers instead.
+      }
+    }
     meter.spend("firecrawl", SEARCH_CREDITS);
     return deps.search(query, { ...options, limit: SEARCH_LIMIT });
   }));
@@ -104,11 +133,14 @@ async function findPages(deps: RunDeps, meter: Meter, topic: Topic, seen: Record
   // Pages not yet read for this topic come first, then the most authoritative.
   found.sort((a, b) => Number(a.url in seen) - Number(b.url in seen) || a.tier - b.tier);
   const owners = new Set<string>();
-  return found.filter((page) => {
+  const pages = found.filter((page) => {
     const owner = ownerOf(page.domain);
     return !owners.has(owner) && Boolean(owners.add(owner));
   }).slice(0, PAGES_PER_TOPIC);
+  return { pages, disputed };
 }
+
+const sentenceCase = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 async function checkTopic(
   deps: RunDeps, meter: Meter, topic: Topic, before: Record<string, string>, counts: Counts,
@@ -119,7 +151,9 @@ async function checkTopic(
     return deps.generate(prompt);
   };
   try {
-    const pages = await findPages(deps, meter, topic, seen);
+    const live = await deps.store.live(topic.key);
+    const { pages, disputed } = await findPages(deps, meter, topic, seen, live);
+    if (disputed) counts.disputed += 1;
     const stored = await deps.store.claims(topic.key);
     const reads = await Promise.allSettled(pages.map(async ({ url }) => {
       meter.spend("firecrawl", 1);
@@ -147,9 +181,9 @@ async function checkTopic(
 
     const claims = (await deps.store.claims(topic.key)).filter((claim) => sourceFor(claim.url));
     const next = resolve(claims, deps.day, topic);
-    const live = await deps.store.live(topic.key);
     const plan = planPublish(next, live, deps.day);
-    const reviewBy = addDays(deps.day, topic.reviewDays);
+    // New evidence that was read has already been weighed; an unchanged position is looked at again soon.
+    const reviewBy = addDays(deps.day, disputed && plan === "extend" ? DISPUTED_REVIEW_DAYS : topic.reviewDays);
     if (plan === "expire") await deps.store.expire(live!.id);
     if (plan === "extend") {
       await deps.store.extend(live!.id, reviewBy);

@@ -100,7 +100,7 @@ describe("search results only", () => {
 });
 
 describe("live scans", () => {
-  const live = { ...env, CLIENT_ZERO_WORKSPACE_ID: WS, ANYAPI_API_KEY: "aa", NODE_ENV: "production" };
+  const live = { ...env, CLIENT_ZERO_WORKSPACE_ID: WS, ANYAPI_API_KEY: "aa", TREG_TOKEN: "treg", NODE_ENV: "production" };
 
   it("add the forum sweep last, behind the daily cap, for Client Zero only", () => {
     const resolution = resolveWatchlist(ROW, live, WS);

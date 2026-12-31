@@ -11,6 +11,8 @@ import {
   getGscService,
   type GscService,
 } from "@/lib/integrations/google-search-console/service";
+import { createDailyCapGate } from "@/lib/jobs/spend-cap";
+import { isPaidCallDenied, type PaidCallGate } from "@/lib/providers/paid-call";
 import { getAi, type AiBinding } from "@/lib/rag/ai";
 import { draftModel } from "@/lib/rag/models";
 import { retrieve, type RetrievalResult } from "@/lib/rag/retrieve";
@@ -21,7 +23,12 @@ export type AgentToolDeps = {
   ai?: AiBinding | null;
   /** Injected in tests; omitted means the Neon-backed Search Console service. */
   gsc?: Pick<GscService, "listProperties" | "performance">;
+  /** Injected in tests; omitted means the workspace's daily cap. */
+  gate?: PaidCallGate;
 };
+
+/** Reserved per draft; Workers AI does not report a price. */
+const DRAFT_ESTIMATE_USD = 0.002;
 
 const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 
@@ -264,7 +271,8 @@ export function agentTools(deps: AgentToolDeps = {}): McpTool[] {
         const context = passages
           .map((passage, index) => `[${index + 1}] ${passage.citation}\n${passage.text}`)
           .join("\n\n");
-        const response = (await ai.run(draftModel(), {
+        const gate = deps.gate ?? createDailyCapGate(ctx.workspaceId, process.env).gate;
+        const generate = async () => ({ value: (await ai.run(draftModel(), {
           messages: [
             {
               role: "system",
@@ -278,7 +286,22 @@ export function agentTools(deps: AgentToolDeps = {}): McpTool[] {
               content: `${instruction ? `Instruction: ${instruction}\n\n` : ""}Evidence:\n${context}`,
             },
           ],
-        })) as { response?: unknown } | null;
+        })) as { response?: unknown } | null });
+        let response: { response?: unknown } | null;
+        try {
+          response = await gate({
+            context: { workspaceId: ctx.workspaceId, sourceKey: "agent" },
+            provider: "workers_ai", action: "draft_reply", estimateUsd: DRAFT_ESTIMATE_USD,
+          }, generate);
+        } catch (error) {
+          if (!isPaidCallDenied(error)) throw error;
+          return {
+            unavailable: true,
+            citations: passages.map((passage) => passage.citation),
+            sent: false,
+            message: "Today's limit for this workspace is reached. Try again tomorrow.",
+          };
+        }
 
         const draft = typeof response?.response === "string" ? response.response : "";
         return {

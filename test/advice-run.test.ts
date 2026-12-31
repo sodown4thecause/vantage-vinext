@@ -221,6 +221,44 @@ describe("guidance run", () => {
     expect(failingPages.store.live()).toEqual(live);
   });
 
+  describe("with Exa", () => {
+    const live: LivePosition = { id: "p", stance: "do", status: "settled", claimIds: ["a", "b"], reviewBy: "2026-12-30" };
+    const agreeing = () => memoryStore({ live, claims: [claim("a", "ahrefs.com", "do"), claim("b", "moz.com", "do")] });
+
+    it("searches there first, inside its own budget, and spends no Firecrawl search credits", async () => {
+      const t = web(two);
+      const exa = vi.fn(async () => ({ urls: Object.keys(two), disputed: 0 }));
+      const report = await runGuidance({ ...t.deps, exa });
+      expect(t.search).not.toHaveBeenCalled();
+      expect(report).toMatchObject({ settled: 1, credits: 2 });
+      expect(t.budgetStore.reserve).toHaveBeenCalledWith("treg_paid", day, 0.04, 1);
+    });
+
+    it("falls back to Firecrawl when Exa fails", async () => {
+      const t = web(two);
+      const exa = vi.fn(async () => { throw new Error("down"); });
+      expect(await runGuidance({ ...t.deps, exa })).toMatchObject({ settled: 1, failed: 0 });
+      expect(t.search).toHaveBeenCalled();
+    });
+
+    it("re-checks a disputed position within a week but does not change it", async () => {
+      const t = web({}, agreeing());
+      const exa = vi.fn(async (_query: string, _options: { includeDomains: string[] }, position?: string) =>
+        ({ urls: [], ...(position ? { disputed: 0.9 } : {}) }));
+      expect(await runGuidance({ ...t.deps, exa })).toMatchObject({ disputed: 1, unchanged: 1, settled: 0 });
+      expect(exa.mock.calls.filter(([, , position]) => position)).toEqual([[expect.any(String), expect.anything(), "Does X help? Yes."]]);
+      expect(t.store.events).toContain("extend 2027-01-07");
+      expect(t.store.published).toEqual([]);
+    });
+
+    it("keeps the normal review date when nothing disputes it", async () => {
+      const t = web({}, agreeing());
+      const exa = vi.fn(async () => ({ urls: [], disputed: 0.4 }));
+      expect(await runGuidance({ ...t.deps, exa })).toMatchObject({ disputed: 0 });
+      expect(t.store.events).toContain("extend 2027-01-30");
+    });
+  });
+
   it("returns counts only", async () => {
     const report = await runGuidance(web(two).deps);
     expect(Object.values(report).every((value) => typeof value === "number" || value === "done")).toBe(true);

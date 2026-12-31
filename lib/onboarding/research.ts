@@ -2,8 +2,9 @@
  * Reads the founder's site with Firecrawl and drafts a profile for them to check.
  *
  * Cost per run, hard capped at MAX_RESEARCH_CREDITS: up to 4 scrapes (1 credit
- * each, basic proxy) and 3 searches (2 credits each), so 10 credits today, plus
- * one model call. Every call passes the daily spend gate first.
+ * each, basic proxy) and 3 searches, plus one model call. Searches use Exa
+ * ($0.01 cap each) when treg is set up, else or on failure Firecrawl (2 credits each).
+ * Every call passes the daily spend gate first.
  *
  * All page and search text is untrusted. It is fenced for the model, and the
  * result is checked here in code before anyone sees it.
@@ -14,6 +15,7 @@ import { z } from "zod";
 
 import { neonGatewayModel } from "@/lib/ai/neon-gateway";
 import type { AdapterEnv } from "@/lib/env";
+import { exaSearch, hasExa } from "@/lib/exa/client";
 import { dataBlock, DATA_RULE } from "@/lib/experiments/evaluators";
 import { firecrawlSearch, type FirecrawlSearchHit } from "@/lib/firecrawl/search";
 import { fetchPublicText, isPublicHttpUrl } from "@/lib/http/public-fetch";
@@ -193,6 +195,14 @@ export async function researchCompany(
     const about = clip(home.description || home.title, 300).split(" ").slice(0, 10).join(" ");
     const hits: FirecrawlSearchHit[] = [];
     for (const query of [`${brand} alternatives`, `${brand} competitors`, ...(about ? [`${about} tools`] : [])]) {
+      if (hasExa(env)) {
+        try {
+          hits.push(...(await exaSearch(query, { env, gate, fetchImpl })).hits);
+          continue;
+        } catch (error) {
+          if (isPaidCallDenied(error)) throw error;
+        }
+      }
       if (!afford(SEARCH_CREDITS)) break;
       try {
         hits.push(...(await firecrawlSearch(query, { limit: SEARCH_LIMIT, apiKey: key, creditUsd, gate, fetchImpl })).hits);

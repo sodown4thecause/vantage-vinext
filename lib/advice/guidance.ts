@@ -6,7 +6,7 @@ import type { Claim, Stance } from "./types";
 export const MAX_WORDS = 80;
 const PER_SIDE = 2;
 
-const LABEL: Record<Stance, string> = {
+export const LABEL: Record<Stance, string> = {
   do: "yes",
   avoid: "avoid it",
   no_effect: "no measurable effect",

@@ -18,7 +18,7 @@ export type RunSummary =
   | { claimed: false }
   | { claimed: true; slug: string; status: RunRecord["status"]; verdict: Verdict | null; n: number; costUsd: number };
 
-const USD_PROVIDERS: readonly BudgetProvider[] = ["dataforseo", "anyapi", "neon_gateway", "cloudflare_gateway"];
+const USD_PROVIDERS: readonly BudgetProvider[] = ["treg_paid", "dataforseo", "anyapi", "neon_gateway", "cloudflare_gateway"];
 const EMPTY = { n: 0, baseline: null, variant: null, delta: null, verdict: null, criticalRegressions: 0 };
 
 /** Runs at most one experiment for a slot. Writes only the result row. */
