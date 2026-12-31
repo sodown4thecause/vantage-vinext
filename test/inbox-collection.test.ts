@@ -88,6 +88,7 @@ describe("search results only", () => {
     expect(isThreadPage("https://www.linkedin.com/pulse/first-users-jane")).toBe(true);
     expect(linkedInTitle("How we got users | Jane Doe posted on the topic | LinkedIn")).toBe("How we got users");
     expect(linkedInTitle("First users | Jane Doe")).toBe("First users");
+    expect(linkedInTitle("First users | Jane Doe | 12 comments | LinkedIn")).toBe("First users");
     expect(linkedInTitle("Jane Doe's Post - LinkedIn")).toBe("LinkedIn post");
     expect(linkedInTitle("Jane Doe on LinkedIn")).toBe("LinkedIn post");
   });

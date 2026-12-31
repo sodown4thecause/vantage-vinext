@@ -42,7 +42,8 @@ export function linkedInTitle(title: string): string {
   const bare = title
     .replace(/\s*[|\-–]\s*LinkedIn\s*$/i, "")
     .replace(/^.*?\son LinkedIn(:\s*|\s*$)/i, "");
-  const parts = bare.split(" | ");
-  const text = (parts.length > 1 ? parts.slice(0, -1).join(" | ") : bare).trim();
+  // "text | Name | 12 comments": drop the count first, so the name is last.
+  const parts = bare.split(" | ").filter((part) => !/^\d+ comments?$/i.test(part.trim()));
+  const text = (parts.length > 1 ? parts.slice(0, -1) : parts).join(" | ").trim();
   return !text || /['’]s Post$/i.test(text) ? "LinkedIn post" : text;
 }
