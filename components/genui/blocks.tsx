@@ -160,7 +160,7 @@ const GAP_BUTTONS: Record<Exclude<Action, "none">, { label: string; path?: strin
   connect_search_console: { label: "Connect Search Console", path: "/workspace/seo/google-search-console" },
   run_scan: { label: "Go to scans", path: "/workspace" },
   record_outcomes: { label: "Go to my threads", path: "/workspace" },
-  run_ai_check: { label: "How to run an AI answer check", prompt: "How do I run an AI answer check?" },
+  run_ai_check: { label: "Check what AI says", prompt: "Run an AI answer check." },
   add_proof: { label: "Add my proof", prompt: "Help me write down the proof I can stand behind." },
 };
 const BUTTON = "mt-2 inline-block rounded-full bg-orange-400 px-3 py-1.5 text-xs font-medium text-neutral-950 hover:bg-orange-300 disabled:opacity-50";

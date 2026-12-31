@@ -334,15 +334,33 @@ function rowToObservation(args: {
   };
 }
 
-export async function runDataForSeoCapability(
-  input: DataForSeoCapabilityInput,
-  deps: DataForSeoClientDeps = {},
-): Promise<DataForSeoCapabilityResult> {
-  const capability = SEO_CAPABILITIES[input.capability];
-  if (!capability) {
-    throw new Error(`Unsupported SEO capability: ${String(input.capability)}`);
-  }
+/** The ISO country for a stored market such as "uk" or "us", else null. */
+export function countryIsoForMarket(market: string | null | undefined): string | null {
+  const value = (market ?? "").trim().toLowerCase();
+  if (!Object.hasOwn(LOCATION_CODES, value)) return null;
+  return value === "uk" ? "GB" : value.toUpperCase();
+}
 
+/**
+ * A failed request. `sent` is false only when nothing left this process, so
+ * nothing can have been billed. `costUsd` is set when DataForSEO reported one.
+ */
+export class DataForSeoRequestError extends Error {
+  constructor(
+    message: string,
+    readonly sent = true,
+    readonly costUsd?: number,
+  ) {
+    super(message);
+  }
+}
+
+/** One authenticated live POST, with the shared credential, timeout and status checks. */
+export async function postDataForSeo(
+  endpoint: string,
+  requestBody: Record<string, unknown>[],
+  deps: DataForSeoClientDeps = {},
+): Promise<{ payload: Record<string, unknown>; tasks: unknown[] }> {
   const env = deps.env ?? process.env;
   // The official DataForSEO MCP/CLI uses DATAFORSEO_LOGIN; accept it as an
   // alias for the app's original DATAFORSEO_USERNAME name.
@@ -354,15 +372,15 @@ export async function runDataForSeoCapability(
     username.trim().length === 0 ||
     password.trim().length === 0
   ) {
-    throw new Error(
+    throw new DataForSeoRequestError(
       "DataForSEO credentials are missing; set DATAFORSEO_USERNAME and DATAFORSEO_PASSWORD.",
+      false,
     );
   }
 
   const authorization = `Basic ${btoa(`${username}:${password}`)}`;
-  const requestBody = buildRequestBody(input);
   const fetchImpl = deps.fetchImpl ?? fetch;
-  const url = `${DATAFORSEO_BASE_URL}${capability.endpoint}`;
+  const url = `${DATAFORSEO_BASE_URL}${endpoint}`;
 
   const timeoutMs =
     typeof deps.timeoutMs === "number" &&
@@ -372,53 +390,81 @@ export async function runDataForSeoCapability(
       : DATAFORSEO_TIMEOUT_MS;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
-  let response: Response;
+  let payload: unknown;
+  // The timeout covers reading the body too.
   try {
-    response = await fetchImpl(url, {
-      method: "POST",
-      headers: {
-        Authorization: authorization,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(requestBody),
-      signal: controller.signal,
-    });
-  } catch (error) {
-    if (controller.signal.aborted) {
-      throw new Error("DataForSEO request timed out");
+    let response: Response;
+    try {
+      response = await fetchImpl(url, {
+        method: "POST",
+        headers: {
+          Authorization: authorization,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(requestBody),
+        signal: controller.signal,
+      });
+    } catch (error) {
+      if (controller.signal.aborted) {
+        throw new DataForSeoRequestError("DataForSEO request timed out");
+      }
+      const detail =
+        error instanceof Error && error.message ? `: ${error.message}` : "";
+      throw new DataForSeoRequestError(`DataForSEO request failed${detail}`);
     }
-    const detail =
-      error instanceof Error && error.message ? `: ${error.message}` : "";
-    throw new Error(`DataForSEO request failed${detail}`);
+
+    if (!response.ok) {
+      throw new DataForSeoRequestError(
+        `DataForSEO request failed with status ${response.status}`,
+      );
+    }
+
+    try {
+      payload = await response.json();
+    } catch {
+      throw new DataForSeoRequestError(
+        controller.signal.aborted
+          ? "DataForSEO request timed out"
+          : "DataForSEO response could not be parsed",
+      );
+    }
   } finally {
     clearTimeout(timeout);
   }
-
-  if (!response.ok) {
-    throw new Error(`DataForSEO request failed with status ${response.status}`);
-  }
-
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
-    throw new Error("DataForSEO response could not be parsed");
-  }
   if (!isRecord(payload)) {
-    throw new Error("DataForSEO response could not be parsed");
+    throw new DataForSeoRequestError("DataForSEO response could not be parsed");
   }
   if (
     typeof payload.status_code === "number" &&
     payload.status_code !== 20000
   ) {
-    throw new Error(
+    throw new DataForSeoRequestError(
       `DataForSEO request failed with status ${payload.status_code}`,
     );
   }
   const tasks = payload.tasks;
   if (!Array.isArray(tasks) || tasks.length === 0) {
-    throw new Error("DataForSEO response could not be parsed: missing tasks");
+    throw new DataForSeoRequestError(
+      "DataForSEO response could not be parsed: missing tasks",
+    );
   }
+  return { payload, tasks };
+}
+
+export async function runDataForSeoCapability(
+  input: DataForSeoCapabilityInput,
+  deps: DataForSeoClientDeps = {},
+): Promise<DataForSeoCapabilityResult> {
+  const capability = SEO_CAPABILITIES[input.capability];
+  if (!capability) {
+    throw new Error(`Unsupported SEO capability: ${String(input.capability)}`);
+  }
+
+  const { payload, tasks } = await postDataForSeo(
+    capability.endpoint,
+    buildRequestBody(input),
+    deps,
+  );
 
   let responseCost = nonNegativeNumber(payload.cost);
   const rows: unknown[] = [];

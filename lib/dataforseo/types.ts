@@ -9,6 +9,10 @@ export type SeoCapabilityId =
   | "backlink_profile"
   | "referring_domain_pull";
 
+/** AI answer engines DataForSEO can ask. It has no Copilot endpoint. */
+export const AI_ENGINES = ["chatgpt", "gemini", "perplexity"] as const;
+export type AiEngine = (typeof AI_ENGINES)[number];
+
 export type SeoResearchRequest = {
   question: string;
   site: string;

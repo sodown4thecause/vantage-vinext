@@ -4,7 +4,9 @@ import type { AdapterEnv } from "@/lib/env";
 import { getDb } from "@/lib/db/client";
 import { usageEvents } from "@/lib/db/schema";
 
-import type { SeoCapabilityId } from "./types";
+import type { AiEngine, SeoCapabilityId } from "./types";
+
+type UsageCapability = SeoCapabilityId | `ai_answer_${AiEngine}`;
 
 export const DATAFORSEO_USAGE_KIND = "dataforseo.usage";
 const DATAFORSEO_BUDGET_KIND = "dataforseo.budget";
@@ -18,7 +20,7 @@ export type DataForSeoUsageEvent = {
   kind: typeof DATAFORSEO_USAGE_KIND;
   meta: {
     provider: "dataforseo";
-    capability: SeoCapabilityId;
+    capability: UsageCapability;
     estimateUsd: number;
     costUsd: number;
   };
@@ -38,7 +40,7 @@ export type DataForSeoUsageDeps = {
 };
 
 export type RecordDataForSeoUsageInput = {
-  capability: SeoCapabilityId;
+  capability: UsageCapability;
   estimateUsd: number;
   costUsd: number;
   /** Reservation id returned by assertDataForSeoBudget, when reserving in Postgres. */

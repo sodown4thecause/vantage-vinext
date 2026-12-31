@@ -275,6 +275,7 @@ const TOOL_STATE_LABELS: Record<string, string> = {
 };
 
 const TOOL_TITLES: Record<string, string> = {
+  ai_answer_check: "AI answer check",
   business_question: "Reading your data",
   expert_guidance: "Checking expert guidance",
 };

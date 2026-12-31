@@ -13,8 +13,9 @@ import { z } from "zod";
 import { neonChatModel } from "@/lib/ai/neon-gateway";
 import type { SeoRouterDeps } from "@/lib/dataforseo/router";
 import { authorizeWorkspace } from "@/lib/workspace/access";
+import type { AiCheckDeps } from "./ai-check";
 import type { SeoApprovalDeps } from "./approval";
-import { getApprovalStore, type ApprovalStore } from "./approval-store";
+import { approvalKind, getApprovalStore, type ApprovalStore } from "./approval-store";
 import { compactModelMessages } from "./compaction";
 import {
   collectToolApprovalResponses,
@@ -84,6 +85,7 @@ export type HandleChatRequestDeps = {
   retrieve?: RetrieveWorkspaceKnowledge;
   routerDeps?: SeoRouterDeps;
   approvalDeps?: SeoApprovalDeps;
+  aiCheckDeps?: AiCheckDeps;
   stream?: ChatStream;
 };
 
@@ -253,6 +255,7 @@ export async function handleChatRequest(
       approvalStore,
       retrieve: deps.retrieve,
       seoDeps: { ...approvalDeps, approvalStore, profileStore },
+      aiCheckDeps: deps.aiCheckDeps,
     });
     const toolApproval = createChatToolApproval({
       tools,
@@ -260,6 +263,7 @@ export async function handleChatRequest(
       profileStore,
       approvalStore,
       routerDeps: deps.routerDeps,
+      aiCheckDeps: deps.aiCheckDeps,
     });
     const toolsContext: Record<string, ChatToolContext> = Object.fromEntries(
       Object.keys(tools).map((name) => [name, toolContext]),
@@ -268,6 +272,7 @@ export async function handleChatRequest(
       lane,
       profile,
       hasPendingApproval: pending !== null && !pendingAnswered,
+      ...(pending ? { pendingApprovalKind: approvalKind(pending.input) } : {}),
     });
     await persistUserMessageOnce();
     const stream = deps.stream ?? defaultChatStream(messageStore);
