@@ -1,0 +1,23 @@
+docs/inbox.md
+  s_e4f1252c39f0e9::t_27e58853259a74 1-63
+test/inbox-collection.test.ts
+  s_e4f1252c39f0e9::t_27e58853259a74 91
+lib/collectors/thread-pages.ts
+  s_e4f1252c39f0e9::t_27e58853259a74 45-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5bfa0caaed581f0b3dc56a4fd79b8f3a596122df",
+  "prompts": {},
+  "sessions": {
+    "s_e4f1252c39f0e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1878952-cc52-4320-be45-99b94399a5d2",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}
