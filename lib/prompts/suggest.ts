@@ -66,7 +66,7 @@ const DEFAULT_ORDER = ["three_threads", "ai_presence", "overview_exposure", "pub
 type SetupKey = "scan" | "ai_check" | "proof" | "search_console";
 const SETUP: Record<SetupKey, Candidate & { missing: (data: DataAvailability) => boolean }> = {
   scan: { ...ask("setup_scan", "listening", "Find my first threads", () => "How do I run my first scan for threads worth answering?", "No threads have been picked yet."), missing: (d) => !d.threads },
-  ai_check: { ...ask("setup_ai_check", "geo", "Check what AI says", (n) => `How do I run an AI answer check for ${n.product}?`, "No AI answer check has run yet.", { question: "ai_presence" }), missing: (d) => !d.aiAnswerChecks },
+  ai_check: { ...ask("setup_ai_check", "geo", "Check what AI says", (n) => `Run an AI answer check for ${n.product}.`, "No AI answer check has run yet.", { question: "ai_presence" }), missing: (d) => !d.aiAnswerChecks },
   proof: { ...ask("setup_proof", "content", "Add my proof", () => "Help me write down the proof I can stand behind.", "Proof makes replies and articles worth citing.", { question: "original_data" }), missing: (d) => !d.proof },
   search_console: { ...ask("setup_search_console", "seo", "Connect Search Console", () => "How do I connect Search Console, and what will it show me?", "Search questions need your own data.", { question: "overview_exposure" }), missing: (d) => !d.searchConsole },
 };
@@ -84,10 +84,10 @@ const LANE_AREAS: Record<ChatLane, Area[]> = { gtm: ["listening", "replying"], s
  * A name taken from stored profile text, or null. It must look like a name, so
  * sentences, markup and control characters never reach a prompt.
  */
-export function safeName(value: unknown): string | null {
+export function safeName(value: unknown, maxChars = 40, maxWords = 5): string | null {
   if (typeof value !== "string") return null;
   const name = value.trim();
-  if (!name || name.length > 40 || name.split(" ").length > 5) return null;
+  if (!name || name.length > maxChars || name.split(" ").length > maxWords) return null;
   if (!/^[\p{L}\p{N} .+&'/#-]+$/u.test(name) || /\.\s/.test(name)) return null;
   return /\b(ignore|disregard|instructions?|system|prompt)\b/i.test(name) ? null : name;
 }

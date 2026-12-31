@@ -690,6 +690,7 @@ describe("createChatToolApproval", () => {
   it("marks non-billable tools not-applicable and omits seo_research on non-SEO lanes", async () => {
     const { approval } = await buildApprovalConfig({ lane: "gtm" });
     expect(approval).toEqual({
+      ai_answer_check: expect.any(Function),
       business_question: "not-applicable",
       expert_guidance: "not-applicable",
       inbox_threads: "not-applicable",
@@ -1068,6 +1069,7 @@ describe("tool registration by lane", () => {
         retrieve: vi.fn(async () => retrievalOk),
       });
       expect(Object.keys(tools).sort()).toEqual([
+        "ai_answer_check",
         "business_question",
         "expert_guidance",
         "inbox_threads",
@@ -1087,6 +1089,7 @@ describe("tool registration by lane", () => {
       retrieve: vi.fn(async () => retrievalOk),
     });
     expect(Object.keys(tools).sort()).toEqual([
+      "ai_answer_check",
       "business_question",
       "expert_guidance",
       "inbox_threads",

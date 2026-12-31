@@ -1,4 +1,5 @@
 import { visualSystemPrompt } from "@/lib/genui/spec";
+import type { ChatApprovalKind } from "./approval-store";
 import type { ChatLane } from "./message-store";
 import {
   isProfileComplete,
@@ -10,6 +11,7 @@ export type BuildChatSystemPromptInput = {
   lane: ChatLane;
   profile: WorkspaceProfile | null;
   hasPendingApproval?: boolean;
+  pendingApprovalKind?: ChatApprovalKind;
 };
 
 const LANE_INSTRUCTIONS: Record<ChatLane, string> = {
@@ -46,6 +48,11 @@ export function buildChatSystemPrompt(input: BuildChatSystemPromptInput): string
     "Recurring problems: Use problem_findings when the user asks about consolidated recurring problems or repeated patterns across this workspace's collected conversations. Report only the counts, groups and links the tool returns, and say plainly when there are none.",
   ];
 
+  lines.push(
+    "",
+    "AI answer check: Use ai_answer_check when the user asks to run an AI answer check, or to check what ChatGPT, Gemini or Perplexity say about them. It is paid and shows the user the exact questions and cost first: nothing has run until they approve, so never claim or guess a result before the tool returns one. Copilot is not covered. A failed engine means unknown, not 'not mentioned'.",
+  );
+
   lines.push("", ...ANSWER_RULES, "", visualSystemPrompt());
 
   if (!isProfileComplete(input.profile)) {
@@ -56,7 +63,12 @@ export function buildChatSystemPrompt(input: BuildChatSystemPromptInput): string
   }
 
   if (input.hasPendingApproval) {
-    if (input.lane === "seo") {
+    if (input.pendingApprovalKind === "ai_check") {
+      lines.push(
+        "",
+        "Approval pending: An AI answer check is awaiting the user's decision, and nothing has run. Do not start another paid request. Tell the user to reply approve or deny to the pending request.",
+      );
+    } else if (input.lane === "seo") {
       lines.push(
         "",
         "Approval pending: An SEO research request is awaiting the user's decision. Do not start another seo_research request. Tell the user to reply approve or deny to the pending request.",

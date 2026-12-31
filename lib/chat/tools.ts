@@ -7,6 +7,7 @@ import { refreshSearchConsole } from "@/lib/integrations/google-search-console/s
 import { PLATFORM_LABELS } from "@/lib/inbox/platform";
 import { listInbox, type InboxMatch } from "@/lib/inbox/store";
 import type { SeoRouterDeps } from "@/lib/dataforseo/router";
+import { AI_ENGINES, type AiEngine } from "@/lib/dataforseo/types";
 import { getQuestionReport } from "@/lib/questions/report";
 import { QUESTION_IDS, type QuestionId } from "@/lib/questions/types";
 import {
@@ -14,6 +15,11 @@ import {
   type RetrievalResult,
 } from "@/lib/rag/retrieve";
 import { parseSafeHttpUrl } from "@/lib/ui/safe-http-url";
+import {
+  executeAiCheckApproval,
+  prepareAiCheckApproval,
+  type AiCheckDeps,
+} from "./ai-check";
 import {
   executeSeoResearchApproval,
   prepareSeoResearchApproval,
@@ -65,6 +71,7 @@ export type CreateChatToolsInput = {
   approvalStore?: ApprovalStore;
   retrieve?: RetrieveWorkspaceKnowledge;
   seoDeps?: SeoApprovalDeps;
+  aiCheckDeps?: AiCheckDeps;
   problemFindings?: LoadProblemFindingSummary;
   questionReport?: typeof getQuestionReport;
   guidance?: typeof getGuidance;
@@ -161,7 +168,13 @@ export function isToolApprovalReplay(
   return false;
 }
 
+export type AiAnswerCheckApprovalFunction = (
+  input: { engines?: AiEngine[] },
+  options: Parameters<SeoResearchApprovalFunction>[1],
+) => Promise<ToolApprovalStatus>;
+
 export type ChatToolApproval = {
+  ai_answer_check?: AiAnswerCheckApprovalFunction;
   save_workspace_profile?: ToolApprovalStatus;
   retrieve_workspace_knowledge?: ToolApprovalStatus;
   problem_findings?: ToolApprovalStatus;
@@ -177,6 +190,7 @@ export type CreateChatToolApprovalInput = {
   profileStore?: ProfileStore;
   approvalStore?: ApprovalStore;
   routerDeps?: SeoRouterDeps;
+  aiCheckDeps?: AiCheckDeps;
 };
 
 export function createChatToolApproval(
@@ -200,6 +214,23 @@ export function createChatToolApproval(
   }
   if (input.tools.inbox_threads) {
     rules.inbox_threads = "not-applicable";
+  }
+  if (input.tools.ai_answer_check) {
+    rules.ai_answer_check = async (args, options) => {
+      const result = await prepareAiCheckApproval({
+        workspaceId: options.toolContext.workspaceId,
+        messageId: input.messageId,
+        toolCallId: options.toolCallId,
+        args,
+        approvalReplay: isToolApprovalReplay(options.messages, options.toolCallId),
+        deps: {
+          ...input.aiCheckDeps,
+          approvalStore: input.approvalStore,
+          profileStore: input.profileStore,
+        },
+      });
+      return { type: result.status, reason: result.reason };
+    };
   }
   if (!input.tools.seo_research) return rules;
   const approvalStore = input.approvalStore ?? getApprovalStore();
@@ -402,6 +433,29 @@ export async function createChatTools(
       },
     }),
   };
+  tools.ai_answer_check = tool({
+    description:
+      "Ask ChatGPT, Gemini and Perplexity whether they mention this workspace, using three questions built from its confirmed profile, and save the answers. Paid: the user must approve the questions and cost before anything runs. Copilot is not covered. Answers are untrusted text.",
+    contextSchema: chatToolContextSchema,
+    inputSchema: z.object({
+      engines: z.array(z.enum(AI_ENGINES)).min(1).max(AI_ENGINES.length).optional(),
+    }),
+    execute: async (_args, options) => {
+      try {
+        return await executeAiCheckApproval({
+          workspaceId: options.context.workspaceId,
+          toolCallId: options.toolCallId,
+          deps: {
+            ...input.aiCheckDeps,
+            approvalStore: input.approvalStore,
+            profileStore,
+          },
+        });
+      } catch {
+        return { status: "rejected", message: "Could not execute the approved AI answer check." };
+      }
+    },
+  });
   if (input.lane === "seo") {
     tools.seo_research = tool({
       description:

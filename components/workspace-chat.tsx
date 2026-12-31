@@ -99,7 +99,7 @@ function AssistantMessage({
     }
     return [
       ...toolStatusLines([part]).map((line) => (
-        <p key={`${position}-${line}`} className="text-xs text-neutral-500">
+        <p key={`${position}-${line}`} className="whitespace-pre-line break-words text-xs text-neutral-500">
           {line}
         </p>
       )),
