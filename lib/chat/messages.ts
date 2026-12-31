@@ -274,6 +274,37 @@ const TOOL_STATE_LABELS: Record<string, string> = {
   "output-denied": "denied",
 };
 
+const TOOL_TITLES: Record<string, string> = {
+  business_question: "Reading your data",
+  expert_guidance: "Checking expert guidance",
+};
+
+/** Limits the chat route enforces on a posted body (lib/chat/service.ts). */
+const MAX_POSTED_MESSAGES = 50;
+const MAX_POSTED_MESSAGE_CHARS = 19_000;
+const MAX_POSTED_CHARS = 180_000;
+
+/**
+ * Trims what the browser posts so a long chat with tool results is still
+ * accepted: oversized tool outputs are replaced, then the oldest messages are
+ * left out. The server still has its stored history.
+ */
+export function fitChatPayload(messages: UIMessage[]): UIMessage[] {
+  const fitted = messages.slice(-MAX_POSTED_MESSAGES).map((message) => {
+    if (JSON.stringify(message.parts).length <= MAX_POSTED_MESSAGE_CHARS) return message;
+    return {
+      ...message,
+      parts: message.parts.map((part) =>
+        isToolPart(part) && part.state === "output-available" ? { ...part, output: { omitted: true } } : part),
+    } as UIMessage;
+  });
+  let size = JSON.stringify(fitted).length;
+  while (fitted.length > 1 && size > MAX_POSTED_CHARS) {
+    size -= JSON.stringify(fitted.shift()).length;
+  }
+  return fitted;
+}
+
 /** Renders tool and approval parts as plain-text status lines for the chat UI. */
 export function toolStatusLines(parts: UIMessage["parts"]): string[] {
   const lines: string[] = [];
@@ -309,7 +340,7 @@ export function toolStatusLines(parts: UIMessage["parts"]): string[] {
       approval && typeof approval.requestReason === "string"
         ? approval.requestReason.trim()
         : "";
-    lines.push(`Tool ${name}: ${status}${reason ? ` — ${reason}` : ""}`);
+    lines.push(`${TOOL_TITLES[name] ?? `Tool ${name}`}: ${status}${reason ? ` — ${reason}` : ""}`);
   }
   return lines;
 }
