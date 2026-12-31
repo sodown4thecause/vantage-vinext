@@ -9,6 +9,10 @@ export const PLACES = ["reddit", "x", "hackernews", "linkedin", "github", "devto
 export type Place = (typeof PLACES)[number];
 
 export type OnboardingAnswers = {
+  /** The founder's own site, as normalised at the website step. */
+  website?: string;
+  /** What the founder confirmed. Kept so the chat can show and re-edit it; the profile is the source of truth. */
+  confirmed?: ConfirmedProfile;
   goal?: Goal;
   places?: Place[];
   /** Original data, a named method or first-hand results the founder can stand behind. */
@@ -34,6 +38,8 @@ export type ResearchDraft = {
   communities: string[];
   sources: { url: string; title: string }[];
 };
+
+export type ConfirmedProfile = Omit<ResearchDraft, "sources">;
 
 export type OnboardingState = {
   step: OnboardingStep;

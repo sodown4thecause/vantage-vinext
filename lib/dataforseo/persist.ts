@@ -1,9 +1,7 @@
 import { sha256Hex } from "@/lib/agent/crypto";
-import { getDb } from "@/lib/db/client";
-import { evidence, evidenceChunks } from "@/lib/db/schema";
-import { getAi, type AiBinding } from "@/lib/rag/ai";
-import { chunkDocument, type Chunk } from "@/lib/rag/chunk";
-import { embedTexts } from "@/lib/rag/embed";
+import type { AiBinding } from "@/lib/rag/ai";
+import type { Chunk } from "@/lib/rag/chunk";
+import { writeEvidence, type SaveEvidence } from "@/lib/rag/ingest";
 
 import type { DataForSeoObservation } from "./client";
 
@@ -70,115 +68,17 @@ async function toEvidenceDocument(
   };
 }
 
-async function saveEvidenceToDb(
-  workspaceId: string,
-  document: SeoEvidenceDocument,
-  chunks: SeoEvidenceChunk[],
-): Promise<void> {
-  const retrievedAt = new Date(document.retrievedAt);
-  const expiresAt = new Date(document.expiresAt);
-  const [row] = await getDb()
-    .insert(evidence)
-    .values({
-      workspaceId,
-      source: document.source,
-      externalId: document.externalId,
-      contentHash: document.contentHash,
-      title: document.title,
-      url: document.url,
-      body: document.body,
-      retrievedAt,
-      publishedAt: document.publishedAt,
-      expiresAt,
-    })
-    .onConflictDoUpdate({
-      target: [
-        evidence.workspaceId,
-        evidence.source,
-        evidence.externalId,
-        evidence.contentHash,
-      ],
-      set: {
-        title: document.title,
-        url: document.url,
-        body: document.body,
-        retrievedAt,
-        publishedAt: document.publishedAt,
-        expiresAt,
-      },
-    })
-    .returning({ id: evidence.id });
-  if (!row) throw new Error("Evidence upsert returned no row");
-
-  for (const chunk of chunks) {
-    await getDb()
-      .insert(evidenceChunks)
-      .values({
-        workspaceId,
-        evidenceId: row.id,
-        ordinal: chunk.ordinal,
-        headingPath: chunk.headingPath,
-        text: chunk.text,
-        tokens: chunk.tokens,
-        startOffset: chunk.startOffset,
-        endOffset: chunk.endOffset,
-        embedding: chunk.embedding,
-      })
-      .onConflictDoUpdate({
-        target: [evidenceChunks.evidenceId, evidenceChunks.ordinal],
-        set: {
-          workspaceId,
-          headingPath: chunk.headingPath,
-          text: chunk.text,
-          tokens: chunk.tokens,
-          startOffset: chunk.startOffset,
-          endOffset: chunk.endOffset,
-          embedding: chunk.embedding,
-        },
-      });
-  }
-}
-
 export async function persistSeoObservations(
   workspaceId: string,
   observations: DataForSeoObservation[],
   deps: PersistSeoDeps = {},
 ): Promise<void> {
   if (observations.length === 0) return;
-
-  const ai =
-    deps.ai !== undefined ? deps.ai : deps.embed ? null : await getAi();
-  const saveEvidence = deps.saveEvidence ?? saveEvidenceToDb;
-
-  for (const observation of observations) {
-    const document = await toEvidenceDocument(observation);
-    const baseChunks = chunkDocument({
-      title: document.title,
-      body: document.body,
-    });
-    const texts = baseChunks.map((chunk) => chunk.text);
-    let embeddings: number[][] | undefined;
-
-    if (texts.length > 0 && (deps.embed || ai)) {
-      try {
-        let rows: number[][] | undefined;
-        if (deps.embed) {
-          rows = await deps.embed(texts);
-        } else if (ai) {
-          rows = await embedTexts(texts, ai);
-        }
-        if (Array.isArray(rows) && rows.length === texts.length) {
-          embeddings = rows;
-        }
-      } catch {
-        // Keep lexical evidence when embeddings are unavailable.
-      }
-    }
-
-    const chunks: SeoEvidenceChunk[] = baseChunks.map((chunk, index) => ({
-      ...chunk,
-      embedding: embeddings?.[index] ?? null,
-    }));
-    await saveEvidence(workspaceId, document, chunks);
-  }
+  // Each observation has its own externalId, so there are no older versions to
+  // retire: the shared write path is all that is needed.
+  await writeEvidence(workspaceId, await Promise.all(observations.map(toEvidenceDocument)), {
+    ai: deps.ai,
+    embed: deps.embed,
+    save: deps.saveEvidence as SaveEvidence | undefined,
+  });
 }

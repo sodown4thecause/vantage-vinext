@@ -9,7 +9,12 @@ import { decryptSecret, encryptSecret } from "./crypto";
 
 const STATE_AAD = "vantage:gsc:oauth-state:v1";
 
+/** Where the callback lands. A closed set sealed in the state, never a URL from a query. */
+export const GSC_RETURN_TARGETS = ["onboarding", "seo"] as const;
+export type GscReturnTo = (typeof GSC_RETURN_TARGETS)[number];
+
 export type GscOAuthStatePayload = {
+  returnTo: GscReturnTo;
   state: string;
   codeVerifier: string;
   userId: string;
@@ -30,6 +35,7 @@ export async function createGscOAuthState(input: {
   workspaceId: string;
   key: string;
   now: Date;
+  returnTo?: GscReturnTo;
 }): Promise<{
   state: string;
   codeVerifier: string;
@@ -46,6 +52,7 @@ export async function createGscOAuthState(input: {
     codeVerifier,
     userId: input.userId,
     workspaceId: input.workspaceId,
+    returnTo: input.returnTo ?? "seo",
     expiresAt: input.now.getTime() + GSC_OAUTH_STATE_TTL_SECONDS * 1_000,
   };
   const cookieValue = await encryptSecret(
@@ -82,7 +89,11 @@ export async function readGscOAuthState(
   }
   if (typeof record.expiresAt !== "number") return null;
   if (record.expiresAt <= input.now.getTime()) return null;
+  // Cookies sealed before return targets existed go to the SEO page.
+  const returnTo = GSC_RETURN_TARGETS.find((target) => target === (record.returnTo ?? "seo"));
+  if (!returnTo) return null;
   return {
+    returnTo,
     state: record.state as string,
     codeVerifier: record.codeVerifier as string,
     userId: record.userId as string,

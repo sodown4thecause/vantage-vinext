@@ -16,18 +16,25 @@ import {
   gscStateCookieHeader,
   readCookie,
   readGscOAuthState,
+  type GscReturnTo,
 } from "@/lib/integrations/google-search-console/oauth-state";
 import { authorizeWorkspace } from "@/lib/workspace/access";
 
 export const dynamic = "force-dynamic";
 
+const RETURN_PATHS: Record<GscReturnTo, string> = {
+  onboarding: "/workspace",
+  seo: GSC_SEO_PAGE_PATH,
+};
+
 function pageRedirect(
   params: Record<string, string>,
   clearCookie: string | null,
+  returnTo: GscReturnTo,
 ): Response {
   const query = new URLSearchParams(params).toString();
   const headers: Record<string, string> = {
-    location: `${GSC_SEO_PAGE_PATH}${query ? `?${query}` : ""}`,
+    location: `${RETURN_PATHS[returnTo]}${query ? `?${query}` : ""}`,
     "cache-control": "no-store",
   };
   if (clearCookie) headers["set-cookie"] = clearCookie;
@@ -53,6 +60,18 @@ export async function GET(req: Request): Promise<Response> {
   const url = new URL(req.url);
   const secure = url.protocol === "https:";
   const clearCookie = gscStateCookieHeader("", { secure, maxAge: 0 });
+  // Read the sealed state first, so every outcome goes back to where it started.
+  const cookie = readCookie(
+    req.headers.get("cookie"),
+    GSC_OAUTH_STATE_COOKIE,
+  );
+  let sealed: Awaited<ReturnType<typeof readGscOAuthState>> = null;
+  try {
+    if (cookie) sealed = await readGscOAuthState(cookie, { key: gscTokenEncryptionKey(), now: new Date() });
+  } catch {
+    // Not configured: reported below.
+  }
+  const returnTo = sealed?.returnTo ?? "seo";
   const fail = (code: string, workspaceId?: string) =>
     pageRedirect(
       {
@@ -60,6 +79,7 @@ export async function GET(req: Request): Promise<Response> {
         gsc_error: code,
       },
       clearCookie,
+      returnTo,
     );
 
   const oauthError = url.searchParams.get("error");
@@ -67,17 +87,12 @@ export async function GET(req: Request): Promise<Response> {
     return fail(oauthError === "access_denied" ? "access_denied" : "oauth_error");
   }
 
-  const cookie = readCookie(
-    req.headers.get("cookie"),
-    GSC_OAUTH_STATE_COOKIE,
-  );
   if (!cookie) return fail("invalid_state");
 
-  let key: string;
   let clientId: string;
   let clientSecret: string;
   try {
-    key = gscTokenEncryptionKey();
+    gscTokenEncryptionKey();
     const credentials = gscClientCredentials();
     clientId = credentials.clientId;
     clientSecret = credentials.clientSecret;
@@ -85,7 +100,7 @@ export async function GET(req: Request): Promise<Response> {
     return fail("not_configured");
   }
 
-  const state = await readGscOAuthState(cookie, { key, now: new Date() });
+  const state = sealed;
   if (!state) return fail("invalid_state");
 
   const returnedState = url.searchParams.get("state") ?? "";
@@ -140,5 +155,6 @@ export async function GET(req: Request): Promise<Response> {
   return pageRedirect(
     { workspaceId: state.workspaceId, connected: "1" },
     clearCookie,
+    returnTo,
   );
 }
