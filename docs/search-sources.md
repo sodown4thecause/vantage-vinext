@@ -25,6 +25,28 @@ A scan of five topics makes up to 30 of these calls. The daily cap is 100 calls 
 - Exa returned nothing for reddit.com in two searches, so it can't find Reddit threads.
 - A search costs $0.007 for ten results.
 
+### Exa against Firecrawl
+
+12 of our own searches on each, ten results a search, on 31 December 2026. Claude rated all 217 pages from 0 to 2 before seeing which provider found them.
+
+| Job | Exa, strong results | Firecrawl, strong results |
+|---|---|---|
+| Finding competitors (3 searches) | 28 of 30 | 19 of 30 |
+| Research papers (2) | 16 of 20 | 12 of 20 |
+| News from the last month (2) | 10 of 20 | 5 of 20 |
+| Pages for guidance (3) | 14 of 30 | 9 of 30 |
+| Forum threads (2) | 2 of 20 | 1 of 20 |
+| **All** | **70 of 120** | **46 of 120** |
+
+Exa also gave a publish date for most results; Firecrawl search gives none. They took the same time. This is one rater and 12 searches, so treat it as a direction, not a measurement.
+
+- **Exa searches first** wherever we look for pages or companies. It already did for guidance and onboarding.
+- **Firecrawl keeps** reading pages, the backup, and Alexandria.
+- **They found different pages.** Only 23 of 217 came from both, so research that matters should ask both.
+- **Neither finds forum threads well.** Four sites share one list of ten, and dev.to articles fill it. Search each site on its own before judging either provider for threads.
+
+At $0.007 a search, the Exa balance covers about 10,000 searches. The `treg_paid` limit of $1 a day allows about 140 a day.
+
 ### Exa Decisions
 
 Exa can answer yes/no questions about a search's results, with a probability. It runs [Jev](https://exa.ai/docs/search/decisions.md), the model our gate already uses, at no extra charge. Two limits follow:

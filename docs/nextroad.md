@@ -132,7 +132,7 @@ Sign-ups are recorded but not a target. With under 100 replies, one sign-up swin
 
 ## 8. January to build, February to test
 
-On 31 December 2026 Liam moved the test about a month later. This plan reads that as **Monday 1 February to Sunday 28 February, with the verdict on Monday 1 March**. Issue #92 still shows the January dates.
+On 31 December 2026 Liam moved the test about a month later. This plan reads that as **Monday 1 February to Sunday 28 February, with the verdict on Monday 1 March**. Issues #92 and #181 say the same.
 
 **Two things January must not waste:**
 - The radar needs labels, so the five cards a day start now, not in February.
@@ -149,7 +149,7 @@ On 31 December 2026 Liam moved the test about a month later. This plan reads tha
 
 ### Week 2, 11 to 17 January: sources
 - 12 January: check Reddit data still arrives, that day. 17 January: reread X's new terms ([RULE-09](research/platform-rules.md)).
-- Experiments: search phrases for each segment, and Reddit against X.
+- Experiments: search phrases for each segment, Reddit against X, and each forum searched on its own ([why](search-sources.md)).
 - **Check on 17 January:** at least 25% of cards worth answering. Below that, the sources are wrong and thresholds won't rescue it.
 
 ### Week 3, 18 to 24 January: judgement

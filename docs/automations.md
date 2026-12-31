@@ -136,7 +136,7 @@ Four commands in `.opencode/commands/`, each bound to a restricted agent in `.op
 
 | Command | Argument | May change | Shell |
 | --- | --- | --- | --- |
-| `research-refresh` | one file in `docs/research/` | that file and `docs/research/budget.md` (the agent can write anywhere in `docs/research/`); up to 50 Firecrawl credits | none |
+| `research-refresh` | one file in `docs/research/` | that file and `docs/research/budget.md` (the agent can write anywhere in `docs/research/`); up to 50 Firecrawl credits and 20 Exa searches ($0.14). Needs Exa's MCP server in OpenCode; without it, Firecrawl searches. treg's MCP is not allowed here, because its `call` tool can also post | none |
 | `experiment-review` | `YYYY-MM-DD`, default yesterday | `notes/experiment-review-<day>.md`, `notes/experiments-<day>.json` | the report script only |
 | `plan-diff` | none | nothing | none |
 | `defect-hunt` | a path or area | `test/defects/*.test.ts` | Vitest on those files |
