@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { BrandLogo } from "@/components/brand-logo";
-import { LANE_LABELS, WORKSPACE_LANES, type WorkspaceLane } from "@/lib/workspace/lanes";
+import { WORKSPACE_LANES, type WorkspaceLane } from "@/lib/workspace/lanes";
 
 export type { WorkspaceLane };
 
@@ -16,7 +16,7 @@ export function WorkspaceFrame({
   active: WorkspaceLane;
 }) {
   const q = `?workspaceId=${encodeURIComponent(workspaceId)}`;
-  const heading = LANE_LABELS[active];
+  const heading = WORKSPACE_LANES.find((lane) => lane.key === active)!.label;
   return (
     <div className="flex min-h-screen flex-col bg-[#08090b] text-neutral-100 md:flex-row">
       <a

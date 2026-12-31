@@ -50,9 +50,19 @@ export function gtmSubredditPackage(subreddits: string[]): ForumPackage {
   return { id: "gtm-subreddits", label: "GTM tracked subreddits", includeDomains: ["reddit.com"], subreddits: tracked };
 }
 
+/**
+ * LinkedIn, from the search index only (title and snippet). Its own package so
+ * other forums cannot crowd it out of one result list. Not swept by default.
+ */
+export const LINKEDIN_PACKAGE: ForumPackage = {
+  id: "linkedin-posts",
+  label: "LinkedIn posts (search results only)",
+  includeDomains: ["linkedin.com"],
+};
+
 /** Packages swept by default when a source does not narrow the set. */
 export const DEFAULT_FORUM_PACKAGES: ForumPackage[] = [DEV_FORUM_PACKAGE, AI_FORUM_PACKAGE];
 
 export const FORUM_PACKAGES_BY_ID: Record<string, ForumPackage> = Object.fromEntries(
-  DEFAULT_FORUM_PACKAGES.map(pack => [pack.id, pack]),
+  [...DEFAULT_FORUM_PACKAGES, LINKEDIN_PACKAGE].map(pack => [pack.id, pack]),
 );

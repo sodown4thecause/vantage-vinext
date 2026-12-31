@@ -1,5 +1,6 @@
 import { firecrawlForumSweep, type ForumSweepConfig } from "@/lib/firecrawl/forum-sweep";
 import { FORUM_PACKAGES_BY_ID, gtmSubredditPackage, type ForumPackage } from "@/lib/firecrawl/forum-packages";
+import { isThreadPage, linkedInTitle } from "@/lib/collectors/thread-pages";
 import { isPublicHttpUrl } from "@/lib/http/public-fetch";
 import type { CollectedConversation, Collector, CollectorContext, CollectorDeps, CollectorResult } from "@/lib/collectors/types";
 
@@ -14,6 +15,11 @@ export function canonicalUrl(raw: string): string | undefined {
     if (post) return `https://www.reddit.com/comments/${post[1]!.toLowerCase()}/`;
   }
   url.hash = "";
+  // LinkedIn serves one post under country hosts, with tracking in the query.
+  if (/^([a-z]{2}\.|www\.)?linkedin\.com$/.test(url.hostname)) {
+    url.hostname = "www.linkedin.com";
+    url.search = "";
+  }
   for (const key of [...url.searchParams.keys()]) {
     if (/^(utm_|ref$|ref_src$|fbclid$|gclid$|mc_)/i.test(key)) url.searchParams.delete(key);
   }
@@ -72,10 +78,16 @@ export const firecrawlForumSweepCollector: Collector = {
     });
     const seen = new Set<string>();
     const conversations: CollectedConversation[] = [];
+    let dropped = 0;
     for (const hit of result.hits) {
       const url = canonicalUrl(hit.url);
       if (!url || seen.has(url)) continue;
       seen.add(url);
+      if (!isThreadPage(url)) {
+        dropped += 1;
+        continue;
+      }
+      const linkedIn = url.startsWith("https://www.linkedin.com/");
       let sourceUrl: string | undefined;
       if (url.startsWith("https://www.reddit.com/comments/")) {
         // Reddit identifies comments by path; no query or fragment is needed.
@@ -85,7 +97,7 @@ export const firecrawlForumSweepCollector: Collector = {
       }
       conversations.push({
         url,
-        title: hit.title || hit.url,
+        title: linkedIn ? linkedInTitle(hit.title) : hit.title || hit.url,
         text: hit.snippet,
         ...(hit.date ? { postedAt: hit.date } : {}),
         provenance: { provider: "firecrawl_search", sourceType: "web_search", mocked: false,
@@ -95,6 +107,7 @@ export const firecrawlForumSweepCollector: Collector = {
     }
     return {
       conversations,
+      dropped,
       ...(result.failures.length ? { partial: true,
         failures: result.failures.map(f => `${f.packageId}: ${f.error}`) } : {}),
       // Search indexes date at day granularity; the next run overlaps by a day
