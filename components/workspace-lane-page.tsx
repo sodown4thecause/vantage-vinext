@@ -9,6 +9,7 @@ import { ANALYTICS_EVENTS, pageVisitedProperties } from "@/lib/analytics/events"
 import { storedMessagesToUIMessages } from "@/lib/chat/messages";
 import { getMessageStore } from "@/lib/chat/message-store";
 import { requestAnalytics } from "@/lib/analytics/posthog";
+import { loadSuggestedPrompts } from "@/lib/prompts/load";
 import { authorizeWorkspace } from "@/lib/workspace/access";
 import { WORKSPACE_LANES, type SavedArtifactLane } from "@/lib/workspace/lanes";
 import { workspaceIdParam } from "@/lib/workspace/query";
@@ -57,6 +58,8 @@ export async function WorkspaceLanePage({
     await getMessageStore().list(workspaceId),
   );
 
+  const initialPrompts = await loadSuggestedPrompts(workspaceId, lane);
+
   return (
     <WorkspaceFrame workspaceId={workspaceId} active={lane}>
       {renderBefore ? (
@@ -66,6 +69,7 @@ export async function WorkspaceLanePage({
         workspaceId={workspaceId}
         lane={lane}
         initialMessages={initialMessages}
+        initialPrompts={initialPrompts}
       />
     </WorkspaceFrame>
   );
