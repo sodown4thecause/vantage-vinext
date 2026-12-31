@@ -1,0 +1,18 @@
+.gitignore
+  h_8caffbe5526538 6-8
+lib/workflows/research-plan.ts
+  h_8caffbe5526538 1-148
+test/research-plan.test.ts
+  h_8caffbe5526538 1-131
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "049540dc58e00c1e9aea29c6f5ea9c1cca90e3be",
+  "prompts": {},
+  "humans": {
+    "h_8caffbe5526538": {
+      "author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}
