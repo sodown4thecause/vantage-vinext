@@ -1,0 +1,44 @@
+lib/genui/segments.ts
+  s_e4f1252c39f0e9::t_13b124373eef66 1-38
+lib/genui/library.tsx
+  s_e4f1252c39f0e9::t_13b124373eef66 1-38
+lib/genui/analyze.ts
+  s_e4f1252c39f0e9::t_13b124373eef66 1-35
+components/genui/blocks.tsx
+  s_e4f1252c39f0e9::t_13b124373eef66 1-181
+components/genui/prose.tsx
+  s_e4f1252c39f0e9::t_13b124373eef66 1-76
+components/genui/context.tsx
+  s_e4f1252c39f0e9::t_13b124373eef66 1-29
+components/genui/charts.tsx
+  s_e4f1252c39f0e9::t_13b124373eef66 1-145
+lib/genui/format.ts
+  s_e4f1252c39f0e9::t_13b124373eef66 1-18
+test/genui-trace.test.ts
+  s_e4f1252c39f0e9::t_0209ffb271bfcc 1-64
+components/genui/visual.tsx
+  s_e4f1252c39f0e9::t_13b124373eef66 1-25
+test/genui-library.test.ts
+  s_e4f1252c39f0e9::t_0209ffb271bfcc 1-144
+lib/genui/spec.ts
+  s_e4f1252c39f0e9::t_13b124373eef66 1-65
+  s_e4f1252c39f0e9::t_98f8053b7941ae 66
+lib/genui/trace.ts
+  s_e4f1252c39f0e9::t_13b124373eef66 1-144
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "269df0b169466ddf951fbf3cfb0f017eef5a0e3c",
+  "prompts": {},
+  "sessions": {
+    "s_e4f1252c39f0e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1878952-cc52-4320-be45-99b94399a5d2",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}
