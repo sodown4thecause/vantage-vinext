@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { TOPICS } from "@/lib/advice/topics";
 import { getQuestionReport, type ReportDeps } from "@/lib/questions/report";
 import { QUESTION_IDS, type QuestionReport } from "@/lib/questions/types";
 
@@ -77,6 +78,14 @@ const report = (question: (typeof QUESTION_IDS)[number], tables: Tables = full, 
   getQuestionReport({ workspaceId: WS, question, ...extra }, fakeDeps(tables, answers).deps);
 
 describe("every question", () => {
+  it("points at guidance topics the library really researches", async () => {
+    const known = new Set(TOPICS.map((topic) => topic.key));
+    for (const question of QUESTION_IDS) {
+      const { guidanceTopics } = await report(question, {});
+      expect(guidanceTopics.filter((topic) => !known.has(topic)), question).toEqual([]);
+    }
+  });
+
   it("returns gaps and no invented numbers for an empty workspace", async () => {
     for (const question of QUESTION_IDS) {
       const result = await report(question, {});

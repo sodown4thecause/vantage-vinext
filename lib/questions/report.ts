@@ -499,16 +499,16 @@ async function originalData(ctx: Context): Promise<Body> {
 }
 
 const REPORTS: Record<QuestionId, { title: string; topics: string[]; build: (ctx: Context) => Promise<Body> }> = {
-  ai_presence: { title: "Where AI answers mention you", topics: ["ai-citations"], build: aiPresence },
-  overview_exposure: { title: "Exposure to AI overviews", topics: ["ai-overviews"], build: overviewExposure },
-  original_data: { title: "Original data you can publish", topics: ["original-data"], build: originalData },
-  brand_accuracy: { title: "What AI answers say about you", topics: ["brand-accuracy"], build: brandAccuracy },
-  pipeline_threads: { title: "Threads and outcomes", topics: ["community-pipeline"], build: pipelineThreads },
-  listening_latency: { title: "How quickly you reach threads", topics: ["response-time"], build: listeningLatency },
-  reply_quality: { title: "Reply quality", topics: ["reply-quality"], build: replyQuality },
-  public_or_dm: { title: "Reply in public or by direct message", topics: ["public-or-dm"], build: async () => ({}) },
-  content_decay: { title: "Content that is losing clicks", topics: ["content-decay"], build: contentDecay },
-  kill_criteria: { title: "What to stop or prune", topics: ["content-pruning"], build: killCriteria },
+  ai_presence: { title: "Where AI answers mention you", topics: ["ai-citation-drivers", "reddit-ai-answers"], build: aiPresence },
+  overview_exposure: { title: "Exposure to AI overviews", topics: ["ai-overview-click-loss", "ai-overview-optimisation"], build: overviewExposure },
+  original_data: { title: "Original data you can publish", topics: ["original-data-citations"], build: originalData },
+  brand_accuracy: { title: "What AI answers say about you", topics: ["brand-facts-correction"], build: brandAccuracy },
+  pipeline_threads: { title: "Threads and outcomes", topics: ["thread-attribution"], build: pipelineThreads },
+  listening_latency: { title: "How quickly you reach threads", topics: ["response-time", "listening-signal-noise"], build: listeningLatency },
+  reply_quality: { title: "Reply quality", topics: ["reply-usefulness"], build: replyQuality },
+  public_or_dm: { title: "Reply in public or by direct message", topics: ["public-vs-dm", "unsolicited-dm", "escalation"], build: async () => ({}) },
+  content_decay: { title: "Content that is losing clicks", topics: ["content-decay-refresh", "datemodified-freshness"], build: contentDecay },
+  kill_criteria: { title: "What to stop or prune", topics: ["kill-criteria", "content-pruning"], build: killCriteria },
 };
 
 export async function getQuestionReport(input: ReportInput, deps: ReportDeps = {}): Promise<QuestionReport> {

@@ -26,6 +26,18 @@ describe("GET /api/workspace/prompts", () => {
     expect((await get("workspaceId=22222222-2222-4222-8222-222222222222&lane=seo")).status).toBe(403);
   });
 
+  it("names the category the founder confirmed, not the researched draft", async () => {
+    const draft = { product: "Acme", category: "draft category", audience: "", positioning: "", competitors: [], topics: [], communities: [], sources: [] };
+    const prompts = await loadSuggestedPrompts(DEV_WORKSPACE_ID, "gtm", {
+      profile: async () => ({ product: "Acme" }),
+      onboarding: async () => ({ step: "done", answers: { goal: "ai_citations", confirmed: { ...draft, category: "uptime monitoring" } }, researchStatus: "ready", research: draft, completedAt: null }),
+      availability: async () => ({ searchConsole: true, aiAnswerChecks: true, threads: true, decisions: true, proof: true, competitors: true }),
+      recentUserTexts: async () => [],
+    });
+    expect(JSON.stringify(prompts)).toContain("uptime monitoring");
+    expect(JSON.stringify(prompts)).not.toContain("draft category");
+  });
+
   it("drops what the founder just asked and survives failing sources", async () => {
     const [first] = await loadSuggestedPrompts(DEV_WORKSPACE_ID, "gtm");
     await memoryMessageStore.append(DEV_WORKSPACE_ID, [{ lane: "gtm", role: "user", parts: [{ type: "text", text: first.prompt }] }]);

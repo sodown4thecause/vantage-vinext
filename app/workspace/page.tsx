@@ -12,6 +12,7 @@ import { storedMessagesToUIMessages } from "@/lib/chat/messages";
 import { getMessageStore } from "@/lib/chat/message-store";
 import { getGscService } from "@/lib/integrations/google-search-console/service";
 import { onboardingGate } from "@/lib/onboarding/store";
+import { loadSuggestedPrompts } from "@/lib/prompts/load";
 import { authorizeWorkspace } from "@/lib/workspace/access";
 import { LearningPanel } from "./learning-panel";
 import { ThreadQueue } from "./thread-queue";
@@ -73,9 +74,11 @@ export default async function WorkspacePage({
     );
   }
 
-  const initialMessages = storedMessagesToUIMessages(
-    await getMessageStore().list(workspaceId),
-  );
+  const [stored, initialPrompts] = await Promise.all([
+    getMessageStore().list(workspaceId),
+    loadSuggestedPrompts(workspaceId, "gtm"),
+  ]);
+  const initialMessages = storedMessagesToUIMessages(stored);
 
   return (
     <WorkspaceFrame workspaceId={workspaceId} active="gtm">
@@ -85,6 +88,7 @@ export default async function WorkspacePage({
         workspaceId={workspaceId}
         lane="gtm"
         initialMessages={initialMessages}
+        initialPrompts={initialPrompts}
       />
     </WorkspaceFrame>
   );

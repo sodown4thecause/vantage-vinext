@@ -37,10 +37,9 @@ export async function loadSuggestedPrompts(workspaceId: string, lane: ChatLane, 
     attempt(() => (deps.availability ?? dataAvailability)(workspaceId), NO_DATA),
     attempt(() => (deps.recentUserTexts ?? storedUserTexts)(workspaceId), []),
   ]);
-  // Research is a draft until confirmed, so its category is only used afterwards.
-  const confirmed = onboarding && onboarding.step !== "website" && onboarding.step !== "confirm";
+  // Research is a draft, so only the category the founder confirmed is used.
   return suggestPrompts({
-    profile: { ...profile, category: confirmed ? onboarding.research?.category : null },
+    profile: { ...profile, category: onboarding?.answers.confirmed?.category },
     answers: onboarding?.answers ?? {},
     data,
     lane,

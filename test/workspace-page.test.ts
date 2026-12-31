@@ -40,6 +40,21 @@ describe("workspace console page", () => {
     expect(html).toContain("Remember this thread");
   });
 
+  it("shows prompts chosen for this workspace above the composer on first paint", async () => {
+    const { loadSuggestedPrompts } = await import("@/lib/prompts/load");
+    const { memoryMessageStore } = await import("@/lib/chat/message-store");
+    const [first] = await loadSuggestedPrompts(DEV_WORKSPACE_ID, "gtm");
+    await memoryMessageStore.append(DEV_WORKSPACE_ID, [
+      { lane: "gtm", role: "user", parts: [{ type: "text", text: first.prompt }] },
+    ]);
+    const { default: WorkspacePage } = await import("@/app/workspace/page");
+    const html = renderToStaticMarkup(
+      await WorkspacePage({ searchParams: Promise.resolve({ workspaceId: DEV_WORKSPACE_ID }) }),
+    );
+    const chips = await loadSuggestedPrompts(DEV_WORKSPACE_ID, "gtm");
+    for (const chip of chips) expect(html).toContain(chip.label.replace(/'/g, "&#x27;"));
+  });
+
   it("does not render the old dashboard cards", async () => {
     const { default: WorkspacePage } = await import("@/app/workspace/page");
     const element = await WorkspacePage({
