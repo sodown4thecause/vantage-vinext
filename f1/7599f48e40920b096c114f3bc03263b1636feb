@@ -1,0 +1,55 @@
+lib/chat/tools.ts
+  s_e4f1252c39f0e9::t_f2aa162b7fdd23 6,14-18,59,153-157,159,174,196-212,370-392
+components/genui/blocks.tsx
+  s_e4f1252c39f0e9::t_f2aa162b7fdd23 163
+lib/dataforseo/client.ts
+  s_e4f1252c39f0e9::t_f2aa162b7fdd23 337-354,356,358-363,375,377,383,393-394,396-413,416-420,422-432,435,441,447-449,451-467
+test/ai-check.test.ts
+  s_e4f1252c39f0e9::t_7c7bde8863b11e 1-429
+lib/chat/messages.ts
+  s_e4f1252c39f0e9::t_f2aa162b7fdd23 278
+lib/chat/approval-store.ts
+  s_e4f1252c39f0e9::t_f2aa162b7fdd23 3,5,21-41,46,57,86,114
+test/ai-check-answers.test.ts
+  s_e4f1252c39f0e9::t_7c7bde8863b11e 1-184
+lib/chat/prompt.ts
+  s_e4f1252c39f0e9::t_f2aa162b7fdd23 2,14,50-54,65-70
+lib/chat/service.ts
+  s_e4f1252c39f0e9::t_f2aa162b7fdd23 16,18,88,258,266,275
+components/workspace-chat.tsx
+  s_e4f1252c39f0e9::t_f2aa162b7fdd23 93
+lib/dataforseo/types.ts
+  s_e4f1252c39f0e9::t_f2aa162b7fdd23 12-15
+lib/chat/approval.ts
+  s_e4f1252c39f0e9::t_f2aa162b7fdd23 21,26,76,102,124-126,129-130,165,170,197-199,201
+lib/prompts/suggest.ts
+  s_e4f1252c39f0e9::t_f2aa162b7fdd23 69,87,90
+lib/dataforseo/usage.ts
+  s_e4f1252c39f0e9::t_f2aa162b7fdd23 7-9,23,43
+lib/ai-checks/answers.ts
+  s_e4f1252c39f0e9::t_e8a42373e8f3df 1-133
+lib/ai-checks/store.ts
+  s_e4f1252c39f0e9::t_7fc3d79c1b01ee 1-48
+lib/chat/ai-check.ts
+  s_e4f1252c39f0e9::t_770c5ccef7b0eb 1-257
+lib/chat/approval-gate.ts
+  s_e4f1252c39f0e9::t_2a5fe21141029d 1-61
+lib/dataforseo/ai-answers.ts
+  s_e4f1252c39f0e9::t_b89f591ab31a89 1-79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f17599f48e40920b096c114f3bc03263b1636feb",
+  "prompts": {},
+  "sessions": {
+    "s_e4f1252c39f0e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1878952-cc52-4320-be45-99b94399a5d2",
+        "model": "unknown"
+      },
+      "human_author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}
