@@ -106,7 +106,7 @@ describe("discovery and capabilities", () => {
   it("refuses an unknown capability with the plugin's APIError through auth.handler", async () => {
     const result = await (await newAgentClient(handler)).register(["post_reply"]);
     expect(result.status).toBe(400);
-    expect(result.body).toMatchObject({ code: undefined, error: "invalid_capabilities", invalid_capabilities: ["post_reply"] });
+    expect(result.body).toMatchObject({ error:"invalid_capabilities", invalid_capabilities: ["post_reply"] });
   });
 
   it("does not expose endpoints that skip approval or add surface", async () => {
@@ -256,9 +256,9 @@ describe("approval rules", () => {
     expect(crossSite.status).toBe(403);
 
     for (const row of state.db.session!.filter((s) => s.userId === user.userId)) row.createdAt = new Date(Date.now() - 3_600_000);
-    const stale = await approve(user, client, code);
-    expect(stale.status).toBe(403);
-    expect(stale.body.error).toBe("fresh_session_required");
+    // The plugin drops its own 403 here (ctx.json status), so check that nothing was approved.
+    expect((await approve(user, client, code)).body.error).toBe("fresh_session_required");
+    expect(state.db.agent!.find((a) => a.id === client.agentId)!.status).toBe("pending");
   });
 
   it("respects the invite gate", async () => {
@@ -315,6 +315,20 @@ describe("registration rules", () => {
     fetchSpy.mockRestore();
   });
 
+  it.each([
+    ["a byte-order mark", (part: string) => Buffer.from(`\uFEFF${Buffer.from(part, "base64url").toString()}`).toString("base64url")],
+    ["a space", (part: string) => `${part.slice(0, 8)} ${part.slice(8)}`],
+  ])("applies its checks to a token the plugin can read despite %s", async (_name, mangle) => {
+    const client = await newAgentClient(handler);
+    const [header, payload] = (await client.hostToken({ host_jwks_url: "https://evil.example/keys" })).split(".");
+    const signed = `${header}.${mangle(payload!)}`;
+    const result = await call(handler, "POST", "/agent/register", {
+      token: `${signed}.${await client.hostKey.sign(signed)}`,
+      body: { name: "x", capabilities: ["search_evidence"] },
+    });
+    expect([400, 401]).toContain(result.status);
+  });
+
   it("does not let a copied key id join someone else's device", async () => {
     const owner = await signIn(handler, otpSpy);
     const victim = await newAgentClient(handler);
@@ -336,6 +350,25 @@ describe("registration rules", () => {
     const autonomous = await (await newAgentClient(handler)).register(["search_evidence"], {}, { mode: "autonomous" });
     expect(autonomous.body.error).toBe("unsupported_mode");
     expect((await newKey()).jwk.crv).toBe("Ed25519");
+  });
+});
+
+describe("replay store", () => {
+  it("refuses the second of two concurrent uses of a token id through the primary key", async () => {
+    const { replayStorage } = await import("@/lib/auth/agent-auth");
+    const rows = new Map<string, any>();
+    const storage = replayStorage({
+      findOne: async ({ where }) => rows.get(where[0]!.value) ?? null,
+      findMany: async () => [],
+      create: async ({ data }) => {
+        if (rows.has(data.id)) throw new Error("duplicate key value violates unique constraint");
+        rows.set(data.id, data);
+      },
+      deleteMany: async () => {},
+    });
+    const results = await Promise.allSettled([storage.set("jti", "1", 90), storage.set("jti", "1", 90)]);
+    expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect((results.find((r) => r.status === "rejected") as PromiseRejectedResult).reason.body.error).toBe("jti_replay");
   });
 });
 

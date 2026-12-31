@@ -93,17 +93,24 @@ function hashUserCode(code: string): Promise<string> {
 
 const unexpired = (row: Row) => new Date(row.expiresAt).getTime() > Date.now();
 
-/** Unverified claims, only used to refuse requests. The plugin verifies signatures. */
+/**
+ * Unverified claims, only used to refuse requests; the plugin verifies
+ * signatures. It must read every token the plugin reads, or the checks below
+ * are skipped: same prefix rule, TextDecoder (jose's, which drops a byte-order
+ * mark), and a JWT we cannot parse is refused.
+ */
 function bearerClaims(headers: Headers | undefined): Row | null {
-  const token = /^Bearer\s+(\S+)$/i.exec(headers?.get("authorization") ?? "")?.[1];
-  const parts = token?.split(".");
-  if (parts?.length !== 3) return null;
+  const header = headers?.get("authorization") ?? "";
+  const token = header.replace(/^Bearer\s+/i, "");
+  const parts = token.split(".");
+  if (token === header || parts.length !== 3) return null;
   try {
-    const claims = JSON.parse(Buffer.from(parts[1]!, "base64url").toString("utf8"));
-    return claims && typeof claims === "object" ? claims : null;
+    const claims = JSON.parse(new TextDecoder().decode(Buffer.from(parts[1]!, "base64url")));
+    if (claims && typeof claims === "object") return claims;
   } catch {
-    return null;
+    // Refused below.
   }
+  throw agentError("UNAUTHORIZED", CODES.INVALID_JWT);
 }
 
 /**
@@ -206,7 +213,7 @@ const guard = {
  * plugin's default is per-instance memory). The primary key makes a second use
  * of a token id fail even when both arrive at once.
  */
-function replayStorage(adapter: Adapter) {
+export function replayStorage(adapter: Adapter) {
   const model = "agentAuthReplay";
   const find = async (id: string) => adapter.findOne({ model, where: [{ field: "id", value: id }] });
   return {
@@ -214,7 +221,7 @@ function replayStorage(adapter: Adapter) {
       const row = await find(await sha256(key));
       return row && unexpired(row) ? "1" : null;
     },
-    async set(key: string, _value: string, ttl = AGENT_AUTH_LIMITS.jwtMaxAgeSeconds) {
+    async set(key: string, _value: string, ttl: number = AGENT_AUTH_LIMITS.jwtMaxAgeSeconds) {
       const id = await sha256(key);
       await adapter.deleteMany({ model, where: [{ field: "expiresAt", operator: "lt", value: new Date() }] });
       try {
@@ -366,7 +373,8 @@ export async function findPendingApproval(
   return {
     agentId: agent.id,
     agentName: agent.name,
-    hostName: host?.name || "Unnamed device",
+    // The plugin does not sanitise or bound the host name in the token.
+    hostName: String(host?.name || "Unnamed device").slice(0, 80),
     capabilities,
   };
 }
