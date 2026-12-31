@@ -1,0 +1,74 @@
+lib/firecrawl/forum-packages.ts
+  s_e4f1252c39f0e9::t_f87fb0e3130671 53-62,67
+lib/workspace/lanes.ts
+  s_e4f1252c39f0e9::t_f87fb0e3130671 16-17,24
+test/fixtures/parity/contracts.json
+  s_e4f1252c39f0e9::t_f87fb0e3130671 140-173
+lib/inbox/items.ts
+  s_e4f1252c39f0e9::t_46b67aecc7d456 1-74
+components/inbox/cards.tsx
+  s_e4f1252c39f0e9::t_46b67aecc7d456 1-221
+app/api/workspace/inbox/route.ts
+  s_e4f1252c39f0e9::t_f87fb0e3130671 1-31
+app/workspace/inbox/page.tsx
+  s_e4f1252c39f0e9::t_f87fb0e3130671 1-48
+lib/inbox/state.ts
+  s_e4f1252c39f0e9::t_f87fb0e3130671 1-74
+lib/collectors/firecrawl-forum-sweep.ts
+  s_e4f1252c39f0e9::t_f87fb0e3130671 3,18-22,81,86-90,100,110
+test/parity-live.smoke.test.ts
+  s_e4f1252c39f0e9::t_f87fb0e3130671 117-124
+lib/inbox/spec.ts
+  s_e4f1252c39f0e9::t_46b67aecc7d456 1-52
+test/inbox-cards.test.ts
+  s_e4f1252c39f0e9::t_93332861c02fec 7,33,41,53-55
+  s_e4f1252c39f0e9::t_63ac1d8bcdeb80 1-6,8-32,34-40,42-52,56-96
+test/inbox-route.test.ts
+  s_e4f1252c39f0e9::t_bc30da07756946 1-28,30-64
+  s_e4f1252c39f0e9::t_6a97ef90811dda 29
+lib/collectors/thread-pages.ts
+  s_e4f1252c39f0e9::t_f87fb0e3130671 1-48
+test/inbox-platform.test.ts
+  s_e4f1252c39f0e9::t_63ac1d8bcdeb80 1-62
+lib/inbox/store.ts
+  s_e4f1252c39f0e9::t_46b67aecc7d456 1-125
+lib/ui/post-catalog.ts
+  s_e4f1252c39f0e9::t_93332861c02fec 45-61
+  s_e4f1252c39f0e9::t_46b67aecc7d456 1-44
+lib/ui/post-registry.tsx
+  s_e4f1252c39f0e9::t_93332861c02fec 8,24-25,30
+  s_e4f1252c39f0e9::t_46b67aecc7d456 1-7,9-23,26-29,31-33
+test/inbox-collection.test.ts
+  s_e4f1252c39f0e9::t_bc30da07756946 1-128
+test/inbox-ui.test.ts
+  s_e4f1252c39f0e9::t_6a97ef90811dda 159
+  s_e4f1252c39f0e9::t_bc30da07756946 1-158,160
+components/workspace-frame.tsx
+  s_e4f1252c39f0e9::t_f87fb0e3130671 5,19
+lib/inbox/platform.ts
+  s_e4f1252c39f0e9::t_46b67aecc7d456 1-103
+components/inbox/inbox.tsx
+  s_e4f1252c39f0e9::t_f87fb0e3130671 1-342
+lib/collectors/crawl4ai.ts
+  s_e4f1252c39f0e9::t_f87fb0e3130671 2,76,82-85,92,95
+lib/jobs/watchlist.ts
+  s_e4f1252c39f0e9::t_f87fb0e3130671 1,45-48,64-68
+test/inbox-store.test.ts
+  s_e4f1252c39f0e9::t_63ac1d8bcdeb80 1-175
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "849a5e67e633dac41d4ad8ed863fd442b51a5b5a",
+  "prompts": {},
+  "sessions": {
+    "s_e4f1252c39f0e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1878952-cc52-4320-be45-99b94399a5d2",
+        "model": "unknown"
+      },
+      "human_author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}
