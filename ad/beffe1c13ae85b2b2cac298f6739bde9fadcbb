@@ -1,0 +1,90 @@
+functions/expertguidance.ts
+  s_e4f1252c39f0e9::t_31921bacb0057c 44
+lib/jobs/spend-cap.ts
+  s_e4f1252c39f0e9::t_31921bacb0057c 3,22-23,56-59,91
+lib/treg/reconcile.ts
+  s_e4f1252c39f0e9::t_e25f7ca9ecf4c6 20
+  s_e4f1252c39f0e9::t_31921bacb0057c 1-19,21-40
+lib/dataforseo/usage.ts
+  s_e4f1252c39f0e9::t_31921bacb0057c 3,217,219-220
+  s_e4f1252c39f0e9::t_3df4ea1f61060a 210,212,218
+app/workspace/usage/page.tsx
+  s_e4f1252c39f0e9::t_ff3f913177f82d 1-53
+functions/tregusage.ts
+  s_e4f1252c39f0e9::t_ff3f913177f82d 3,41-48,52
+  s_e4f1252c39f0e9::t_e25f7ca9ecf4c6 1-2,4-40,49-51,53-73
+lib/db/schema.ts
+  s_e4f1252c39f0e9::t_31921bacb0057c 1220
+functions/competitorwatch.ts
+  s_e4f1252c39f0e9::t_31921bacb0057c 6,76-77
+test/neon-schedules.test.ts
+  s_e4f1252c39f0e9::t_bed5aad10bb2d8 5,211-259
+lib/experiments/ports.ts
+  s_e4f1252c39f0e9::t_31921bacb0057c 14,269-270
+test/experiment-functions-a.test.ts
+  s_e4f1252c39f0e9::t_3df4ea1f61060a 107,111
+lib/x/client.ts
+  s_e4f1252c39f0e9::t_31921bacb0057c 78,129
+lib/billing/usage-events.ts
+  s_e4f1252c39f0e9::t_e25f7ca9ecf4c6 36
+  s_e4f1252c39f0e9::t_31921bacb0057c 1-35,37-58
+lib/workspace/lanes.ts
+  s_e4f1252c39f0e9::t_ff3f913177f82d 16-17,28
+test/exa-client.test.ts
+  s_e4f1252c39f0e9::t_1fdb22aef1f9c0 24,43,52-54
+lib/db/usage-schema.ts
+  s_e4f1252c39f0e9::t_31921bacb0057c 1-24
+drizzle/pending/0024_provider_usage.sql
+  s_e4f1252c39f0e9::t_31921bacb0057c 1-24
+lib/billing/provider-usage.ts
+  s_e4f1252c39f0e9::t_31921bacb0057c 1-53
+lib/anyapi/client.ts
+  s_e4f1252c39f0e9::t_31921bacb0057c 3-4,19,22-34,38,42-47,69-70,79
+test/treg-usage.test.ts
+  s_e4f1252c39f0e9::t_d0c49a89d2f5a3 1,4-7,10-55,62-209,225-235
+  s_e4f1252c39f0e9::t_ff3f913177f82d 2-3,8-9,210-224
+  s_e4f1252c39f0e9::t_e25f7ca9ecf4c6 56-61
+lib/onboarding/research.ts
+  s_e4f1252c39f0e9::t_31921bacb0057c 200
+lib/treg/client.ts
+  s_e4f1252c39f0e9::t_e25f7ca9ecf4c6 52-53
+  s_e4f1252c39f0e9::t_31921bacb0057c 1,4-51,54-92,96,98-99,103,110,117-118,123-125,129,136,139
+components/usage/usage-summary.tsx
+  s_e4f1252c39f0e9::t_ff3f913177f82d 1-71
+neon.ts
+  s_e4f1252c39f0e9::t_e25f7ca9ecf4c6 12-14,89-99,154-160
+test/experiment-core.test.ts
+  s_e4f1252c39f0e9::t_e25f7ca9ecf4c6 4,166,180,189,197
+lib/jobs/watchlist.ts
+  s_e4f1252c39f0e9::t_e25f7ca9ecf4c6 61
+lib/providers/paid-call.ts
+  s_e4f1252c39f0e9::t_31921bacb0057c 27-32
+docs/usage-billing.md
+  s_e4f1252c39f0e9::t_3df4ea1f61060a 1-56
+docs/README.md
+  s_e4f1252c39f0e9::t_fc95238db7e645 7-8
+docs/automations.md
+  s_e4f1252c39f0e9::t_f27d0a32f340ab 28
+docs/research/budget.md
+  s_e4f1252c39f0e9::t_08e421cb0b9908 54
+docs/search-sources.md
+  s_e4f1252c39f0e9::t_e8544a4f07ef62 8,12
+test/dataforseo-usage.test.ts
+  s_e4f1252c39f0e9::t_6663f0a80a8e2f 179-180,208-209
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "adbeffe1c13ae85b2b2cac298f6739bde9fadcbb",
+  "prompts": {},
+  "sessions": {
+    "s_e4f1252c39f0e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1878952-cc52-4320-be45-99b94399a5d2",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}
