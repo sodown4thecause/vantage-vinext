@@ -557,3 +557,15 @@ describe("handleChatRequest", () => {
     ).toBe("denied");
   });
 });
+
+describe("off-limits list", () => {
+  it("reaches the model on every turn", async () => {
+    const { handleChatRequest } = await import("@/lib/chat/service");
+    const { calls, stream } = createStreamSpy();
+    await handleChatRequest(post(validBody()), {
+      stream,
+      getOnboarding: async () => ({ answers: { offLimits: "Revenue figures" } }) as never,
+    });
+    expect(calls[0].system).toContain("Revenue figures");
+  });
+});

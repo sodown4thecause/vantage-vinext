@@ -27,7 +27,7 @@ export const COMPONENT_SPECS = {
   Steps: { props: z.object({ title: z.string(), steps: z.array(z.string()) }), description: "An ordered action plan." },
   Callout: { props: z.object({ tone: z.enum(["info", "warning", "success"]), title: z.string(), text: z.string() }), description: "One thing to notice." },
   DataGap: {
-    props: z.object({ missing: z.string(), fix: z.string(), action: z.enum(["connect_search_console", "run_ai_check", "run_scan", "add_proof", "record_outcomes", "none"]) }),
+    props: z.object({ missing: z.string(), fix: z.string(), action: z.enum(["connect_search_console", "run_ai_check", "run_scan", "add_proof", "edit_profile", "record_outcomes", "none"]) }),
     description: "Data that does not exist yet and the one step that would get it.",
   },
 } as const;

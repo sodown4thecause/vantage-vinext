@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "@/lib/agent/crypto";
 import {
   GSC_OAUTH_STATE_COOKIE,
-  GSC_SEO_PAGE_PATH,
+  GSC_RETURN_PATHS,
   GSC_SCOPE,
   gscClientCredentials,
   gscRedirectUri,
@@ -22,11 +22,6 @@ import { authorizeWorkspace } from "@/lib/workspace/access";
 
 export const dynamic = "force-dynamic";
 
-const RETURN_PATHS: Record<GscReturnTo, string> = {
-  onboarding: "/workspace",
-  seo: GSC_SEO_PAGE_PATH,
-};
-
 function pageRedirect(
   params: Record<string, string>,
   clearCookie: string | null,
@@ -34,7 +29,7 @@ function pageRedirect(
 ): Response {
   const query = new URLSearchParams(params).toString();
   const headers: Record<string, string> = {
-    location: `${RETURN_PATHS[returnTo]}${query ? `?${query}` : ""}`,
+    location: `${GSC_RETURN_PATHS[returnTo]}${query ? `?${query}` : ""}`,
     "cache-control": "no-store",
   };
   if (clearCookie) headers["set-cookie"] = clearCookie;

@@ -12,6 +12,7 @@ import { storedMessagesToUIMessages } from "@/lib/chat/messages";
 import { getMessageStore } from "@/lib/chat/message-store";
 import { getGscService } from "@/lib/integrations/google-search-console/service";
 import { threadUrl } from "@/lib/inbox/store";
+import { readOnboarding } from "@/lib/onboarding/service";
 import { onboardingGate } from "@/lib/onboarding/store";
 import { loadSuggestedPrompts } from "@/lib/prompts/load";
 import { authorizeWorkspace } from "@/lib/workspace/access";
@@ -28,7 +29,7 @@ export const dynamic = "force-dynamic";
 export default async function WorkspacePage({
   searchParams,
 }: {
-  searchParams: Promise<{ workspaceId?: string | string[]; gsc_error?: string | string[]; thread?: string | string[] }>;
+  searchParams: Promise<{ workspaceId?: string | string[]; gsc_error?: string | string[]; thread?: string | string[]; profile?: string | string[] }>;
 }) {
   const params = await searchParams;
   const requested = workspaceIdParam(params.workspaceId)?.trim();
@@ -62,7 +63,10 @@ export default async function WorkspacePage({
   );
 
   // A new workspace starts in the onboarding chat, full screen, without the frame.
-  const onboarding = await onboardingGate(workspaceId);
+  // Edit profile opens the same chat with the saved answers.
+  const editing = workspaceIdParam(params.profile) === "1";
+  const onboarding = (await onboardingGate(workspaceId))
+    ?? (editing ? await readOnboarding(workspaceId).catch(() => null) : null);
   if (onboarding) {
     const gsc = await getGscService().getSummary(workspaceId, authorization.userId).catch(() => null);
     return (

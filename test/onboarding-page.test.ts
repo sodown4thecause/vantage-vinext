@@ -9,9 +9,9 @@ beforeEach(() => {
   vi.resetModules();
 });
 
-async function page(workspaceId = DEV) {
+async function page(workspaceId = DEV, extra: { profile?: string } = {}) {
   const { default: Page } = await import("@/app/workspace/page");
-  return renderToStaticMarkup(await Page({ searchParams: Promise.resolve({ workspaceId }) }));
+  return renderToStaticMarkup(await Page({ searchParams: Promise.resolve({ workspaceId, ...extra }) }));
 }
 
 describe("workspace page onboarding", () => {
@@ -23,6 +23,8 @@ describe("workspace page onboarding", () => {
     expect(html).not.toContain('aria-label="Workspace lanes"');
     await memoryOnboardingStore.save(DEV, { step: "done", answers: {}, completedAt: "2027-01-02T00:00:00.000Z" }, false);
     expect(await page()).toContain('aria-label="Workspace chat"');
+    expect(await page()).toContain(`/workspace?workspaceId=${DEV}&amp;profile=1`);
+    expect(await page(DEV, { profile: "1" })).toContain("Onboarding conversation");
   }, 60_000);
 
   it("keeps today's workspace for one that already chats", async () => {

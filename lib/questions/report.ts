@@ -4,6 +4,7 @@
  * Gap. Every statement filters on workspace_id.
  */
 import { getDb } from "@/lib/db/client";
+import { SYNC_ROW_LIMIT } from "@/lib/integrations/google-search-console/sync";
 import { getOnboarding as defaultGetOnboarding } from "@/lib/onboarding/store";
 import type { OnboardingAnswers } from "@/lib/onboarding/types";
 import { previousWindow } from "@/lib/seo/gsc-opportunities";
@@ -176,12 +177,14 @@ async function brandAccuracy(ctx: Context): Promise<Body> {
 
 /* ------------------------------ Search Console ---------------------------- */
 
-/** The newest window held, for one property. */
+/** The newest window held for the property the workspace selected, or for any when none is. */
 async function latestWindow(ctx: Context) {
   const [found] = await rows(ctx.sql`
     select site_url as "siteUrl", day_start::text as "start", day_end::text as "end"
       from gsc_query_snapshots
      where workspace_id = ${ctx.workspaceId}::uuid
+       and (site_url in (select selected_site_url from google_search_console_connections where workspace_id = ${ctx.workspaceId}::uuid)
+        or not exists (select 1 from google_search_console_connections where workspace_id = ${ctx.workspaceId}::uuid and selected_site_url is not null))
      order by day_end desc, day_start desc, site_url
      limit 1`);
   return found ? { siteUrl: str(found.siteUrl), start: str(found.start), end: str(found.end) } : null;
@@ -243,12 +246,16 @@ async function overviewExposure(ctx: Context): Promise<Body> {
       },
       ...(earning.length ? [{ title: "Pages that still earn clicks", columns: ["Page", "Clicks"], rows: earning.map(([page, clicks]) => [clip(page), clicks]) }] : []),
     ],
-    gaps: priced ? [] : [gap("Value per visit", "Tell me roughly what one search visit is worth to put a value on this.", "none")],
+    gaps: priced ? [] : [gap("Value per visit", "Add roughly what one search visit is worth in your profile to put a value on this.", "edit_profile")],
     asOf: window.end,
   };
 }
 
-type PageWindow = { page: string; start: string; end: string; clicks: number; impressions: number };
+type PageWindow = { page: string; start: string; end: string; clicks: number; impressions: number; rows: number };
+const MAX_PAGE_ROWS = 20_000;
+/** Google returned as many rows as were asked for, so pages may be missing from the end. */
+const cutOff = (list: PageWindow[]) => list.reduce((total, r) => total + r.rows, 0) >= SYNC_ROW_LIMIT;
+const CUT_OFF = gap("All Search Console rows for this period", `Only the top ${SYNC_ROW_LIMIT} rows by clicks are held, so a page that is not listed may still get impressions.`, "none");
 
 /** Page totals for every window held for the newest property. */
 async function pageWindows(ctx: Context) {
@@ -256,13 +263,13 @@ async function pageWindows(ctx: Context) {
   if (!latest) return null;
   const found = await rows(ctx.sql`
     select page, day_start::text as "start", day_end::text as "end",
-           sum(clicks)::int as clicks, sum(impressions)::int as impressions
+           sum(clicks)::int as clicks, sum(impressions)::int as impressions, count(*)::int as rows
       from gsc_query_snapshots
      where workspace_id = ${ctx.workspaceId}::uuid and site_url = ${latest.siteUrl}
      group by page, day_start, day_end
      order by day_end desc, impressions desc
-     limit 5000`);
-  const all: PageWindow[] = found.map((r) => ({ page: str(r.page), start: str(r.start), end: str(r.end), clicks: num(r.clicks), impressions: num(r.impressions) }));
+     limit ${MAX_PAGE_ROWS}`);
+  const all: PageWindow[] = found.map((r) => ({ page: str(r.page), start: str(r.start), end: str(r.end), clicks: num(r.clicks), impressions: num(r.impressions), rows: num(r.rows) }));
   return { latest, all, current: all.filter((r) => r.start === latest.start && r.end === latest.end) };
 }
 
@@ -285,7 +292,10 @@ async function contentDecay(ctx: Context): Promise<Body> {
   const sum = (list: PageWindow[]) => list.reduce((total, r) => total + r.clicks, 0);
   const was = sum(previous);
   const is = sum(data.current);
+  const partial = cutOff(data.current);
   const falling = previous
+    // Absent from a cut-off window is unknown, not zero.
+    .filter((r) => !partial || now.has(r.page))
     .map((r) => [r.page, r.clicks, now.get(r.page) ?? 0] as const)
     .filter(([, old, current]) => current < old)
     .sort((a, b) => a[2] - a[1] - (b[2] - b[1]) || a[0].localeCompare(b[0]));
@@ -300,6 +310,7 @@ async function contentDecay(ctx: Context): Promise<Body> {
       ? [{ title: "Falling pages", columns: ["Page", "Previous clicks", "Current clicks", "Change"], rows: falling.slice(0, 10).map(([page, old, current]) => [clip(page), old, current, current - old]) }]
       : [],
     series: [{ title: "Page clicks by period", unit: "count", points: [{ label: before.end, value: was }, { label: data.latest.end, value: is }] }],
+    gaps: partial || cutOff(previous) ? [CUT_OFF] : [],
     asOf: data.latest.end,
   };
 }
@@ -316,7 +327,8 @@ async function killCriteria(ctx: Context): Promise<Body> {
   if (!data) return { gaps: [CONNECT_GSC] };
   const seen = new Set(data.current.map((r) => r.page));
   const noClicks = data.current.filter((r) => r.impressions > 0 && r.clicks === 0).sort((a, b) => b.impressions - a.impressions || a.page.localeCompare(b.page));
-  const gone = [...new Set(data.all.filter((r) => !seen.has(r.page)).map((r) => r.page))].sort();
+  const partial = cutOff(data.current);
+  const gone = partial ? [] : [...new Set(data.all.filter((r) => !seen.has(r.page)).map((r) => r.page))].sort();
   const clusters = new Map<string, { pages: number; clicks: number; impressions: number }>();
   for (const r of data.current) {
     const total = clusters.get(cluster(r.page)) ?? { pages: 0, clicks: 0, impressions: 0 };
@@ -333,10 +345,13 @@ async function killCriteria(ctx: Context): Promise<Body> {
     measures: [
       measure("Days of data held", days, "days"),
       measure("Pages with impressions and no clicks", noClicks.length, "count", "measured", `${data.latest.start} to ${data.latest.end}. ${QUERY_NOTE}`),
-      measure("Pages with no impressions in the latest window", gone.length, "count"),
+      ...(partial ? [] : [measure("Pages with no impressions in the latest window", gone.length, "count")]),
     ],
     tables,
-    gaps: days < 180 ? [gap("Six months of data", `Six months of data is not available: ${days} days are held. Treat this as a watch list, not a verdict.`, "none")] : [],
+    gaps: [
+      ...(days < 180 ? [gap("Six months of data", `Six months of data is not available: ${days} days are held. Treat this as a watch list, not a verdict.`, "none")] : []),
+      ...(partial ? [CUT_OFF] : []),
+    ],
     asOf: data.latest.end,
   };
 }

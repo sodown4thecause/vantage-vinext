@@ -81,3 +81,20 @@ describe("onboarding chat", () => {
     }
   });
 });
+
+describe("ways out", () => {
+  it("offers no website and later", () => {
+    const html = render(initialState());
+    expect(html).toContain("I do not have one yet");
+    expect(html).toContain("Do this later");
+  });
+
+  it("lets a finished profile be edited, except the Search Console link", () => {
+    const done = [{ step: "confirm", ...confirmed }, { step: "goal", goal: "first_users" }, { step: "places", places: ["reddit"] }, { step: "proof" }, { step: "search_console", searchConsole: "skipped" }, { step: "capacity" }]
+      .reduce((state, answer) => applyAnswer(state, answer), site);
+    const html = render(done);
+    expect(html).toContain("Edit: What can you prove");
+    expect(html).not.toContain("Edit: Connect Google Search Console?");
+    expect(html).not.toContain("Do this later");
+  });
+});

@@ -61,7 +61,7 @@ describe("components", () => {
   });
 
   it("offers a fixed prompt button for gaps without an in-app page", () => {
-    expect(one('DataGap("Proof", "Add it", "add_proof")')).toContain("<button");
+    expect(one('DataGap("AI", "Run it", "run_ai_check")')).toContain("<button");
     expect(one('DataGap("Nothing", "Wait", "none")')).not.toContain("<button");
   });
 
@@ -140,5 +140,21 @@ describe("prose and segments", () => {
     expect(splitMessage("Hi\n```openui-lang\nroot = Sta", true)).toEqual([{ type: "prose", text: "Hi" }, { type: "visual", code: "root = Sta", open: true }]);
     expect(splitMessage("Hi\n```openui-la", true)).toEqual([{ type: "prose", text: "Hi" }]);
     expect(splitMessage("```\nplain\n```", false)).toEqual([{ type: "prose", text: "```\nplain\n```" }]);
+  });
+});
+
+describe("figures outside the charts", () => {
+  it("checks section titles, gap text and source names too", () => {
+    for (const code of ['Section("Traffic fell 63%", [Text("x")])', 'DataGap("63% of clicks", "Connect it", "none")', 'SourceList([{domain: "63% of answers", count: 3, control: "none"}])']) {
+      expect(draw(`root = Stack([a])\na = ${code}`, { index: [{ value: 3, estimate: false }] }), code).toContain("not from your data");
+    }
+  });
+
+  it("says when a figure is someone else's", () => {
+    expect(draw('root = Stack([a])\na = Stat("Lift", 40, "percent")', { index: [{ value: 40, estimate: false, external: true }] })).toContain("not measured by you");
+  });
+
+  it("opens the profile for proof and visit value", () => {
+    for (const action of ["add_proof", "edit_profile"]) expect(one(`DataGap("x", "y", "${action}")`)).toContain(`href="/workspace?workspaceId=${WS}&amp;profile=1"`);
   });
 });

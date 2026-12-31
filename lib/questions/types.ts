@@ -16,7 +16,7 @@ export type Measure = {
 };
 
 /** Data we do not have, and the one action that would get it. */
-export type Gap = { missing: string; fix: string; action: "connect_search_console" | "run_ai_check" | "run_scan" | "add_proof" | "record_outcomes" | "none" };
+export type Gap = { missing: string; fix: string; action: "connect_search_console" | "run_ai_check" | "run_scan" | "add_proof" | "edit_profile" | "record_outcomes" | "none" };
 
 export type QuestionReport = {
   question: QuestionId;

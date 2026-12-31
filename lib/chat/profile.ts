@@ -42,9 +42,27 @@ function cleanList(values: string[] | undefined): string[] | undefined {
   return out.length > 0 ? out : undefined;
 }
 
+/** Splits a patch into fields that are still empty and names of fields that would be replaced. */
+export function fillGaps(
+  current: WorkspaceProfile | null,
+  patch: WorkspaceProfilePatch,
+): { fill: WorkspaceProfilePatch; kept: string[] } {
+  const fill: WorkspaceProfilePatch = {};
+  const kept: string[] = [];
+  for (const key of Object.keys(patch) as (keyof WorkspaceProfilePatch)[]) {
+    const held = current?.[key];
+    if (!held?.length) Object.assign(fill, { [key]: patch[key] });
+    else if (JSON.stringify(held) !== JSON.stringify(patch[key])) kept.push(key);
+  }
+  return { fill, kept };
+}
+
+/** Blank values are dropped, so they keep what is stored. With `clearLists` an empty list is a choice. */
 export function cleanProfilePatch(
   patch: WorkspaceProfilePatch,
+  options: { clearLists?: boolean } = {},
 ): WorkspaceProfilePatch {
+  const lists = (values: string[] | undefined) => cleanList(values) ?? (options.clearLists && values ? [] : undefined);
   const cleaned: WorkspaceProfilePatch = {};
 
   const product = cleanString(patch.product);
@@ -56,11 +74,11 @@ export function cleanProfilePatch(
   const market = cleanString(patch.market);
   if (market !== undefined) cleaned.market = market;
 
-  const competitors = cleanList(patch.competitors);
+  const competitors = lists(patch.competitors);
   if (competitors !== undefined) cleaned.competitors = competitors;
-  const communities = cleanList(patch.communities);
+  const communities = lists(patch.communities);
   if (communities !== undefined) cleaned.communities = communities;
-  const topics = cleanList(patch.topics);
+  const topics = lists(patch.topics);
   if (topics !== undefined) cleaned.topics = topics;
 
   return cleaned;

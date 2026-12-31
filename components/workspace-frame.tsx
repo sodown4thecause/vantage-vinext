@@ -58,6 +58,12 @@ export function WorkspaceFrame({
         </nav>
         <div className="mt-4 border-t border-white/10 pt-3 md:mt-auto">
           <Link
+            href={`/workspace${q}&profile=1`}
+            className="block rounded-lg px-3 py-2 text-sm text-neutral-400 transition-colors hover:bg-white/5 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0c0d10]"
+          >
+            Edit profile
+          </Link>
+          <Link
             href="/"
             className="flex items-center justify-between rounded-lg px-3 py-2 text-sm text-neutral-400 transition-colors hover:bg-white/5 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0c0d10]"
           >

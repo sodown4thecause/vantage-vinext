@@ -103,7 +103,7 @@ export function OnboardingChat({ workspaceId, initialState, gsc, gscError = null
     // A research run in flight owns the research fields, except after a new website.
     setState((local) => (answer.step === "website" ? next : { ...next, ...researchOf(local) }));
     setEditing(null);
-    if (answer.step === "website" && (next.researchStatus === "idle" || next.researchStatus === "failed")) void lookUp();
+    if (answer.step === "website" && answer.website && !next.completedAt && (next.researchStatus === "idle" || next.researchStatus === "failed")) void lookUp();
   }
 
   const turns = transcript(state).filter((turn) => turn.step !== current);
@@ -146,7 +146,12 @@ export function OnboardingChat({ workspaceId, initialState, gsc, gscError = null
     <main className="flex min-h-screen flex-col bg-[#08090b] text-neutral-100">
       <header className="flex items-center justify-between gap-3 px-4 py-4 sm:px-6">
         <BrandLogo markClassName="h-6 w-6 shrink-0" wordmarkClassName="text-sm font-semibold tracking-[-0.02em] text-white" />
-        <p className="text-xs text-neutral-500">{progress(current)}</p>
+        <div className="flex items-center gap-3">
+          {state.completedAt ? null : (
+            <button type="button" className={`${quiet} text-xs`} disabled={busy} onClick={() => void send({ step: "later" })}>{LABELS.later}</button>
+          )}
+          <p className="text-xs text-neutral-500">{progress(current)}</p>
+        </div>
       </header>
       <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-4 px-4 pb-4">
         <div role="log" aria-live="polite" aria-label="Onboarding conversation" className="flex flex-1 flex-col justify-end gap-3">
@@ -154,7 +159,7 @@ export function OnboardingChat({ workspaceId, initialState, gsc, gscError = null
             <div key={turn.step} className="flex flex-col gap-3">
               <p className={`${bubble} self-start bg-white/5 text-neutral-300`}>{turn.ask}</p>
               <div className="flex items-center justify-end gap-1">
-                {current !== "done" ? (
+                {!(state.completedAt && turn.step === "search_console") ? (
                   <button type="button" className={`${quiet} text-xs`} disabled={busy} aria-label={`${LABELS.edit}: ${turn.ask}`}
                     onClick={() => { setError(null); setEditing(turn.step); }}>
                     {LABELS.edit}
@@ -205,12 +210,15 @@ function WebsiteForm({ initial, busy, onSend }: FormProps & { initial: string })
   const [website, setWebsite] = useState(initial);
   return (
     <form onSubmit={submit(() => { if (website.trim()) void onSend({ step: "website", website }); })}
-      className={`${panel} flex items-center gap-2`}>
+      className={`${panel} flex flex-wrap items-center gap-2`}>
       <label htmlFor="onboarding-website" className="sr-only">{QUESTIONS.website.ask}</label>
       <input id="onboarding-website" value={website} onChange={(event) => setWebsite(event.target.value)}
         inputMode="url" autoComplete="url" autoCapitalize="none" maxLength={300} placeholder={LABELS.websitePlaceholder}
         className={`min-w-0 flex-1 rounded-lg bg-transparent px-2 py-3 text-base text-neutral-100 placeholder:text-neutral-500 ${ring}`} />
       <button type="submit" className={primary} disabled={busy || !website.trim()}>{LABELS.send}</button>
+      {initial ? null : (
+        <button type="button" className={quiet} disabled={busy} onClick={() => void onSend({ step: "website" })}>{LABELS.noWebsite}</button>
+      )}
     </form>
   );
 }

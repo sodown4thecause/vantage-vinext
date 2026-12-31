@@ -62,3 +62,30 @@ describe("traceClaims", () => {
     }
   });
 });
+
+describe("numbers that must not pass as the workspace's own", () => {
+  const from = (type: string, output: unknown) => collectToolNumbers([{ type, state: "output-available", output }]);
+
+  it("reads signed and approximate table cells", () => {
+    for (const cell of ["+45", "~45", "about 87", "Roughly 12 clicks", "> 9"]) expect(claimsFromCell(cell), cell).toHaveLength(1);
+    expect(claimsFromCell("Page about 5 things")).toEqual([]);
+  });
+
+  it("does not take a count of 1 as proof of 100%", () => {
+    expect(traceClaims(from("tool-business_question", { value: 1 }), [claimFromNumber(100, true)])).toBe("untraced");
+  });
+
+  it("keeps the estimate label when a measured number happens to be equal", () => {
+    const both = from("tool-business_question", { measures: [{ value: 60, basis: "measured" }, { value: 60, basis: "estimate" }] });
+    expect(traceClaims(both, [claimFromNumber(60, false)])).toBe("estimate");
+  });
+
+  it("calls numbers written by other people quoted, not measured", () => {
+    const posts = from("tool-inbox_threads", { threads: [{ post: { root: "p", elements: { p: { props: { body: "We grew 300% to 4,500 users" } } } } }] });
+    expect(traceClaims(posts, claimsFromText("300% and 4,500", "all"))).toBe("quoted");
+    expect(traceClaims(from("tool-expert_guidance", { guidance: [{ quote: "40% more citations" }] }), [claimFromNumber(40, true)])).toBe("quoted");
+    const answers = from("tool-business_question", { tables: [{ title: "Latest brand answers", columns: ["Engine", "Answer"], rows: [["chatgpt", "Acme has 9,000 users"]] }] });
+    expect(traceClaims(answers, [claimFromNumber(9000, false)])).toBe("quoted");
+    expect(traceClaims([...answers, ...from("tool-business_question", { value: 9000 })], [claimFromNumber(9000, false)])).toBe("traced");
+  });
+});

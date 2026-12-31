@@ -12,6 +12,8 @@ export const GSC_CALLBACK_PATH = `${GSC_ROUTE_PREFIX}/callback`;
 export const GSC_OAUTH_STATE_COOKIE = "vantage_gsc_oauth_state";
 export const GSC_OAUTH_STATE_TTL_SECONDS = 600;
 export const GSC_SEO_PAGE_PATH = "/workspace/seo/google-search-console";
+/** Where the browser goes after connecting, by the sealed return target. */
+export const GSC_RETURN_PATHS = { onboarding: "/workspace", seo: GSC_SEO_PAGE_PATH } as const;
 
 export type GscEnv = Record<string, string | undefined>;
 

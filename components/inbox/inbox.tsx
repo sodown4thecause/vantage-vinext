@@ -44,8 +44,13 @@ export type InboxViewProps = {
   onChoose: (choice: Choice) => void;
   onDraft: (text: string) => void;
   onCopy: () => void;
+  /** Single letter keys. Screen reader and voice users may need them off. */
+  shortcuts?: boolean;
+  onShortcuts?: () => void;
 };
 
+const OPEN_POST = "inbox-open-post";
+const KEYS_OFF = "vantage-inbox-keys-off";
 const glyph = (platform: Platform) => (platform === "stackoverflow" || platform === "other" ? "forum" : platform);
 
 function Row({ item, selected, onSelect }: { item: InboxItem; selected: boolean; onSelect: () => void }) {
@@ -74,6 +79,7 @@ function Row({ item, selected, onSelect }: { item: InboxItem; selected: boolean;
 function Detail({ item, props }: { item: InboxItem; props: InboxViewProps }) {
   const { saving, draft, onChoose, workspaceId } = props;
   const link = parseSafeHttpUrl(item.url);
+  const [reason, setReason] = useState(item.action === "skip" ? item.skipReason ?? "" : "");
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <PostCard spec={item.spec} />
@@ -104,15 +110,16 @@ function Detail({ item, props }: { item: InboxItem; props: InboxViewProps }) {
           <button type="button" className={button} aria-pressed={item.action === "use"} disabled={saving} onClick={() => onChoose({ action: "use" })}>Use</button>
           <button type="button" className={button} aria-pressed={item.action === "not_for_me"} disabled={saving} onClick={() => onChoose({ action: "not_for_me" })}>Good, not for me</button>
           <select
-            aria-label="Skip with a reason"
+            aria-label="Reason to skip"
             className={`${focus} rounded-md border border-white/15 bg-[#0c0d10] px-2 py-1.5 text-xs text-neutral-200`}
             disabled={saving}
-            value={item.action === "skip" ? item.skipReason ?? "" : ""}
-            onChange={(event) => event.target.value && onChoose({ action: "skip", skipReason: event.target.value })}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
           >
-            <option value="">Skip…</option>
+            <option value="">Choose a reason</option>
             {Object.entries(SKIP_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
+          <button type="button" className={button} aria-pressed={item.action === "skip"} disabled={saving || !reason} onClick={() => onChoose({ action: "skip", skipReason: reason })}>Skip</button>
         </div>
         <label className="mt-1 text-sm font-semibold text-white" htmlFor="inbox-reply">Your reply</label>
         {item.platform === "hn" ? (
@@ -138,7 +145,7 @@ function Detail({ item, props }: { item: InboxItem; props: InboxViewProps }) {
 }
 
 export function InboxView(props: InboxViewProps) {
-  const { list, tab, platform, state, selectedId, open } = props;
+  const { list, tab, platform, state, selectedId, open, shortcuts = true } = props;
   const selected = list.items.find((item) => item.threadId === selectedId) ?? null;
   const total = Object.values(list.counts).reduce((sum, count) => sum + count, 0);
   return (
@@ -169,7 +176,10 @@ export function InboxView(props: InboxViewProps) {
             <option value="best">Best first</option>
           </select>
         </div>
-        <p className="hidden text-xs text-neutral-500 lg:block">Keys: j next, k previous, Enter open, u back.</p>
+        <p className="hidden items-center gap-2 text-xs text-neutral-500 lg:flex">
+          {shortcuts ? "Keys: j next, k previous, Enter open, u back." : "Keys are off."}
+          <button type="button" className={`${focus} rounded underline`} onClick={props.onShortcuts}>{shortcuts ? "Turn keys off" : "Turn keys on"}</button>
+        </p>
       </div>
 
       <p role="status" className="text-sm text-orange-300">{props.notice}</p>
@@ -206,9 +216,9 @@ export function InboxView(props: InboxViewProps) {
               ? <button type="button" className={button} onClick={props.onMore}>Load more</button>
               : <p className="py-2 text-center text-xs text-neutral-500">No more posts.</p>}
           </div>
-          <div className={`${open ? "flex" : "hidden lg:flex"} min-w-0 max-w-2xl flex-col gap-3`}>
+          <div id={OPEN_POST} role="group" aria-label="Open post" tabIndex={-1} className={`${open ? "flex" : "hidden lg:flex"} min-w-0 max-w-2xl flex-col gap-3 focus:outline-none`}>
             {open ? <button type="button" className={`${button} self-start lg:hidden`} onClick={props.onBack}>Back to list</button> : null}
-            {selected ? <Detail item={selected} props={props} /> : <p className="text-sm text-neutral-400">Select a post.</p>}
+            {selected ? <Detail key={selected.threadId} item={selected} props={props} /> : <p className="text-sm text-neutral-400">Select a post.</p>}
           </div>
         </div>
       ) : null}
@@ -230,6 +240,14 @@ export function Inbox({ workspaceId }: { workspaceId: string }) {
   const [notice, setNotice] = useState("");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [reload, setReload] = useState(0);
+  const [shortcuts, setShortcuts] = useState(true);
+  useEffect(() => {
+    try { setShortcuts(localStorage.getItem(KEYS_OFF) !== "1"); } catch { /* storage may be blocked */ }
+  }, []);
+  // On phones the list disappears, so focus follows the reader into the post.
+  useEffect(() => {
+    if (open && window.matchMedia("(max-width: 1023px)").matches) document.getElementById(OPEN_POST)?.focus();
+  }, [open]);
   // Replies from an older filter are ignored, and only one save or page load runs at a time.
   const version = useRef(0);
   const busy = useRef({ saving: false, more: false });
@@ -302,7 +320,7 @@ export function Inbox({ workspaceId }: { workspaceId: string }) {
       typing: Boolean(target?.closest("input, textarea, select, [contenteditable]")),
       onControl: Boolean(target?.closest("a, button, summary")),
     });
-    if (!command || !ids.length) return;
+    if (!shortcuts || !command || !ids.length) return;
     event.preventDefault();
     if (command === "open") setOpen(true);
     else if (command === "back") {
@@ -328,6 +346,11 @@ export function Inbox({ workspaceId }: { workspaceId: string }) {
       onSelect={(id) => { setSelectedId(id); setOpen(true); }}
       onBack={() => { setOpen(false); focusRow(selectedId); }}
       onMore={() => void more()}
+      shortcuts={shortcuts}
+      onShortcuts={() => {
+        setShortcuts(!shortcuts);
+        try { localStorage.setItem(KEYS_OFF, shortcuts ? "1" : "0"); } catch { /* still applies to this visit */ }
+      }}
       onRetry={() => setReload((count) => count + 1)}
       onChoose={(choice) => void choose(choice)}
       onDraft={(text) => selected && setDrafts((all) => ({ ...all, [selected.threadId]: text }))}

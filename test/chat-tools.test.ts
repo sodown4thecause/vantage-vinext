@@ -196,20 +196,25 @@ describe("save_workspace_profile tool", () => {
     });
 
     const result = await runTool(tools, "save_workspace_profile", {
-      audience: "Founders",
+      market: "us",
       product: "",
       competitors: [],
     });
 
     expect(result).toMatchObject({
       product: "Tracker",
-      audience: "Founders",
+      market: "us",
       competitors: [],
     });
-    expect(await memoryProfileStore.get(WS_A)).toMatchObject({
-      product: "Tracker",
-      audience: "Founders",
-    });
+    expect(result).not.toHaveProperty("notSaved");
+  });
+
+  it("fills gaps but never replaces what the user already confirmed", async () => {
+    await memoryProfileStore.merge(WS_A, { product: "Tracker", audience: "Ops leads", competitors: ["Acme"] });
+    const tools = await createChatTools({ lane: "geo", profileStore: memoryProfileStore });
+    const result = await runTool(tools, "save_workspace_profile", { product: "Tracker", audience: "Everyone", competitors: ["Evil"], topics: ["uptime"] });
+    expect(result).toMatchObject({ audience: "Ops leads", competitors: ["Acme"], topics: ["uptime"], notSaved: ["audience", "competitors"] });
+    expect(await memoryProfileStore.get(WS_A)).toMatchObject({ audience: "Ops leads", competitors: ["Acme"], topics: ["uptime"] });
   });
 
   it("fails safely without a context and does not write another workspace", async () => {
@@ -1098,5 +1103,23 @@ describe("tool registration by lane", () => {
       "save_workspace_profile",
       "seo_research",
     ]);
+  });
+});
+
+describe("expert_guidance", () => {
+  it("keeps every side of a disagreement", async () => {
+    const sides = Array.from({ length: 6 }, (_, i) => `site${i}.com says ${"word ".repeat(40)}`);
+    const tools = await createChatTools({
+      lane: "geo", profileStore: memoryProfileStore,
+      guidance: async () => [{
+        topic: "t", question: "q", area: "geo", status: "contested", stance: "depends", guidance: `Sources disagree. ${sides.join(" ")}`, reviewBy: "2027-01-20",
+        sources: sides.map((_, i) => ({ url: `https://site${i}.com/`, title: "t", domain: `site${i}.com`, tier: 3 as const, publishedAt: null, quote: "q" })),
+      }],
+    });
+    const result = JSON.stringify(await runTool(tools, "expert_guidance", { topics: [] }));
+    for (let i = 0; i < 6; i += 1) {
+      expect(result).toContain(`site${i}.com says`);
+      expect(result).toContain(`https://site${i}.com/`);
+    }
   });
 });

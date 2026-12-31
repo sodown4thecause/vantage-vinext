@@ -2,10 +2,12 @@ import { z } from "zod";
 
 import { buildGscAuthorizationUrl } from "@/lib/integrations/google-search-console/api";
 import {
+  GSC_RETURN_PATHS,
   gscClientCredentials,
   gscRedirectUri,
   gscTokenEncryptionKey,
 } from "@/lib/integrations/google-search-console/config";
+import { GscConfigError } from "@/lib/integrations/google-search-console/errors";
 import { gscRouteError } from "@/lib/integrations/google-search-console/http";
 import {
   createGscOAuthState,
@@ -73,6 +75,17 @@ export async function GET(req: Request): Promise<Response> {
     });
   } catch (error) {
     const mapped = gscRouteError(error);
+    // Someone who clicked the link gets their page back, with the reason on it.
+    if (req.headers.get("accept")?.includes("text/html")) {
+      const query = new URLSearchParams({
+        workspaceId: authorization.workspaceId,
+        gsc_error: error instanceof GscConfigError ? "not_configured" : "connection_failed",
+      });
+      return new Response(null, {
+        status: 302,
+        headers: { location: `${GSC_RETURN_PATHS[returnTo.data]}?${query}`, "cache-control": "no-store" },
+      });
+    }
     return Response.json(mapped.body, {
       status: mapped.status,
       headers: { "cache-control": "no-store" },

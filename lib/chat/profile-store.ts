@@ -14,6 +14,7 @@ export interface ProfileStore {
   merge(
     workspaceId: string,
     patch: WorkspaceProfilePatch,
+    options?: { clearLists?: boolean },
   ): Promise<WorkspaceProfile>;
   reset?(): void;
 }
@@ -52,9 +53,10 @@ export const memoryProfileStore: ProfileStore = {
   async merge(
     workspaceId: string,
     patch: WorkspaceProfilePatch,
+    options?: { clearLists?: boolean },
   ): Promise<WorkspaceProfile> {
     const current = memoryProfiles.get(workspaceId) ?? emptyProfile();
-    const cleaned = cleanProfilePatch(patch);
+    const cleaned = cleanProfilePatch(patch, options);
     const next: WorkspaceProfile = {
       ...current,
       ...cleaned,
@@ -104,8 +106,9 @@ const neonProfileStore: ProfileStore = {
   async merge(
     workspaceId: string,
     patch: WorkspaceProfilePatch,
+    options?: { clearLists?: boolean },
   ): Promise<WorkspaceProfile> {
-    const cleaned = cleanProfilePatch(patch);
+    const cleaned = cleanProfilePatch(patch, options);
     const updatedAt = new Date();
     const fields = { ...cleaned, updatedAt };
     const [row] = await getDb()

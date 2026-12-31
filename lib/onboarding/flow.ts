@@ -18,7 +18,10 @@ const competitorUrl = text(300).transform((value) => (value ? normalizeWebsite(v
   .refine((value) => value === "" || isPublicHttpUrl(value), "Use a public web address");
 
 export const answerSchema = z.discriminatedUnion("step", [
-  z.strictObject({ step: z.literal("website"), website }),
+  // No website means "I do not have one".
+  z.strictObject({ step: z.literal("website"), website: website.optional() }),
+  // Leave the questions and go to the workspace. Everything can still be answered under Edit profile.
+  z.strictObject({ step: z.literal("later") }),
   z.strictObject({
     step: z.literal("confirm"),
     product: required(600),
@@ -59,15 +62,17 @@ const AHEAD: readonly OnboardingStep[] = ["goal", "places"];
 export function applyAnswer(state: OnboardingState, input: unknown, now: Date = new Date()): OnboardingState {
   const parsed = answerSchema.safeParse(input);
   if (!parsed.success) throw new OnboardingError("invalid");
-  if (state.completedAt) throw new OnboardingError("completed");
   const answer = parsed.data;
+  // Search Console has its own page once onboarding is over.
+  if (state.completedAt && (answer.step === "search_console" || answer.step === "later")) throw new OnboardingError("completed");
+  if (answer.step === "later") return { ...state, step: "done", completedAt: now.toISOString() };
   const reachable = indexOf(answer.step) <= indexOf(state.step) || (state.step === "confirm" && AHEAD.includes(answer.step));
   if (!reachable) throw new OnboardingError("out_of_order");
 
   const next: OnboardingState = { ...state, answers: { ...state.answers } };
   const answers = next.answers;
   if (answer.step === "website") {
-    if (answers.website && answers.website !== answer.website) {
+    if (!state.completedAt && state.step !== "website" && answers.website !== answer.website) {
       // A different site makes the draft and the confirmation stale.
       delete answers.confirmed;
       Object.assign(next, { step: "confirm", researchStatus: "idle", research: null });

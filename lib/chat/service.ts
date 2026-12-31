@@ -12,6 +12,7 @@ import {
 import { z } from "zod";
 import { neonChatModel } from "@/lib/ai/neon-gateway";
 import type { SeoRouterDeps } from "@/lib/dataforseo/router";
+import { getOnboarding } from "@/lib/onboarding/store";
 import { authorizeWorkspace } from "@/lib/workspace/access";
 import type { AiCheckDeps } from "./ai-check";
 import type { SeoApprovalDeps } from "./approval";
@@ -86,6 +87,7 @@ export type HandleChatRequestDeps = {
   routerDeps?: SeoRouterDeps;
   approvalDeps?: SeoApprovalDeps;
   aiCheckDeps?: AiCheckDeps;
+  getOnboarding?: typeof getOnboarding;
   stream?: ChatStream;
 };
 
@@ -186,7 +188,10 @@ export async function handleChatRequest(
       deps.approvalStore ??
       deps.approvalDeps?.approvalStore ??
       getApprovalStore();
-    const profile = await profileStore.get(workspace);
+    const [profile, onboarding] = await Promise.all([
+      profileStore.get(workspace),
+      (deps.getOnboarding ?? getOnboarding)(workspace),
+    ]);
     const postedMessages = messages as UIMessage[];
     const storedMessages = await messageStore.list(
       workspace,
@@ -271,6 +276,7 @@ export async function handleChatRequest(
     const system = buildChatSystemPrompt({
       lane,
       profile,
+      offLimits: onboarding?.answers.offLimits,
       hasPendingApproval: pending !== null && !pendingAnswered,
       ...(pending ? { pendingApprovalKind: approvalKind(pending.input) } : {}),
     });

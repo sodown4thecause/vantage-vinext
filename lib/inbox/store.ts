@@ -1,5 +1,6 @@
 import { sql, type SQL } from "drizzle-orm";
 
+import { canonicalUrl } from "@/lib/collectors/firecrawl-forum-sweep";
 import { getDb } from "@/lib/db/client";
 import {
   decodeCursor, emptyCounts, encodeCursor, inboxQuerySchema,
@@ -103,7 +104,7 @@ export async function listInbox(
   const status = sql.raw(STATUS_WHERE[query.status]);
   const where = [status];
   if (query.platform) where.push(sql`platform = ${query.platform}`);
-  if (match.url) where.push(sql`url = ${match.url}`);
+  if (match.url) where.push(sql`url in (${match.url}, ${canonicalUrl(match.url) ?? match.url})`);
   if (match.threadId) where.push(sql`thread_id = ${match.threadId}::uuid`);
   if (match.postedAfter) where.push(sql`posted_at >= ${match.postedAfter}::timestamptz`);
   if (cursor) {

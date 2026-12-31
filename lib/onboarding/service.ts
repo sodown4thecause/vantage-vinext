@@ -1,11 +1,12 @@
 /** What an answer or a research run does. Routes authorize, then call these. */
+import { isProfileComplete, type WorkspaceProfile } from "@/lib/chat/profile";
 import { getProfileStore, type ProfileStore } from "@/lib/chat/profile-store";
 import { getGscService, type GscService } from "@/lib/integrations/google-search-console/service";
 import { ingestEvidence, retireEvidence, type IngestDoc } from "@/lib/rag/ingest";
 import { applyAnswer, initialState, OnboardingError } from "./flow";
 import { researchCompany, ResearchError } from "./research";
 import { getOnboardingStore, toState, type OnboardingStore } from "./store";
-import type { OnboardingState } from "./types";
+import type { ConfirmedProfile, OnboardingState } from "./types";
 
 export type OnboardingDeps = {
   store?: OnboardingStore;
@@ -17,9 +18,33 @@ export type OnboardingDeps = {
   now?: () => Date;
 };
 
+/** The saved profile as the chat edits it. The profile wins; only onboarding holds the extra detail. */
+function confirmedFrom(profile: WorkspaceProfile, saved?: ConfirmedProfile): ConfirmedProfile {
+  return {
+    product: profile.product!, audience: profile.audience!,
+    category: saved?.category ?? "", positioning: saved?.positioning ?? "",
+    competitors: profile.competitors.map((name) => saved?.competitors.find((item) => item.name === name) ?? { name, url: "", difference: "" }),
+    topics: profile.topics, communities: profile.communities,
+  };
+}
+
 export async function readOnboarding(workspaceId: string, deps: OnboardingDeps = {}): Promise<OnboardingState> {
   const record = await (deps.store ?? getOnboardingStore()).get(workspaceId);
-  return record ? toState(record, deps.now?.()) : initialState();
+  if (record && !record.completedAt) return toState(record, deps.now?.());
+  const state = record ? toState(record, deps.now?.()) : initialState();
+  const profile = await (deps.profiles ?? getProfileStore()).get(workspaceId);
+  if (!profile || !isProfileComplete(profile)) return state;
+  // A profile from before onboarding existed is finished, and can be edited like any other.
+  return {
+    ...state,
+    step: "done",
+    completedAt: state.completedAt ?? profile.updatedAt ?? (deps.now?.() ?? new Date()).toISOString(),
+    answers: {
+      ...state.answers,
+      ...(profile.website ? { website: profile.website } : {}),
+      confirmed: confirmedFrom(profile, state.answers.confirmed),
+    },
+  };
 }
 
 /** Evidence is a copy for retrieval: losing it must not lose the founder's answer. */
@@ -85,7 +110,11 @@ export async function submitAnswer(
       communities: confirmed.communities,
       topics: confirmed.topics,
       website: next.answers.website,
-    });
+    }, { clearLists: true });
+  }
+  // Before the end, a new website is saved with the profile it leads to.
+  if (step === "website" && next.completedAt && next.answers.website) {
+    await (deps.profiles ?? getProfileStore()).merge(workspaceId, { website: next.answers.website });
   }
 
   const websiteChanged = Boolean(state.answers.website) && state.answers.website !== next.answers.website;

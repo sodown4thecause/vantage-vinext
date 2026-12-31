@@ -155,3 +155,36 @@ describe("onboarding routes", () => {
     expect(read.headers.get("cache-control")).toBe("no-store");
   });
 });
+
+describe("editing a profile", () => {
+  it("clears lists the founder emptied", async () => {
+    await submitAnswer(WS, "u1", site);
+    await submitAnswer(WS, "u1", confirm);
+    await submitAnswer(WS, "u1", { ...confirm, competitors: [], topics: [], communities: [] });
+    expect(await memoryProfileStore.get(WS)).toMatchObject({ product: "Acme finds threads", competitors: [], topics: [], communities: [] });
+  });
+
+  it("opens an older profile that never went through onboarding, ready to edit", async () => {
+    await memoryProfileStore.merge(WS, { product: "Old product", audience: "Old buyer", competitors: ["Rival"], website: "https://old.dev/" });
+    const state = await readOnboarding(WS);
+    expect(state).toMatchObject({ step: "done", answers: { website: "https://old.dev/", confirmed: { product: "Old product", competitors: [{ name: "Rival" }] } } });
+    await submitAnswer(WS, "u1", { step: "proof", proof: "40 interviews" });
+    vi.stubEnv("VANTAGE_ONBOARDING", "on");
+    expect(await onboardingGate(WS)).toBeNull();
+    expect((await readOnboarding(WS)).answers.proof).toBe("40 interviews");
+  });
+
+  it("shows what the chat filled in later, so saving does not wipe it", async () => {
+    await submitAnswer(WS, "u1", site);
+    await submitAnswer(WS, "u1", { step: "later" });
+    expect(await onboardingGate(WS)).toBeNull();
+    await memoryProfileStore.merge(WS, { product: "p", audience: "a", competitors: ["Filled"] });
+    expect((await readOnboarding(WS)).answers.confirmed?.competitors).toEqual([{ name: "Filled", url: "", difference: "" }]);
+  });
+
+  it("saves a website changed after the end to the profile", async () => {
+    await memoryProfileStore.merge(WS, { product: "p", audience: "a", website: "https://old.dev/" });
+    await submitAnswer(WS, "u1", { step: "website", website: "new.dev" });
+    expect((await memoryProfileStore.get(WS))?.website).toBe("https://new.dev/");
+  });
+});

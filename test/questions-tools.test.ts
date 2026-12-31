@@ -43,7 +43,8 @@ describe("business_question and expert_guidance", () => {
     };
     const out = await run(await build({ guidance: async () => Array(20).fill(entry) }), "expert_guidance", { query: "x" });
     expect(out.guidance.length).toBeLessThanOrEqual(4);
-    expect(out.guidance[0].sources.length).toBeLessThanOrEqual(3);
+    expect(out.guidance.length).toBeGreaterThan(0);
+    expect(out.guidance[0].sources.length).toBeLessThanOrEqual(8);
     expect(JSON.stringify(out)).not.toContain("javascript:");
     expect(JSON.stringify(out).length).toBeLessThan(8000);
     const none = await run(await build({ guidance: async () => [] }), "expert_guidance", {});

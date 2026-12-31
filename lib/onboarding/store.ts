@@ -177,6 +177,8 @@ export async function onboardingGate(workspaceId: string): Promise<OnboardingSta
     if (memoryBackend() && process.env.VANTAGE_ONBOARDING !== "on") return null;
     if (isProfileComplete(await getProfileStore().get(workspaceId))) return null;
     if ((await getMessageStore().list(workspaceId, 1)).length > 0) return null;
+    // Scanning already works here, so do not put questions in front of it.
+    if (!memoryBackend() && (await unlessMissing(false, () => hasRow(threads, workspaceId)))) return null;
     return initialState();
   } catch (error) {
     if (!isMissingRelation(error)) {

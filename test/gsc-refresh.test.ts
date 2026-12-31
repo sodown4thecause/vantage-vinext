@@ -10,9 +10,9 @@ const WS = "11111111-1111-4111-8111-111111111111";
 const now = () => new Date("2026-12-31T12:00:00Z");
 
 describe("refreshSearchConsole", () => {
-  const refresh = async (newest: string | null) => {
+  const refresh = async (newest: string | null, site: string | null = "sc-domain:acme.dev") => {
     const sync = vi.fn(async () => ({ ok: true as const, rows: 1, snapshotsSaved: true }));
-    await refreshSearchConsole(WS, "u", { newest: async () => newest, sync, now });
+    await refreshSearchConsole(WS, "u", { selected: async () => site, newest: async () => newest, sync, now });
     return sync;
   };
 
@@ -20,13 +20,17 @@ describe("refreshSearchConsole", () => {
     expect(await refresh("2026-12-21")).toHaveBeenCalledWith(WS, "u");
   });
 
-  it("does nothing while they are recent, or when nothing was ever stored", async () => {
+  it("copies them when a property is chosen and nothing is stored for it", async () => {
+    expect(await refresh(null)).toHaveBeenCalledWith(WS, "u");
+  });
+
+  it("does nothing while they are recent, or when no property is chosen", async () => {
     expect(await refresh("2026-12-22")).not.toHaveBeenCalled();
-    expect(await refresh(null)).not.toHaveBeenCalled();
+    expect(await refresh(null, null)).not.toHaveBeenCalled();
   });
 
   it("never throws", async () => {
-    await expect(refreshSearchConsole(WS, "u", { newest: async () => { throw new Error("down"); }, now })).resolves.toBeUndefined();
+    await expect(refreshSearchConsole(WS, "u", { selected: async () => "s", newest: async () => { throw new Error("down"); }, now })).resolves.toBeUndefined();
   });
 });
 

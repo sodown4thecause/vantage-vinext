@@ -60,6 +60,8 @@ export const LABELS = {
   useProperty: "Use this property",
   lookUp: "Look up my site",
   open: "Open your workspace",
+  noWebsite: "I do not have one yet",
+  later: "Do this later",
 };
 
 export const NOTES = {
@@ -87,11 +89,12 @@ export type Turn = { step: OnboardingStep; ask: string; answer: string };
 export function transcript(state: OnboardingState): Turn[] {
   const { answers } = state;
   const passed = (step: OnboardingStep) => ONBOARDING_STEPS.indexOf(step) < ONBOARDING_STEPS.indexOf(state.step);
+  const skipped = (step: OnboardingStep) => (passed(step) ? "Skipped" : undefined);
   const said: Partial<Record<OnboardingStep, string | undefined>> = {
-    website: answers.website,
-    confirm: answers.confirmed && `${answers.confirmed.product}\nBuyer: ${answers.confirmed.audience}`,
-    goal: answers.goal && GOAL_LABELS[answers.goal],
-    places: answers.places?.map((place) => PLACE_LABELS[place]).join(", "),
+    website: answers.website ?? skipped("website"),
+    confirm: !answers.confirmed ? skipped("confirm") : `${answers.confirmed.product}\nBuyer: ${answers.confirmed.audience}`,
+    goal: answers.goal ? GOAL_LABELS[answers.goal] : skipped("goal"),
+    places: answers.places?.map((place) => PLACE_LABELS[place]).join(", ") ?? skipped("places"),
     proof: passed("proof")
       ? [answers.proof, answers.offLimits && `Never claim: ${answers.offLimits}`].filter(Boolean).join("\n") || "Skipped"
       : undefined,

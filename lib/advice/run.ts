@@ -181,7 +181,7 @@ async function checkTopic(
 
     const claims = (await deps.store.claims(topic.key)).filter((claim) => sourceFor(claim.url));
     const next = resolve(claims, deps.day, topic);
-    const plan = planPublish(next, live, deps.day);
+    const plan = planPublish(next, live, deps.day, new Set(claims.map((claim) => claim.id)));
     // New evidence that was read has already been weighed; an unchanged position is looked at again soon.
     const reviewBy = addDays(deps.day, disputed && plan === "extend" ? DISPUTED_REVIEW_DAYS : topic.reviewDays);
     if (plan === "expire") await deps.store.expire(live!.id);

@@ -68,7 +68,7 @@ describe("inbox query", () => {
     const fake = fakeRunner([]);
     await listInbox(WS, query({ status: "all" }), fake.run, { url: "https://x.com/dev/status/1", postedAfter: "2026-12-24T12:00:00.000Z" });
     const page = fake.seen.find(q => !q.sql.includes("group by"))!;
-    expect(page.sql).toMatch(/ url = \$\d+/);
+    expect(page.sql).toMatch(/ url in \(\$\d+/);
     expect(page.sql).toMatch(/posted_at >= \$\d+::timestamptz/);
     expect(page.params).toContain("https://x.com/dev/status/1");
   });
@@ -189,4 +189,12 @@ describeWithDb("inbox across scans", () => {
     expect(theirs.items).toEqual([]);
     expect(Object.values(theirs.counts).every(n => n === 0)).toBe(true);
   }, 30_000);
+});
+
+describe("pasted links", () => {
+  it("finds a Reddit thread by any of its links", async () => {
+    const fake = fakeRunner([]);
+    await listInbox(WS, query({ status: "all" }), fake.run, { url: "https://old.reddit.com/r/SaaS/comments/AbC1/how_to/?utm_source=share" });
+    expect(fake.seen.find(q => !q.sql.includes("group by"))!.params).toContain("https://www.reddit.com/comments/abc1/");
+  });
 });

@@ -28,7 +28,7 @@ describe("onboarding flow", () => {
     expect(state.completedAt).toBe(NOW.toISOString());
     expect(state.answers).toMatchObject({ website: "https://acme.dev/", goal: "first_users", places: ["reddit", "x"], minutesPerDay: 20, valuePerVisitUsd: 2.5, searchConsole: "skipped" });
     expect(state.answers.confirmed?.competitors[0]?.url).toBe("https://rival.com/");
-    expect(code(() => applyAnswer(state, { step: "goal", goal: "reply_faster" }))).toBe("completed");
+    expect(code(() => applyAnswer(state, { step: "search_console", searchConsole: "connected" }))).toBe("completed");
   });
 
   it("validates each step and refuses private or local websites", () => {
@@ -80,5 +80,29 @@ describe("onboarding flow", () => {
     const state = JSON.parse(JSON.stringify(run(toProof))) as OnboardingState;
     expect(transcript(state).map((turn) => turn.step)).toEqual(["website", "confirm", "goal", "places"]);
     expect(currentQuestion(state)).toBe("proof");
+  });
+});
+
+describe("leaving and coming back", () => {
+  const finished = () => run([...toProof, { step: "proof" }, { step: "search_console", searchConsole: "skipped" }, { step: "capacity" }]);
+
+  it("works without a website", () => {
+    const state = run([{ step: "website" }]);
+    expect([state.step, state.answers.website, currentQuestion(state)]).toEqual(["confirm", undefined, "confirm"]);
+    expect(run([confirm], state).step).toBe("goal");
+    expect(transcript(state)[0]).toMatchObject({ step: "website", answer: "Skipped" });
+  });
+
+  it("can be finished later from any step", () => {
+    const state = run([toProof[0], { step: "later" }]);
+    expect([state.step, state.completedAt]).toEqual(["done", NOW.toISOString()]);
+  });
+
+  it("edits answers after the end without starting again", () => {
+    const later = new Date("2027-02-01T00:00:00.000Z");
+    let state = applyAnswer(finished(), { step: "proof", proof: "40 interviews", offLimits: "Revenue" }, later);
+    state = applyAnswer(state, { step: "capacity", valuePerVisitUsd: 3 }, later);
+    state = applyAnswer(state, { step: "website", website: "other.dev" }, later);
+    expect(state).toMatchObject({ step: "done", completedAt: NOW.toISOString(), answers: { proof: "40 interviews", offLimits: "Revenue", valuePerVisitUsd: 3, website: "https://other.dev/", confirmed: { audience: "Founders" } } });
   });
 });

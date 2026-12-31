@@ -152,3 +152,23 @@ describe("syncSearchConsole", () => {
     expect(await syncSearchConsole(DEV, "dev-user", { gsc: failing, ingest })).toEqual({ ok: false });
   });
 });
+
+describe("credentials are missing", () => {
+  it("sends a browser back to the page it came from", async () => {
+    vi.stubEnv("GOOGLE_OAUTH_CLIENT_ID", "");
+    const { GET } = await import("@/app/api/integrations/google-search-console/connect/route");
+    const go = (accept: string) => GET(new Request(`${api}/connect?workspaceId=${DEV}&returnTo=onboarding`, { headers: { accept } }));
+    const page = await go("text/html,application/xhtml+xml");
+    expect(page.status).toBe(302);
+    expect(page.headers.get("location")).toBe(`/workspace?workspaceId=${DEV}&gsc_error=not_configured`);
+    expect((await go("application/json")).status).toBe(503);
+  });
+});
+
+describe("the row limit", () => {
+  it("asks Google for enough rows and passes the limit on", async () => {
+    const performance = vi.fn(async (_w: string, _u: string, input: { startDate: string; endDate: string }) => ({ siteUrl: "s", dimensions: ["query", "page"] as never, rowCount: 0, rows: [], ...input }));
+    await syncSearchConsole(DEV, "u", { gsc: { performance } as never, snapshots: async () => {}, ingest: async () => ({}) as never, now: () => NOW });
+    expect(performance.mock.calls[0]![3 as never]).toEqual({ rowLimit: 5000 });
+  });
+});

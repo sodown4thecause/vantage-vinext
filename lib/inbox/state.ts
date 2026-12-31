@@ -33,7 +33,7 @@ export async function saveChoice({ workspaceId, tab, item, choice, fetchImpl = f
   const after: Decision = {
     action: choice.action,
     skipReason: choice.action === "skip" ? choice.skipReason : null,
-    replyText: choice.action === "edit" ? choice.replyText.trim() : null,
+    replyText: choice.action === "edit" ? choice.replyText.trim() : item.replyText,
   };
   const apply = (decision: Decision) => update((list) => setDecision(list, tab, item.threadId, decision));
   apply(after);

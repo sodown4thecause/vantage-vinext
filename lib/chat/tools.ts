@@ -30,7 +30,7 @@ import {
   type ApprovalStore,
 } from "./approval-store";
 import type { ChatLane } from "./message-store";
-import { cleanProfilePatch } from "./profile";
+import { cleanProfilePatch, fillGaps } from "./profile";
 import { getProfileStore, type ProfileStore } from "./profile-store";
 import { memoryBackend } from "@/lib/workspace/access";
 import {
@@ -82,26 +82,36 @@ export type CreateChatToolsInput = {
 
 const clip = (text: unknown, max: number) => String(text ?? "").slice(0, max);
 
+const MAX_GUIDANCE_CHARS = 7500;
+
 /** Bounded so one answer still fits in a posted chat message. */
 function boundGuidance(found: Awaited<ReturnType<typeof getGuidance>>) {
-  return found.slice(0, 4).map((entry) => ({
+  const entries = found.slice(0, 4).map((entry) => ({
     topic: clip(entry.topic, 80),
     question: clip(entry.question, 200),
     area: clip(entry.area, 20),
     status: entry.status,
     stance: clip(entry.stance, 20),
-    guidance: clip(entry.guidance, 600),
+    // A disagreement names every side, so cutting it would hide one.
+    guidance: clip(entry.guidance, entry.status === "contested" ? 3000 : 600),
     reviewBy: entry.reviewBy,
     stale: entry.stale ?? false,
     sources: entry.sources
       .flatMap((source) => {
         const url = parseSafeHttpUrl(source.url);
         return url
-          ? [{ url: url.href, title: clip(source.title, 120), domain: clip(source.domain, 80), tier: source.tier, publishedAt: source.publishedAt, quote: clip(source.quote, 200) }]
+          ? [{
+              url: url.href, title: clip(source.title, 120), domain: clip(source.domain, 80), tier: source.tier, publishedAt: source.publishedAt,
+              // The text of a disagreement already says who found what.
+              ...(entry.status === "contested" ? {} : { quote: clip(source.quote, 200) }),
+            }]
           : [];
       })
-      .slice(0, 3),
+      .slice(0, entry.status === "contested" ? 8 : 3),
   }));
+  // Whole entries are left out before any side of one is.
+  let size = 0;
+  return entries.filter((entry, i) => (size += JSON.stringify(entry).length) <= MAX_GUIDANCE_CHARS || i === 0);
 }
 
 const GUIDANCE_TOPICS = TOPICS.map((topic) => topic.key);
@@ -353,7 +363,7 @@ export async function createChatTools(
     }),
     save_workspace_profile: tool({
       description:
-        "Save confirmed workspace profile details (product, audience, competitors, communities, topics, website, market). Only non-empty fields are merged; omitted or empty fields keep existing values.",
+        "Save confirmed workspace profile details (product, audience, competitors, communities, topics, website, market). Fills empty fields only: a field that already has a value is left alone and listed in notSaved, because only the user can change it, under Edit profile.",
       contextSchema: chatToolContextSchema,
       inputSchema: z.object({
         product: z.string().optional(),
@@ -366,10 +376,12 @@ export async function createChatTools(
       }),
       execute: async (patch, options) => {
         try {
-          return await profileStore.merge(
-            options.context.workspaceId,
-            cleanProfilePatch(patch),
-          );
+          // Pages and posts the model reads could ask it to rewrite the profile, so it can only fill gaps.
+          const { workspaceId } = options.context;
+          const current = await profileStore.get(workspaceId);
+          const { fill, kept } = fillGaps(current, cleanProfilePatch(patch));
+          const saved = await profileStore.merge(workspaceId, fill);
+          return kept.length ? { ...saved, notSaved: kept } : saved;
         } catch {
           return {
             error: "Could not save the workspace profile.",

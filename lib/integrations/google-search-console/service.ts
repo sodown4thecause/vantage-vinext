@@ -84,6 +84,7 @@ export type GscService = {
     workspaceId: string,
     userId: string,
     input: GscPerformanceInput,
+    options?: { rowLimit?: number },
   ): Promise<GscPerformanceResult>;
 };
 
@@ -275,7 +276,7 @@ export function createGscService(deps: GscServiceDeps = {}): GscService {
       };
     },
 
-    async performance(workspaceId, userId, input) {
+    async performance(workspaceId, userId, input, options = {}) {
       const normalized = normalizeGscPerformanceInput(input);
       const connection = await loadConnection(workspaceId, userId);
       const siteUrl = normalized.siteUrl ?? connection.selectedSiteUrl;
@@ -297,7 +298,7 @@ export function createGscService(deps: GscServiceDeps = {}): GscService {
         startDate: normalized.startDate,
         endDate: normalized.endDate,
         dimensions: normalized.dimensions,
-        rowLimit: 1000,
+        rowLimit: options.rowLimit ?? 1000,
         fetchImpl,
       });
       return {

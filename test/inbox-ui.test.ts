@@ -47,7 +47,7 @@ describe("decisions", () => {
     const { ok, current, seen } = await run(fetchImpl);
     expect(ok).toBe(true);
     expect(seen[0]).toBe("skip");
-    expect(current.items[0]).toMatchObject({ action: "skip", skipReason: "already-answered", replyText: null });
+    expect(current.items[0]).toMatchObject({ action: "skip", skipReason: "already-answered", replyText: "Old." });
     const [url, init] = fetchImpl.mock.calls[0]! as unknown as [string, RequestInit];
     expect(url).toBe("/api/workspace/threads");
     expect(JSON.parse(String(init.body))).toEqual({
@@ -157,4 +157,18 @@ describe("navigation and page", () => {
     await expect(InboxPage({ searchParams: Promise.resolve({ workspaceId: "nope" }) })).rejects.toThrow("NEXT_REDIRECT");
     vi.unstubAllEnvs();
   }, 30_000); // the first page import is cold
+});
+
+describe("keyboard and screen readers", () => {
+  it("skips only with a button, not while moving through the reasons", () => {
+    const html = view();
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Skip<\/button>/);
+    expect(html).toContain("Choose a reason");
+  });
+
+  it("can turn the letter keys off, and lets the open post take focus", () => {
+    expect(view()).toContain("Turn keys off");
+    expect(view({ shortcuts: false })).toContain("Turn keys on");
+    expect(view()).toMatch(/aria-label="Open post"[^>]*tabindex="-1"|tabindex="-1"[^>]*aria-label="Open post"/i);
+  });
 });

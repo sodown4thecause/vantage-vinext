@@ -66,3 +66,15 @@ describe("getGuidance", () => {
     await expect(fail(new Error("down"))).rejects.toThrow("down");
   });
 });
+
+describe("a named topic", () => {
+  it("is returned even when the words of the question do not match it", async () => {
+    const t = db();
+    await getGuidance({ topics: ["llms-txt-citations"], query: "zebra" }, { execute: t.execute, now });
+    expect(t.rendered().sql).toContain("ts_rank");
+    expect(t.rendered().sql).not.toContain("@@");
+    const open = db();
+    await getGuidance({ query: "zebra" }, { execute: open.execute, now });
+    expect(open.rendered().sql).toContain("@@");
+  });
+});

@@ -67,7 +67,7 @@ type SetupKey = "scan" | "ai_check" | "proof" | "search_console";
 const SETUP: Record<SetupKey, Candidate & { missing: (data: DataAvailability) => boolean }> = {
   scan: { ...ask("setup_scan", "listening", "Find my first threads", () => "How do I run my first scan for threads worth answering?", "No threads have been picked yet."), missing: (d) => !d.threads },
   ai_check: { ...ask("setup_ai_check", "geo", "Check what AI says", (n) => `Run an AI answer check for ${n.product}.`, "No AI answer check has run yet.", { question: "ai_presence" }), missing: (d) => !d.aiAnswerChecks },
-  proof: { ...ask("setup_proof", "content", "Add my proof", () => "Help me write down the proof I can stand behind.", "Proof makes replies and articles worth citing.", { question: "original_data" }), missing: (d) => !d.proof },
+  proof: { ...ask("setup_proof", "content", "Add my proof", () => "What proof would make my replies worth citing, and where do I add it?", "Proof makes replies and articles worth citing.", { question: "original_data" }), missing: (d) => !d.proof },
   search_console: { ...ask("setup_search_console", "seo", "Connect Search Console", () => "How do I connect Search Console, and what will it show me?", "Search questions need your own data.", { question: "overview_exposure" }), missing: (d) => !d.searchConsole },
 };
 const SETUP_ORDER: Record<Goal | "none", SetupKey[]> = {

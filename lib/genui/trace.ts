@@ -2,17 +2,27 @@
  * Number tracing: which figures in a visual appear in the same message's tool
  * results. Pure and total: bad input gives fewer source numbers, never a throw.
  */
-export type SourceNumber = { value: number; estimate: boolean; percentOnly?: boolean };
+export type SourceNumber = {
+  value: number;
+  estimate: boolean;
+  percentOnly?: boolean;
+  /** Written by someone else: a post, a cited page or an AI answer. Not a measurement of this workspace. */
+  external?: boolean;
+};
 export type TraceIndex = SourceNumber[];
 /** A figure shown to the reader. step is the size of its last written digit. */
 export type Claim = { value: number; step: number; percent: boolean; anySign?: boolean };
-export type TraceStatus = "traced" | "estimate" | "untraced";
+export type TraceStatus = "traced" | "estimate" | "quoted" | "untraced";
 
 const MAX_SOURCES = 5000;
 const MAX_DEPTH = 12;
 const SKIP_KEY = /(^id$|Id$|^urls?$|At$|^asOf$|[Dd]ate$|^reviewBy$|Hash$|Offset$|^ordinal$|^score$|^tier$)/;
 const NOISE = /\b[a-z][a-z0-9+.-]*:\/\/\S+|\b\d{4}-\d{2}-\d{2}(?:T[\d:.+Z-]*)?|\b[0-9a-f]{8}-[0-9a-f-]{27}\b|(?<=^|\s)\/\S+/gi;
 const NUMBER = /(?<![\p{L}\p{N}_.])(?<!\p{L}-)([-\u2212])?([$\u20ac\u00a3])?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(%| percent\b|[kKmMbB](?![\p{L}]))?/gu;
+/** A cell that opens with a figure, signed or approximate. */
+const LEADING_FIGURE = /^\s*(?:(?:about|around|roughly|approximately|approx\.?|nearly|almost|over|under|up to|at least)\s+)?[~\u2248\u00b1<>\u2264\u2265+\-\u2212]?\s*[$\u20ac\u00a3]?\d/i;
+/** Everything these tools return was written by other people. */
+const EXTERNAL_TOOLS = new Set(["inbox_threads", "expert_guidance"]);
 const SCALE: Record<string, number> = { k: 1e3, m: 1e6, b: 1e9 };
 
 const decimalsOf = (value: number) => {
@@ -47,14 +57,17 @@ export function claimsFromText(text: unknown, mode: "all" | "marked"): Claim[] {
 export function claimsFromCell(cell: unknown): Claim[] {
   if (typeof cell === "number") return Number.isFinite(cell) ? [claimFromNumber(cell, false)] : [];
   if (typeof cell !== "string") return [];
-  return claimsFromText(cell, /^\s*[-\u2212]?[$\u20ac\u00a3]?\d/.test(cell) ? "all" : "marked");
+  return claimsFromText(cell, LEADING_FIGURE.test(cell) ? "all" : "marked");
 }
 
 export function collectToolNumbers(parts: unknown): TraceIndex {
   const found: TraceIndex = [];
   const seen = new Set<object>();
+  let external = false;
   const push = (value: number, estimate: boolean, percentOnly = false) => {
-    if (found.length < MAX_SOURCES && Number.isFinite(value)) found.push({ value, estimate, ...(percentOnly ? { percentOnly } : {}) });
+    if (found.length < MAX_SOURCES && Number.isFinite(value)) {
+      found.push({ value, estimate, ...(percentOnly ? { percentOnly } : {}), ...(external ? { external } : {}) });
+    }
   };
   /** The sum of a listed series or column, and each value's share of it. */
   const derive = (values: unknown[], estimate: boolean) => {
@@ -87,7 +100,11 @@ export function collectToolNumbers(parts: unknown): TraceIndex {
         const cells = rows.map((row) => row[i]);
         const columnGuess = guessed || /estimat/i.test(String(column));
         derive(cells, columnGuess);
+        const mine = external;
+        // What an AI engine wrote about the brand is a quote, not a measurement.
+        external ||= column === "Answer";
         for (const cell of cells) walk(cell, columnGuess, depth + 1);
+        external = mine;
       });
       return;
     }
@@ -95,9 +112,12 @@ export function collectToolNumbers(parts: unknown): TraceIndex {
   };
   try {
     for (const part of Array.isArray(parts) ? parts : []) {
-      const p = part as { type?: unknown; state?: unknown; output?: unknown } | null;
+      const p = part as { type?: unknown; toolName?: unknown; state?: unknown; output?: unknown } | null;
       if (typeof p?.type !== "string" || p.state !== "output-available") continue;
-      if (p.type === "dynamic-tool" || p.type.startsWith("tool-")) walk(p.output, false, 0);
+      const name = p.type === "dynamic-tool" ? String(p.toolName) : p.type.startsWith("tool-") ? p.type.slice(5) : null;
+      if (name === null) continue;
+      external = EXTERNAL_TOOLS.has(name);
+      walk(p.output, false, 0);
     }
   } catch {
     // A hostile output only means fewer traced numbers.
@@ -111,7 +131,7 @@ function matches(claim: Claim, source: SourceNumber): boolean {
   const actual = claim.anySign ? Math.abs(source.value) : source.value;
   if (shown === 0) return actual === 0;
   const candidates = [actual];
-  if (claim.percent && Math.abs(actual) <= 1) candidates.push(actual * 100);
+  if (claim.percent && Math.abs(actual) < 1) candidates.push(actual * 100);
   if (!claim.percent && Math.abs(shown) < 1) candidates.push(actual / 100);
   return candidates.some((candidate) => {
     const off = Math.abs(shown - candidate);
@@ -126,19 +146,14 @@ function matches(claim: Claim, source: SourceNumber): boolean {
 
 export function traceClaims(index: TraceIndex, claims: Claim[]): TraceStatus {
   let estimated = false;
+  let quoted = false;
   for (const claim of claims.slice(0, 500)) {
-    let found = false;
-    let measured = false;
-    for (const source of index) {
-      if (!matches(claim, source)) continue;
-      found = true;
-      if (!source.estimate) {
-        measured = true;
-        break;
-      }
-    }
-    if (!found) return "untraced";
-    estimated ||= !measured;
+    const found = index.filter((source) => matches(claim, source));
+    if (!found.length) return "untraced";
+    const own = found.filter((source) => !source.external);
+    quoted ||= !own.length;
+    // An equal measured number elsewhere does not turn an estimate into a measurement.
+    estimated ||= own.some((source) => source.estimate && !source.percentOnly) || (own.length > 0 && own.every((source) => source.estimate));
   }
-  return estimated ? "estimate" : "traced";
+  return quoted ? "quoted" : estimated ? "estimate" : "traced";
 }

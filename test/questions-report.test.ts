@@ -229,3 +229,29 @@ describe("other reports", () => {
     expect(result.gaps.map((g) => g.missing).join(" ")).toMatch(/six months/i);
   });
 });
+
+describe("Search Console limits", () => {
+  // One page alone fills the row limit, so Google cut the rest of the window off.
+  const cut = { ...full, gscPages: [{ ...(full.gscPages[0] as object), rows: 5000 }, ...full.gscPages.slice(1)] };
+
+  it("does not call a page dead when the window was cut off", async () => {
+    const kill = await report("kill_criteria", cut);
+    expect(JSON.stringify(kill)).not.toContain("/old/gone");
+    expect(kill.gaps.map((g) => g.missing).join(" ")).toMatch(/all .*rows/i);
+    expect(JSON.stringify((await report("kill_criteria")).tables)).toContain("/old/gone");
+    const decay = await report("content_decay", cut);
+    expect(JSON.stringify(decay.tables)).toContain("/blog/best");
+    expect(JSON.stringify(decay.tables)).not.toContain("/old/gone");
+    expect(decay.gaps.map((g) => g.missing).join(" ")).toMatch(/all .*rows/i);
+  });
+
+  it("reads the property the workspace selected", async () => {
+    const { deps, calls } = fakeDeps(full);
+    await getQuestionReport({ workspaceId: WS, question: "content_decay" }, deps);
+    expect(calls.find((call) => /limit 1$/m.test(call.text.trim()))!.text).toMatch(/selected_site_url/);
+  });
+
+  it("sends a missing visit value to the profile", async () => {
+    expect((await report("overview_exposure")).gaps).toContainEqual(expect.objectContaining({ action: "edit_profile" }));
+  });
+});

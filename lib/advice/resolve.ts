@@ -100,8 +100,12 @@ export type PublishPlan = "publish" | "extend" | "expire" | "keep";
  * A stance can only flip to a new verdict when the new evidence is settled:
  * anything less resolves to "contested" above, never to the other side.
  */
-export function planPublish(next: Resolution, live: LivePosition | null, today: string): PublishPlan {
-  if (next.outcome === "none") return live && isExpired(live.reviewBy, today) ? "expire" : "keep";
+export function planPublish(next: Resolution, live: LivePosition | null, today: string, held?: ReadonlySet<string>): PublishPlan {
+  if (next.outcome === "none") {
+    // Too thin to replace it, but it may not go on citing a claim that was removed.
+    const lost = held && live?.claimIds.some((id) => !held.has(id));
+    return live && (lost || isExpired(live.reviewBy, today)) ? "expire" : "keep";
+  }
   const ids = next.claims.map((claim) => claim.id).sort().join();
   return live && live.stance === next.stance && live.status === next.outcome && [...live.claimIds].sort().join() === ids
     ? "extend"

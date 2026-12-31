@@ -178,3 +178,11 @@ describe("guidance text", () => {
     expect(generate).not.toHaveBeenCalled();
   });
 });
+
+describe("a live position whose evidence is gone", () => {
+  const live = { id: "p", stance: "do" as const, status: "settled" as const, claimIds: ["a", "b"], reviewBy: "2027-02-01" };
+  it("expires at once instead of waiting for its review date", () => {
+    expect(planPublish({ outcome: "none" }, live, today, new Set(["a"]))).toBe("expire");
+    expect(planPublish({ outcome: "none" }, live, today, new Set(["a", "b"]))).toBe("keep");
+  });
+});

@@ -25,7 +25,7 @@ const DEFAULT_LIMIT = 5;
 const MAX_LIMIT = 20;
 const MAX_QUERY_WORDS = 20;
 
-/** Any word may match; ranking puts the closest questions first. */
+/** Any word may match, and named topics are only ranked by them; ranking puts the closest questions first. */
 function searchTerms(query: string | undefined): string {
   const words = query?.toLowerCase().match(/[\p{L}\p{N}]+(?:[.'-][\p{L}\p{N}]+)*/gu) ?? [];
   return words.slice(0, MAX_QUERY_WORDS).join(" or ");
@@ -62,7 +62,7 @@ export async function getGuidance(
           join (values ${questions}) as t(topic, question) on t.topic = p.topic
          where p.superseded_at is null
            and p.review_by >= ${addDays(today, -GRACE_DAYS)}::date
-           ${terms ? sql`and ${document} @@ ${tsquery}` : sql``}
+           ${terms && !input.topics ? sql`and ${document} @@ ${tsquery}` : sql``}
          order by rank desc, p.created_at desc
          limit ${limit}
       ) p

@@ -27,6 +27,7 @@ export function Section({ title, children }: { title: string; children: ReactNod
   return (
     <section className="flex min-w-0 flex-col gap-3">
       <h3 className="break-words text-sm font-semibold text-neutral-100">{clip(title, 120)}</h3>
+      <TraceBadge claims={marked(title)} />
       {children}
     </section>
   );
@@ -105,7 +106,7 @@ export function SourceList({ sources }: PropsOf<"SourceList">) {
         </ul>
       )}
       {sources.length > shown.length ? <p className="mt-2 text-xs text-neutral-500">{sources.length - shown.length} more not shown.</p> : null}
-      <TraceBadge claims={shown.map((source) => claimFromNumber(source.count, false))} />
+      <TraceBadge claims={shown.flatMap((source) => [claimFromNumber(source.count, false), ...marked(source.domain)])} />
     </Frame>
   );
 }
@@ -156,12 +157,13 @@ export function Callout({ tone, title, text }: PropsOf<"Callout">) {
 
 type Action = PropsOf<"DataGap">["action"];
 /** Fixed destinations and fixed prompts: nothing the model writes is used. */
-const GAP_BUTTONS: Record<Exclude<Action, "none">, { label: string; path?: string; prompt?: string }> = {
+const GAP_BUTTONS: Record<Exclude<Action, "none">, { label: string; path?: string; query?: string; prompt?: string }> = {
   connect_search_console: { label: "Connect Search Console", path: "/workspace/seo/google-search-console" },
   run_scan: { label: "Go to scans", path: "/workspace" },
   record_outcomes: { label: "Go to my threads", path: "/workspace" },
   run_ai_check: { label: "Check what AI says", prompt: "Run an AI answer check." },
-  add_proof: { label: "Add my proof", prompt: "Help me write down the proof I can stand behind." },
+  add_proof: { label: "Add my proof", path: "/workspace", query: "&profile=1" },
+  edit_profile: { label: "Edit my profile", path: "/workspace", query: "&profile=1" },
 };
 const BUTTON = "mt-2 inline-block rounded-full bg-orange-400 px-3 py-1.5 text-xs font-medium text-neutral-950 hover:bg-orange-300 disabled:opacity-50";
 
@@ -172,7 +174,8 @@ export function DataGap({ missing, fix, action }: PropsOf<"DataGap">) {
     <div className="min-w-0 rounded-xl border border-dashed border-white/20 p-3">
       <p className="break-words text-sm font-medium text-neutral-100">Missing: {clip(missing, 200)}</p>
       <p className="break-words text-sm text-neutral-400">{clip(fix)}</p>
-      {button?.path ? <a className={BUTTON} href={`${button.path}?workspaceId=${encodeURIComponent(workspaceId)}`}>{button.label}</a> : null}
+      <TraceBadge claims={marked(missing, fix)} />
+      {button?.path ? <a className={BUTTON} href={`${button.path}?workspaceId=${encodeURIComponent(workspaceId)}${button.query ?? ""}`}>{button.label}</a> : null}
       {button?.prompt ? (
         <button type="button" className={BUTTON} disabled={busy} onClick={() => onPrompt?.(button.prompt!)}>{button.label}</button>
       ) : null}

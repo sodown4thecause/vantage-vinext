@@ -1,15 +1,16 @@
 /**
  * Copies a workspace's own Search Console numbers into gsc_query_snapshots (the
  * input of functions/gscopportunities.ts) and writes a short summary into
- * evidence. Two API calls, free of charge, at most 1,000 rows per window.
+ * evidence. Two API calls, free of charge, at most SYNC_ROW_LIMIT rows per window.
  */
-import { eq, max, sql } from "drizzle-orm";
+import { and, eq, max, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { gscQuerySnapshots } from "@/lib/db/schema";
 import { ingestEvidence } from "@/lib/rag/ingest";
 import { previousWindow } from "@/lib/seo/gsc-opportunities";
 import { memoryBackend } from "@/lib/workspace/access";
+import { getGscConnectionStore } from "./connections";
 import { getGscService, type GscService } from "./service";
 
 const DAY_MS = 86_400_000;
@@ -20,6 +21,8 @@ const SUMMARY_TTL_DAYS = 8;
 /** Refresh once the stored window ends this many days before the newest complete day. */
 const STALE_DAYS = 7;
 const INSERT_BATCH = 500;
+/** Rows come by clicks, so a full window has lost its quietest pages. Readers must say so. */
+export const SYNC_ROW_LIMIT = 5_000;
 const TOP = 10;
 
 export type SnapshotRow = typeof gscQuerySnapshots.$inferInsert;
@@ -76,6 +79,8 @@ function summarise(site: string, current: SnapshotRow[], previous: SnapshotRow[]
     .map(([name, value]) => `- ${oneLine(name)}: ${value.clicks} clicks, ${value.impressions} impressions`);
   const now = totals(current, "page");
   const drops = [...totals(previous, "page")]
+    // Absent from a cut-off window is unknown, not zero.
+    .filter(([page]) => current.length < SYNC_ROW_LIMIT || now.has(page))
     .map(([page, value]) => ({ page, lost: value.clicks - (now.get(page)?.clicks ?? 0) }))
     .filter((entry) => entry.lost > 0)
     .sort((a, b) => b.lost - a.lost)
@@ -104,7 +109,7 @@ export async function syncSearchConsole(workspaceId: string, userId: string, dep
     const fetchWindow = async (window: { start: string; end: string }) => {
       const result = await gsc.performance(workspaceId, userId, {
         startDate: window.start, endDate: window.end, dimensions: ["query", "page"],
-      });
+      }, { rowLimit: SYNC_ROW_LIMIT });
       site = result.siteUrl;
       return result.rows.flatMap((row): SnapshotRow[] => {
         const [query, page] = row.keys;
@@ -139,27 +144,36 @@ export async function syncSearchConsole(workspaceId: string, userId: string, dep
   }
 }
 
-async function newestSnapshotDay(workspaceId: string): Promise<string | null> {
+const selectedSite = async (workspaceId: string, userId: string) =>
+  (await getGscConnectionStore().get(workspaceId, userId))?.selectedSiteUrl ?? null;
+
+async function newestSnapshotDay(workspaceId: string, siteUrl: string): Promise<string | null> {
   if (memoryBackend()) return null;
   const [row] = await getDb().select({ day: max(gscQuerySnapshots.dayEnd) }).from(gscQuerySnapshots)
-    .where(eq(gscQuerySnapshots.workspaceId, workspaceId));
+    .where(and(eq(gscQuerySnapshots.workspaceId, workspaceId), eq(gscQuerySnapshots.siteUrl, siteUrl)));
   return row?.day ?? null;
 }
 
 /**
- * Brings week-old numbers up to date before they are read. Run on demand, so the
+ * Brings the chosen property's numbers up to date before they are read, when
+ * none are stored or they are a week old. Run on demand, so the
  * Google token key stays in the app and no schedule needs it. Never throws: the
  * report still shows the older numbers with their date.
  */
 export async function refreshSearchConsole(
   workspaceId: string,
   userId: string,
-  deps: { newest?: (workspaceId: string) => Promise<string | null>; sync?: typeof syncSearchConsole; now?: () => Date } = {},
+  deps: {
+    selected?: (workspaceId: string, userId: string) => Promise<string | null>;
+    newest?: (workspaceId: string, siteUrl: string) => Promise<string | null>;
+    sync?: typeof syncSearchConsole; now?: () => Date;
+  } = {},
 ): Promise<void> {
   try {
-    const newest = await (deps.newest ?? newestSnapshotDay)(workspaceId);
-    if (!newest) return;
-    const behind = (deps.now?.() ?? new Date()).getTime() - DATA_LAG_DAYS * DAY_MS - Date.parse(newest);
+    const site = await (deps.selected ?? selectedSite)(workspaceId, userId);
+    if (!site) return;
+    const newest = await (deps.newest ?? newestSnapshotDay)(workspaceId, site);
+    const behind = newest ? (deps.now?.() ?? new Date()).getTime() - DATA_LAG_DAYS * DAY_MS - Date.parse(newest) : Infinity;
     if (behind >= STALE_DAYS * DAY_MS) await (deps.sync ?? syncSearchConsole)(workspaceId, userId);
   } catch (error) {
     console.error("[gsc] refresh failed", error instanceof Error ? error.name : "UnknownError");

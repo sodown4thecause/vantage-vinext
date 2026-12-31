@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { AGENT_READ_SCOPE } from "@/lib/agent/config";
+import { AGENT_SEARCH_CONSOLE_SCOPE } from "@/lib/agent/config";
 import type { McpContext } from "@/lib/agent/mcp/protocol";
 import { agentTools } from "@/lib/agent/mcp/tools";
 import {
@@ -12,7 +12,7 @@ import type { GscService } from "@/lib/integrations/google-search-console/servic
 const CONTEXT: McpContext = {
   workspaceId: "workspace-1",
   userId: "user-1",
-  scopes: [AGENT_READ_SCOPE],
+  scopes: [AGENT_SEARCH_CONSOLE_SCOPE],
 };
 
 function tool(
@@ -198,8 +198,8 @@ describe("Search Console agent tools", () => {
     } satisfies Pick<GscService, "listProperties" | "performance">;
     const list = tool("list_gsc_properties", gsc);
     const performance = tool("gsc_performance", gsc);
-    expect(list.requiredScope).toBe(AGENT_READ_SCOPE);
-    expect(performance.requiredScope).toBe(AGENT_READ_SCOPE);
+    expect(list.requiredScope).toBe(AGENT_SEARCH_CONSOLE_SCOPE);
+    expect(performance.requiredScope).toBe(AGENT_SEARCH_CONSOLE_SCOPE);
     expect(list.inputSchema).toEqual({
       type: "object",
       properties: {},
