@@ -1,5 +1,6 @@
 import { eq, sql } from "drizzle-orm";
 
+import { recordProviderUsage, toMicro } from "@/lib/billing/provider-usage";
 import type { AdapterEnv } from "@/lib/env";
 import { PaidCallDeniedError, type PaidCallGate } from "@/lib/providers/paid-call";
 
@@ -18,6 +19,8 @@ export type SpendStore = {
   /** Replaces the estimate with what the provider charged. */
   settle(id: string, costUsd: number): Promise<void>;
   denied(entry: SpendEntry): Promise<void>;
+  /** Saves a settled call to the customer usage ledger. */
+  bill?(id: string, entry: SpendEntry, costUsd: number): Promise<void>;
 };
 
 const positive = (value: string | undefined, fallback: number): number => {
@@ -50,6 +53,10 @@ export const neonSpendStore: SpendStore = {
       .set({ meta: sql`jsonb_set(${usageEvents.meta}, '{costUsd}', ${JSON.stringify(costUsd)}::jsonb)` })
       .where(eq(usageEvents.id, id));
   },
+  bill: (id, entry, costUsd) => recordProviderUsage({
+    id: `event:${id}`, workspaceId: entry.workspaceId, via: "direct", provider: entry.provider, feature: entry.action,
+    costMicro: toMicro(costUsd), chargedMicro: null,
+  }),
   async denied(entry) {
     const { getDb } = await import("@/lib/db/client");
     const { usageEvents } = await import("@/lib/db/schema");
@@ -81,6 +88,7 @@ export function createDailyCapGate(
     if (outcome.costUsd !== undefined) {
       spent += outcome.costUsd - call.estimateUsd;
       await store.settle(id, outcome.costUsd);
+      if (!outcome.recorded) await store.bill?.(id, entry, outcome.costUsd);
     }
     return outcome.value;
   };

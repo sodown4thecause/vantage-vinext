@@ -58,7 +58,7 @@ function liveSources(topics: string[], env: AdapterEnv): ScanSource[] {
       // "snippet": the providers' own search already returns the post, and extra page reads are not metered.
       ? [{ collector: "reddit", sourceId: "reddit", config: { queries: topics, limit: MAX_QUEUE_ITEMS, lookbackHours: LIVE_WINDOW_HOURS, content: "snippet", unmetered: false, openings: true } }]
       : []),
-    ...(has("ANYAPI_API_KEY", "FIRECRAWL_API_KEY")
+    ...(has("TREG_TOKEN", "ANYAPI_API_KEY", "FIRECRAWL_API_KEY")
       ? topics.map((query, index) => ({ collector: "x", sourceId: `x-${index + 1}`, config: { query, limit: MAX_QUEUE_ITEMS, openings: true } }))
       : []),
     // Last, so Reddit and X get the daily cap first. Search results only; the

@@ -176,7 +176,8 @@ describe("recordDataForSeoUsage", () => {
       costUsd: 0.05,
     });
 
-    expect(query).toHaveBeenCalledTimes(1);
+    expect(query).toHaveBeenCalledTimes(2);
+    expect(query.mock.calls[1]![0]).toMatch(/insert into "provider_usage"/);
     const [sql, params] = query.mock.calls[0]!;
     expect(sql).toMatch(/insert into "usage_events"/);
     expect(params).toEqual(
@@ -204,7 +205,8 @@ describe("recordDataForSeoUsage", () => {
       },
     );
 
-    expect(query).toHaveBeenCalledTimes(2);
+    expect(query).toHaveBeenCalledTimes(3);
+    expect(query.mock.calls[2]![0]).toMatch(/insert into "provider_usage"/);
     const [updateSql, updateParams] = query.mock.calls[0]!;
     expect(updateSql).toMatch(/update "usage_events"/i);
     expect(updateSql).toContain("committedUsd");

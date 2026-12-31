@@ -4,6 +4,8 @@
 - [Automations](automations.md): the daily experiment loop, how to turn it on and off, and OpenCode commands.
 - [Aside routines](aside-routines.md): paste-in prompts for the nine daily and weekly routines.
 - [Onboarding, chat and inbox](onboarding-workspace.md): the first-run chat, the ten questions and suggested prompts, with [expert guidance](expert-guidance.md), the [inbox](inbox.md), [Search Console](google-search-console.md) and [Agent Auth](agent-auth.md).
+- [Search sources](search-sources.md): which provider finds what, and what was tested.
+- [Usage tracking and billing](usage-billing.md): what each customer's searches cost, treg, and charging through Polar.
 - [Product frame](product-frame.md): active SaaS decisions and what is deferred.
 - [Claim verification](claim-verification.md): evidence receipts, abstention and the learning evaluation contract.
 - [Developer benchmark validation](eval-benchmark.md): permissioned manifest, blank spot-check review, honest coverage, holdout freeze and candidate sources (#144).

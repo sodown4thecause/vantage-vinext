@@ -24,7 +24,12 @@ export type PaidCall = {
   meter?: { key: MeteredKey; units?: number };
 };
 
-export type PaidCallOutcome<T> = { value: T; costUsd?: number };
+export type PaidCallOutcome<T> = {
+  value: T;
+  costUsd?: number;
+  /** True when the client already saved this call to the customer usage ledger. */
+  recorded?: boolean;
+};
 
 export type PaidCallGate = <T>(
   call: PaidCall,

@@ -21,7 +21,7 @@ describe("exaSearch", () => {
       seen = [call.provider, call.action, call.estimateUsd, outcome.costUsd];
       return outcome.value;
     };
-    const result = await exaSearch("x study", { env, fetchImpl, gate, includeDomains: ["ahrefs.com"], since: "2026-01-01" });
+    const result = await exaSearch("x study", { env, internal: true, fetchImpl, gate, includeDomains: ["ahrefs.com"], since: "2026-01-01" });
     expect(calls[0]?.url).toBe("https://treg.to/call/exa.web.search");
     expect(new Headers(calls[0]?.init?.headers).get("X-Treg-Route-Max-Cost")).toBe(String(EXA_SEARCH_MAX_USD));
     expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({
@@ -40,7 +40,7 @@ describe("exaSearch", () => {
         disputes: { type: "noul", noul: 0.91 }, other: { type: "refusal" }, odd: { type: "noul", noul: 7 },
       } } });
     };
-    const result = await exaSearch("x", { env, fetchImpl, ask: { disputes: "Do they disagree?", other: "?", odd: "?" } });
+    const result = await exaSearch("x", { env, internal: true, fetchImpl, ask: { disputes: "Do they disagree?", other: "?", odd: "?" } });
     expect(body.decisions).toEqual({ questions: {
       disputes: { type: "noul", instructions: "Do they disagree?" },
       other: { type: "noul", instructions: "?" }, odd: { type: "noul", instructions: "?" },
@@ -49,8 +49,8 @@ describe("exaSearch", () => {
   });
 
   it("fails without a key, on a bad shape and on an error, without echoing the provider", async () => {
-    await expect(exaSearch("x", { env: {}, fetchImpl: vi.fn() })).rejects.toThrow("TREG_TOKEN is not configured");
-    await expect(exaSearch("x", { env, fetchImpl: async () => json({ nope: 1 }) })).rejects.toThrow("Invalid Exa response");
-    await expect(exaSearch("x", { env, fetchImpl: async () => json({ error: "treg_secret" }, 500) })).rejects.toThrow(/^treg call failed \(500\)$/);
+    await expect(exaSearch("x", { env: {}, internal: true, fetchImpl: vi.fn() })).rejects.toThrow("TREG_TOKEN is not configured");
+    await expect(exaSearch("x", { env, internal: true, fetchImpl: async () => json({ nope: 1 }) })).rejects.toThrow("Invalid Exa response");
+    await expect(exaSearch("x", { env, internal: true, fetchImpl: async () => json({ error: "treg_secret" }, 500) })).rejects.toThrow(/^treg call failed \(500\)$/);
   });
 });

@@ -25,6 +25,7 @@ Times are for the day after UTC midnight, which is 10:00 AEST.
 | `gscopportunities` | Monday 00:45 | 10:45 | Page ideas from each workspace's own Search Console data |
 | `experimentreport` | 00:50 | 10:50 | Yesterday's report: what ran, won, could be promoted, and cost |
 | `competitorwatch` | Monday 01:15 | 11:15 | Notes changes on competitor pricing and changelog pages |
+| `tregusage` | 03:10 | 13:10 | Checks each customer's paid calls against treg, and sends them to Polar when billing is on. Its own switch: [usage-billing.md](usage-billing.md) |
 | `expertguidance` | 02:20 | 12:20 | Researches three advice topics: Exa finds pages (Firecrawl if it fails), Firecrawl reads them. Its own switch: [expert-guidance.md](expert-guidance.md) |
 
 The experiment runner never runs the same slot twice. If Neon delivers `competitorwatch` again, it can check the pages again, inside the same daily limit, but it stores a change once. The Cloudflare Worker is still the only thing that starts scans.

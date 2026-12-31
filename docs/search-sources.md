@@ -5,11 +5,11 @@ Which provider does which job, checked with live calls on 31 December 2026.
 | Job | First | Backup | Key |
 |---|---|---|---|
 | Reddit threads | Crawl4AI through treg | Firecrawl Alexandria | `TREG_TOKEN`, `FIRECRAWL_API_KEY` |
-| X posts | AnyAPI | Firecrawl Alexandria | `ANYAPI_API_KEY`, `FIRECRAWL_API_KEY` |
+| X posts | AnyAPI, through treg when it is set up | Firecrawl Alexandria | `TREG_TOKEN` or `ANYAPI_API_KEY`, `FIRECRAWL_API_KEY` |
 | HN, GitHub, dev.to, Stack Overflow, LinkedIn results | Firecrawl search | none | `FIRECRAWL_API_KEY` |
 | Pages for expert guidance, and competitors at onboarding | Exa through treg | Firecrawl search | `TREG_TOKEN`, `FIRECRAWL_API_KEY` |
 
-AnyAPI is never used for Reddit. A workspace with only an AnyAPI key scans X.
+AnyAPI is never used for Reddit. A workspace with only an AnyAPI key scans X. Every call is saved per customer: [usage-billing.md](usage-billing.md).
 
 ## Reddit
 

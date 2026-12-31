@@ -197,7 +197,7 @@ export async function researchCompany(
     for (const query of [`${brand} alternatives`, `${brand} competitors`, ...(about ? [`${about} tools`] : [])]) {
       if (hasExa(env)) {
         try {
-          hits.push(...(await exaSearch(query, { env, gate, fetchImpl })).hits);
+          hits.push(...(await exaSearch(query, { env, gate, fetchImpl, context: { workspaceId: input.workspaceId, sourceKey: "exa" } })).hits);
           continue;
         } catch (error) {
           if (isPaidCallDenied(error)) throw error;

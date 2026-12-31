@@ -1,7 +1,7 @@
-import type { CostContext } from "@/lib/costs/meter";
 import type { AdapterEnv } from "@/lib/env";
 import { fetchPublicText } from "@/lib/http/public-fetch";
-import { ungatedPaidCall, type PaidCallGate } from "@/lib/providers/paid-call";
+import { ungatedPaidCall } from "@/lib/providers/paid-call";
+import { hasTregToken, tregPaidCall, type TregOptions } from "@/lib/treg/client";
 
 /**
  * AnyAPI `twitter.search` (https://getanyapi.com), used for X only. Provider output is untrusted
@@ -16,23 +16,35 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
 export function hasAnyapiKey(env: AdapterEnv = process.env): boolean {
-  return Boolean(env.ANYAPI_API_KEY?.trim());
+  return hasTregToken(env) || Boolean(env.ANYAPI_API_KEY?.trim());
 }
 
-type AnyapiOptions = {
-  env?: AdapterEnv;
-  context?: CostContext;
-  signal?: AbortSignal;
-  gate?: PaidCallGate;
-  fetchImpl?: (input: string, init?: RequestInit) => Promise<Response>;
-};
+type AnyapiOptions = TregOptions;
+
+const costOf = (payload: unknown): number | undefined =>
+  isRecord(payload) && typeof payload.costUsd === "number" && Number.isFinite(payload.costUsd) && payload.costUsd >= 0
+    ? payload.costUsd : undefined;
+
+function readRows(payload: unknown, field: string): { rows: Array<Record<string, unknown>>; data: Record<string, unknown> | undefined } {
+  const output = isRecord(payload) && isRecord(payload.output) ? payload.output : undefined;
+  const data = output && isRecord(output.data) ? output.data : undefined;
+  const rows = output?.found === false ? [] : data?.[field];
+  if (!Array.isArray(rows) || !rows.every(isRecord)) throw new Error(ANYAPI_SHAPE_ERROR);
+  return { rows, data };
+}
 
 /** One paid run behind the gate. Returns the rows under `output.data[field]`. */
 async function runSearch(call: {
-  url: string; maxUsd: number; action: string; label: string; sourceKey: string;
+  url: string; endpoint: string; maxUsd: number; action: string; label: string; sourceKey: string;
   field: string; input: Record<string, unknown>;
 }, opts: AnyapiOptions): Promise<{ rows: Array<Record<string, unknown>>; data: Record<string, unknown> | undefined }> {
   const env = opts.env ?? process.env;
+  // The same AnyAPI call, relayed by treg, which tracks it per customer.
+  if (hasTregToken(env)) {
+    return readRows(await tregPaidCall({
+      endpoint: call.endpoint, body: call.input, action: call.action, maxUsd: call.maxUsd, provider: "anyapi", costOf,
+    }, opts), call.field);
+  }
   const key = env.ANYAPI_API_KEY?.trim();
   if (!key) throw new Error("ANYAPI_API_KEY is not configured");
   const gate = opts.gate ?? ungatedPaidCall;
@@ -54,13 +66,8 @@ async function runSearch(call: {
     let payload: unknown;
     try { payload = JSON.parse(text); } catch { throw new Error(ANYAPI_SHAPE_ERROR); }
     opts.signal?.throwIfAborted();
-    const output = isRecord(payload) && isRecord(payload.output) ? payload.output : undefined;
-    const data = output && isRecord(output.data) ? output.data : undefined;
-    const rows = output?.found === false ? [] : data?.[call.field];
-    if (!Array.isArray(rows) || !rows.every(isRecord)) throw new Error(ANYAPI_SHAPE_ERROR);
-    const costUsd = isRecord(payload) && typeof payload.costUsd === "number"
-      && Number.isFinite(payload.costUsd) && payload.costUsd >= 0 ? payload.costUsd : undefined;
-    return { value: { rows, data }, ...(costUsd === undefined ? {} : { costUsd }) };
+    const costUsd = costOf(payload);
+    return { value: readRows(payload, call.field), ...(costUsd === undefined ? {} : { costUsd }) };
   });
 }
 
@@ -69,7 +76,7 @@ export async function anyapiXSearch(query: string, opts: AnyapiOptions & { curso
   records: Array<Record<string, unknown>>; cursor: string | null;
 }> {
   const { rows, data } = await runSearch({
-    url: ANYAPI_X_SEARCH_URL, maxUsd: ANYAPI_X_MAX_USD, action: "x_search", label: "X", sourceKey: "x",
+    url: ANYAPI_X_SEARCH_URL, endpoint: "anyapi.x.search.posts", maxUsd: ANYAPI_X_MAX_USD, action: "x_search", label: "X", sourceKey: "x",
     field: "items", input: { query, ...(opts.cursor ? { cursor: opts.cursor } : {}) },
   }, opts);
   const records = rows.map(item => {

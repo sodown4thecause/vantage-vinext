@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 
+import { recordProviderUsage, toMicro } from "@/lib/billing/provider-usage";
 import type { AdapterEnv } from "@/lib/env";
 import { getDb } from "@/lib/db/client";
 import { usageEvents } from "@/lib/db/schema";
@@ -206,9 +207,15 @@ export async function recordDataForSeoUsage(
     `);
   }
 
+  const id = crypto.randomUUID();
   await getDb().insert(usageEvents).values({
+    id,
     workspaceId,
     kind: event.kind,
     meta: event.meta,
+  });
+  await recordProviderUsage({
+    id: `event:${id}`, workspaceId, via: "direct", provider: "dataforseo", feature: input.capability,
+    costMicro: toMicro(input.costUsd), chargedMicro: null,
   });
 }

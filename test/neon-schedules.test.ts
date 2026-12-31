@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import replay from "../functions/evalreplay";
 import stats from "../functions/clientzerostats";
 import guidance from "../functions/expertguidance";
+import usage from "../functions/tregusage";
 import * as replayRunner from "../functions/replay";
 import config from "../neon";
 
@@ -204,6 +205,55 @@ describe("experiment loop wiring", () => {
     for (const [slug, [name, cron]] of Object.entries(functions)) {
       expect(triggers[name]).toEqual({ type: "schedule", function: slug, functionPath: "/run", cron });
     }
+  });
+});
+
+describe("usage check wiring", () => {
+  const load = async (flag: string) => {
+    for (const name of ["EXPERIMENT_SCHEDULES", "LEARNING_SCHEDULES", "GUIDANCE_SCHEDULE"]) vi.stubEnv(`VANTAGE_${name}`, "");
+    vi.stubEnv("VANTAGE_USAGE_SCHEDULE", flag);
+    vi.resetModules();
+    return (await import("../neon")).default as unknown as {
+      functions: Record<string, { source: string; env?: Record<string, { required: boolean }> }>;
+      triggers: Record<string, unknown>;
+    };
+  };
+
+  it("registers the function, with a daily trigger only behind its flag", async () => {
+    const off = await load("");
+    expect(off.functions.tregusage?.source).toBe("functions/tregusage.ts");
+    expect(off.functions.tregusage?.env?.TREG_ORG_ID.required).toBe(false);
+    expect(off.triggers).not.toHaveProperty("treg-usage");
+    expect((await load("on")).triggers["treg-usage"]).toEqual({
+      type: "schedule", function: "tregusage", functionPath: "/run", cron: "10 3 * * *",
+    });
+  });
+
+  it("calls nobody while treg and usage billing are not set up", async () => {
+    const network = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("offline"));
+    for (const name of ["TREG_TOKEN", "TREG_ORG_ID", "POLAR_USAGE_BILLING_ENABLED"]) vi.stubEnv(name, "");
+    const response = await usage.fetch(delivery("treg-usage"));
+    expect(await response.json()).toMatchObject({ ok: true, treg: { status: "no_data" }, billing: { status: "off", sent: 0 } });
+    expect(network).not.toHaveBeenCalled();
+    expect(sql).not.toHaveBeenCalled();
+  });
+
+  it("still bills when treg is down, and reports the failure", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => String(url).startsWith("https://treg.to/")
+      ? new Response("", { status: 503 }) : new Response("{}"));
+    vi.stubEnv("TREG_TOKEN", "t");
+    vi.stubEnv("TREG_ORG_ID", "7");
+    vi.stubEnv("POLAR_USAGE_BILLING_ENABLED", "true");
+    vi.stubEnv("POLAR_ACCESS_TOKEN", "p");
+    let sent = false;
+    sql.mockImplementation(async (parts: string[]) => {
+      const query = parts.join("?");
+      if (query.includes("set billed_at = now() where id = any")) { sent = true; return []; }
+      return query.includes("u.cost_micro") && !sent
+        ? [{ id: "c1", workspaceId: "11111111-1111-4111-8111-111111111111", feature: "x_search", provider: "anyapi", costMicro: "650", createdAt: "2027-02-01T00:00:00Z" }] : [];
+    });
+    const response = await usage.fetch(delivery("treg-usage"));
+    expect(await response.json()).toMatchObject({ treg: { ok: false, status: "failed" }, billing: { status: "sent", sent: 1 } });
   });
 });
 

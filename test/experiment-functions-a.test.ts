@@ -104,11 +104,11 @@ describe("budget-guard function", () => {
     const [read, ...writes] = calls();
     expect(read.query).toMatch(/where workspace_id = \?::uuid and kind in \('scan_call', 'dataforseo\.usage'\)/);
     expect(read.values).toEqual([workspace, "2027-01-02", "2027-01-02"]);
-    expect(writes).toHaveLength(6);
+    expect(writes).toHaveLength(7);
     const external = Object.fromEntries(writes.map((w) => [w.values[1], [w.values[3], w.values[4]]]));
     expect(external).toEqual({
       firecrawl: [500, 5], treg_free: [338, 0], dataforseo: [2, 0.3],
-      anyapi: [0.1, 0.2], neon_gateway: [7, 0.5], cloudflare_gateway: [0.3, 0],
+      anyapi: [0.1, 0.2], neon_gateway: [7, 0.5], cloudflare_gateway: [0.3, 0], treg_paid: [1, 0],
     });
     for (const write of writes) {
       expect(write.values[0]).toBe(workspace);

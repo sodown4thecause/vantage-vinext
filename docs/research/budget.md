@@ -51,3 +51,4 @@ The loop uses a small part of the budget on purpose. Founder labels are what's s
 - 2026-12-30 | all of docs/research | 597 credits | first evidence pass
 - 2026-12-31 | OpenUI and Agent Auth pages | 2 credits | read before choosing them; the new features made no paid calls
 - 2026-12-31 | choosing Reddit and search sources | $0.007 on Exa through treg, 6 free Crawl4AI pages, 2 Firecrawl credits | see [search-sources.md](../search-sources.md)
+- 2026-12-31 | treg and Polar guides for usage billing | about 3 Firecrawl credits | read before building [usage-billing.md](../usage-billing.md)

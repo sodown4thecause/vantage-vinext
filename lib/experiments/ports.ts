@@ -11,7 +11,7 @@ import { splitForThread } from "@/lib/exemplars/store";
 import type { ExemplarView } from "@/lib/exemplars/types";
 import type { GateCalibrationRow } from "@/lib/gate/thresholds";
 import type { EvaluatorPorts, GscRow, SearchItem, SearchProvider } from "./evaluators";
-import { createTregClient } from "./treg";
+import { createTregClient, INTERNAL_CUSTOMER } from "@/lib/treg/client";
 import type { Meter } from "./types";
 
 /** Estimates, not billed prices: what each call reserves from the daily budget. */
@@ -266,6 +266,8 @@ export function createNeonPorts(options: {
       endpoint,
       body,
       maxCostUsd: TREG_MAX_COST_USD,
+      customer: INTERNAL_CUSTOMER,
+      feature: "experiment",
       idempotencyKey: `${experimentId}:${day}:${callId}`,
     });
   };

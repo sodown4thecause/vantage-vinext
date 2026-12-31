@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMeter, dailyLimit, withBudget } from "@/lib/experiments/budget";
 import { decideVerdict, promotionCandidate, type PromotionRun } from "@/lib/experiments/decision";
-import { createTregClient } from "@/lib/experiments/treg";
+import { createTregClient } from "@/lib/treg/client";
 import type { BudgetStore } from "@/lib/experiments/types";
 
 afterEach(() => vi.useRealTimers());
@@ -163,7 +163,7 @@ describe("treg client", () => {
   it("always sends a cost cap and an idempotency key, and uses the free route by default", async () => {
     const fetcher = vi.fn(async () => ok({ hello: 1 }, { "X-Treg-Cost-Micro": "2500" }));
     const call = createTregClient({ token: "secret", fetcher });
-    const result = await call({ endpoint: "crawl4ai.web.scrape", body: { url: "https://a.example" }, maxCostUsd: 0.01, idempotencyKey: "k1" });
+    const result = await call({ endpoint: "crawl4ai.web.scrape", body: { url: "https://a.example" }, maxCostUsd: 0.01, idempotencyKey: "k1", customer: "internal", feature: "test" });
     expect(result).toEqual({ data: { hello: 1 }, costUsd: 0.0025 });
     const [url, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://treg.to/call/crawl4ai.web.scrape:free");
@@ -177,7 +177,7 @@ describe("treg client", () => {
   it("uses the paid route only when asked", async () => {
     const fetcher = vi.fn(async () => ok({}));
     await createTregClient({ token: "t", fetcher })({
-      endpoint: "firecrawl.web.scrape", body: {}, maxCostUsd: 0.01, idempotencyKey: "k", paid: true,
+      endpoint: "firecrawl.web.scrape", body: {}, maxCostUsd: 0.01, idempotencyKey: "k", customer: "internal", feature: "test", paid: true,
     });
     expect((fetcher.mock.calls[0] as unknown as [string])[0]).toBe("https://treg.to/call/firecrawl.web.scrape");
   });
@@ -186,7 +186,7 @@ describe("treg client", () => {
     const fetcher = vi.fn();
     const call = createTregClient({ token: "t", fetcher });
     for (const maxCostUsd of [0, -1, Number.NaN]) {
-      await expect(call({ endpoint: "a.b", body: {}, maxCostUsd, idempotencyKey: "k" })).rejects.toThrow("cost cap");
+      await expect(call({ endpoint: "a.b", body: {}, maxCostUsd, idempotencyKey: "k", customer: "internal", feature: "test" })).rejects.toThrow("cost cap");
     }
     expect(fetcher).not.toHaveBeenCalled();
   });
@@ -194,7 +194,7 @@ describe("treg client", () => {
   it("reports the status only, never the provider body or the token", async () => {
     const fetcher = vi.fn(async () => new Response("secret-token leaked body", { status: 402 }));
     const error = await createTregClient({ token: "secret-token", fetcher })({
-      endpoint: "a.b", body: {}, maxCostUsd: 0.01, idempotencyKey: "k",
+      endpoint: "a.b", body: {}, maxCostUsd: 0.01, idempotencyKey: "k", customer: "internal", feature: "test",
     }).catch((e: Error) => e);
     expect((error as Error).message).toBe("treg call failed (402)");
   });

@@ -41,6 +41,7 @@ export default scheduled("expert-guidance", async ({ scheduledAt }) => {
       exa: async (query, options, position) => {
         const { hits, yes } = await exaSearch(query, {
           ...options,
+          internal: true,
           ...(position ? { ask: { disputes: `Does at least one result report evidence against this answer? ${position}` } } : {}),
         });
         return { urls: hits.map((hit) => hit.url), disputed: yes.disputes };

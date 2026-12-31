@@ -9,6 +9,9 @@ const experimentSchedules = process.env.VANTAGE_EXPERIMENT_SCHEDULES === "on";
 // The expert guidance schedule depends on pending migrations 0019 and 0021.
 const guidanceSchedule = process.env.VANTAGE_GUIDANCE_SCHEDULE === "on";
 
+// The usage check and usage billing depend on pending migrations 0010 and 0024.
+const usageSchedule = process.env.VANTAGE_USAGE_SCHEDULE === "on";
+
 const workspaceEnv = {
   CLIENT_ZERO_WORKSPACE_ID: { value: process.env.CLIENT_ZERO_WORKSPACE_ID, required: true },
 };
@@ -83,6 +86,17 @@ export default defineConfig({
       source: "functions/experimentreport.ts",
       env: workspaceEnv,
     },
+    tregusage: {
+      name: "Provider usage check and billing",
+      source: "functions/tregusage.ts",
+      env: {
+        ...tregEnv,
+        TREG_ORG_ID: { value: process.env.TREG_ORG_ID, required: false },
+        POLAR_USAGE_BILLING_ENABLED: { value: process.env.POLAR_USAGE_BILLING_ENABLED, required: false },
+        POLAR_ACCESS_TOKEN: { value: process.env.POLAR_ACCESS_TOKEN, required: false },
+        POLAR_SERVER: { value: process.env.POLAR_SERVER, required: false },
+      },
+    },
     expertguidance: {
       name: "Expert guidance library",
       source: "functions/expertguidance.ts",
@@ -134,6 +148,13 @@ export default defineConfig({
           },
           "experiment-report": {
             type: "schedule", function: "experimentreport", functionPath: "/run", cron: "50 0 * * *",
+          },
+        }
+      : {}),
+    ...(usageSchedule
+      ? {
+          "treg-usage": {
+            type: "schedule", function: "tregusage", functionPath: "/run", cron: "10 3 * * *",
           },
         }
       : {}),
