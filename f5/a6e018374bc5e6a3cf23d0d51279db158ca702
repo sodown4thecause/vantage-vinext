@@ -1,0 +1,64 @@
+app/api/workspace/onboarding/research/route.ts
+  s_e4f1252c39f0e9::t_e440e65407d9df 1-29
+lib/integrations/google-search-console/sync.ts
+  s_e4f1252c39f0e9::t_e440e65407d9df 1-138
+test/onboarding-research.test.ts
+  s_e4f1252c39f0e9::t_4cdc3da1ff7032 1-104
+lib/onboarding/flow.ts
+  s_e4f1252c39f0e9::t_54201c87de7ce3 1-109
+app/api/workspace/onboarding/route.ts
+  s_e4f1252c39f0e9::t_e440e65407d9df 1-48
+lib/onboarding/types.ts
+  s_e4f1252c39f0e9::t_73356e6ba85ec0 12-15,42-43
+app/api/integrations/google-search-console/callback/route.ts
+  s_e4f1252c39f0e9::t_e440e65407d9df 19,25-29,33,37,63-74,82,95,103,158
+test/rag-ingest.test.ts
+  s_e4f1252c39f0e9::t_73356e6ba85ec0 50
+  s_e4f1252c39f0e9::t_4cdc3da1ff7032 1-49,51-63
+app/api/integrations/google-search-console/connect/route.ts
+  s_e4f1252c39f0e9::t_e440e65407d9df 12,31-35,56
+drizzle/pending/0022_workspace_onboarding.sql
+  s_e4f1252c39f0e9::t_e440e65407d9df 1-35
+test/onboarding-flow.test.ts
+  s_e4f1252c39f0e9::t_4cdc3da1ff7032 1-84
+lib/onboarding/service.ts
+  s_e4f1252c39f0e9::t_e440e65407d9df 1-142
+lib/onboarding/store.ts
+  s_e4f1252c39f0e9::t_e440e65407d9df 1-6,8-139,142-188,192-196,198-213
+  s_e4f1252c39f0e9::t_ca65020fccc864 7,140-141,189-191,197
+lib/dataforseo/persist.ts
+  s_e4f1252c39f0e9::t_73356e6ba85ec0 2-4,77-83
+lib/integrations/google-search-console/oauth-state.ts
+  s_e4f1252c39f0e9::t_e440e65407d9df 12-15,17,38,55,92-94,96
+lib/onboarding/copy.ts
+  s_e4f1252c39f0e9::t_54201c87de7ce3 1-103
+test/onboarding-gsc.test.ts
+  s_e4f1252c39f0e9::t_714872870871b8 1-120
+test/onboarding-store.test.ts
+  s_e4f1252c39f0e9::t_714872870871b8 1-38,41-81
+  s_e4f1252c39f0e9::t_ec290911b97d42 39-40
+lib/rag/ingest.ts
+  s_e4f1252c39f0e9::t_54201c87de7ce3 1-164
+lib/onboarding/research.ts
+  s_e4f1252c39f0e9::t_54201c87de7ce3 1-221
+test/onboarding-service.test.ts
+  s_e4f1252c39f0e9::t_714872870871b8 1-157
+app/api/integrations/google-search-console/sites/route.ts
+  s_e4f1252c39f0e9::t_e440e65407d9df 5,71-72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f5a6e018374bc5e6a3cf23d0d51279db158ca702",
+  "prompts": {},
+  "sessions": {
+    "s_e4f1252c39f0e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1878952-cc52-4320-be45-99b94399a5d2",
+        "model": "unknown"
+      },
+      "human_author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}
