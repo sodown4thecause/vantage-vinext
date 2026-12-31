@@ -6,6 +6,8 @@ import { BUDGET_PROVIDERS } from "./lib/experiments/types";
 const learningSchedules = process.env.VANTAGE_LEARNING_SCHEDULES === "on";
 // Experiment-loop schedules depend on pending migrations 0019-0020.
 const experimentSchedules = process.env.VANTAGE_EXPERIMENT_SCHEDULES === "on";
+// The expert guidance schedule depends on pending migrations 0019 and 0021.
+const guidanceSchedule = process.env.VANTAGE_GUIDANCE_SCHEDULE === "on";
 
 const workspaceEnv = {
   CLIENT_ZERO_WORKSPACE_ID: { value: process.env.CLIENT_ZERO_WORKSPACE_ID, required: true },
@@ -81,6 +83,16 @@ export default defineConfig({
       source: "functions/experimentreport.ts",
       env: workspaceEnv,
     },
+    expertguidance: {
+      name: "Expert guidance library",
+      source: "functions/expertguidance.ts",
+      env: {
+        ...workspaceEnv,
+        ...budgetEnv,
+        FIRECRAWL_API_KEY: { value: process.env.FIRECRAWL_API_KEY, required: false },
+        FIRECRAWL_CREDIT_USD: { value: process.env.FIRECRAWL_CREDIT_USD, required: false },
+      },
+    },
   },
   triggers: {
     "nightly-eval": {
@@ -121,6 +133,13 @@ export default defineConfig({
           },
           "experiment-report": {
             type: "schedule", function: "experimentreport", functionPath: "/run", cron: "50 0 * * *",
+          },
+        }
+      : {}),
+    ...(guidanceSchedule
+      ? {
+          "expert-guidance": {
+            type: "schedule", function: "expertguidance", functionPath: "/run", cron: "20 2 * * *",
           },
         }
       : {}),

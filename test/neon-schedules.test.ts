@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import replay from "../functions/evalreplay";
 import stats from "../functions/clientzerostats";
+import guidance from "../functions/expertguidance";
 import * as replayRunner from "../functions/replay";
 import config from "../neon";
 
@@ -172,6 +173,7 @@ describe("experiment loop wiring", () => {
   const load = async (flag: string) => {
     vi.stubEnv("VANTAGE_EXPERIMENT_SCHEDULES", flag);
     vi.stubEnv("VANTAGE_LEARNING_SCHEDULES", "");
+    vi.stubEnv("VANTAGE_GUIDANCE_SCHEDULE", "");
     vi.resetModules();
     return (await import("../neon")).default as unknown as {
       functions: Record<string, { source: string; env?: Record<string, { required: boolean }> }>;
@@ -202,5 +204,46 @@ describe("experiment loop wiring", () => {
     for (const [slug, [name, cron]] of Object.entries(functions)) {
       expect(triggers[name]).toEqual({ type: "schedule", function: slug, functionPath: "/run", cron });
     }
+  });
+});
+
+describe("expert guidance wiring", () => {
+  const load = async (flag: string) => {
+    vi.stubEnv("VANTAGE_EXPERIMENT_SCHEDULES", "");
+    vi.stubEnv("VANTAGE_LEARNING_SCHEDULES", "");
+    vi.stubEnv("VANTAGE_GUIDANCE_SCHEDULE", flag);
+    vi.resetModules();
+    return (await import("../neon")).default as unknown as {
+      functions: Record<string, { source: string; env?: Record<string, { required: boolean }> }>;
+      triggers: Record<string, unknown>;
+    };
+  };
+
+  it("registers the function, with a daily trigger only behind its flag", async () => {
+    const off = await load("");
+    expect(off.functions.expertguidance?.source).toBe("functions/expertguidance.ts");
+    expect(off.functions.expertguidance?.env?.CLIENT_ZERO_WORKSPACE_ID.required).toBe(true);
+    expect(off.functions.expertguidance?.env?.FIRECRAWL_API_KEY.required).toBe(false);
+    expect(off.functions.expertguidance?.env?.VANTAGE_BUDGET_FIRECRAWL.required).toBe(false);
+    expect(off.triggers).not.toHaveProperty("expert-guidance");
+    const { triggers } = await load("on");
+    expect(Object.keys(triggers)).toHaveLength(3);
+    expect(triggers["expert-guidance"]).toEqual({
+      type: "schedule", function: "expertguidance", functionPath: "/run", cron: "20 2 * * *",
+    });
+  });
+
+  it("does nothing without a Firecrawl key, and calls no provider when the budget is denied", async () => {
+    const network = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("offline"));
+    const run = () => guidance.fetch(delivery("expert-guidance"));
+    vi.stubEnv("FIRECRAWL_API_KEY", "");
+    expect(await (await run()).json()).toMatchObject({ ok: true, status: "no_data", topics: 0, credits: 0 });
+    expect(sql).not.toHaveBeenCalled();
+    vi.stubEnv("FIRECRAWL_API_KEY", "fc-test");
+    sql.mockResolvedValue([]);
+    const response = await run();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ status: "skipped_budget", topics: 0, credits: 0 });
+    expect(network).not.toHaveBeenCalled();
   });
 });
