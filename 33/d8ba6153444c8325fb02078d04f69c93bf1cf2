@@ -1,0 +1,94 @@
+lib/integrations/google-search-console/http.ts
+  h_8caffbe5526538 1-99
+lib/agent/mcp/tools.ts
+  h_8caffbe5526538 7-13,22-23,37,103-173
+lib/integrations/google-search-console/service.ts
+  h_8caffbe5526538 1-329
+components/gsc-connection-panel.tsx
+  h_8caffbe5526538 1-305
+app/workspace/seo/page.tsx
+  h_8caffbe5526538 16-37
+test/mcp-tools.test.ts
+  h_8caffbe5526538 13,66,71-72,160-166
+lib/integrations/google-search-console/config.ts
+  h_8caffbe5526538 1-47
+lib/integrations/google-search-console/connections.ts
+  h_8caffbe5526538 1-212
+test/gsc-routes.test.ts
+  h_8caffbe5526538 1-430
+lib/integrations/google-search-console/oauth-state.ts
+  h_8caffbe5526538 1-130
+lib/integrations/google-search-console/api.ts
+  h_8caffbe5526538 1-272
+test/mcp-route.test.ts
+  h_8caffbe5526538 113-114,128-129
+lib/integrations/google-search-console/crypto.ts
+  h_8caffbe5526538 1-86
+.gitignore
+  h_8caffbe5526538 31
+lib/db/schema.ts
+  h_8caffbe5526538 1214-1215
+  s_e4f1252c39f0e9::t_10accf0268e4c4 1181-1213
+docs/google-search-console.md
+  h_8caffbe5526538 1-42,44-82
+  s_e4f1252c39f0e9::t_35ed6e1b3b2cb5 43
+test/gsc-crypto.test.ts
+  h_8caffbe5526538 1-109
+test/gsc-tools.test.ts
+  h_8caffbe5526538 1-226
+app/workspace/seo/google-search-console/page.tsx
+  h_8caffbe5526538 1-99
+drizzle/meta/_journal.json
+  h_8caffbe5526538 99,101
+  s_e4f1252c39f0e9::t_1ef07e1db12602 95-98,100,104
+app/api/integrations/google-search-console/callback/route.ts
+  h_8caffbe5526538 1-144
+components/workspace-lane-page.tsx
+  h_8caffbe5526538 2,22,27
+  s_e4f1252c39f0e9::t_de73ba68a3289d 26,62-64
+app/api/integrations/google-search-console/sites/route.ts
+  h_8caffbe5526538 1-78
+drizzle/0018_google_search_console_connections.sql
+  h_8caffbe5526538 1-12
+  s_e4f1252c39f0e9::t_6b4d7f2713761a 13
+lib/agent/oauth/metadata.ts
+  h_8caffbe5526538 94-95
+test/gsc-service.test.ts
+  h_8caffbe5526538 1-399
+test/00-db-migration.test.ts
+  h_8caffbe5526538 117
+  s_e4f1252c39f0e9::t_6bf5e580bc8c5a 28,30,58
+lib/integrations/google-search-console/errors.ts
+  h_8caffbe5526538 1-67
+docs/parity.md
+  h_8caffbe5526538 197-199
+  s_e4f1252c39f0e9::t_31cd8318607158 203
+test/gsc-page.test.ts
+  h_8caffbe5526538 1-96,98-99
+  s_e4f1252c39f0e9::t_87e831425de1fc 97
+app/api/integrations/google-search-console/connect/route.ts
+  h_8caffbe5526538 1-74
+skills/vantage/SKILL.md
+  h_8caffbe5526538 3,51-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "33d8ba6153444c8325fb02078d04f69c93bf1cf2",
+  "prompts": {},
+  "humans": {
+    "h_8caffbe5526538": {
+      "author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  },
+  "sessions": {
+    "s_e4f1252c39f0e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1878952-cc52-4320-be45-99b94399a5d2",
+        "model": "unknown"
+      },
+      "human_author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}
