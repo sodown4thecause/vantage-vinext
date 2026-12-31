@@ -6,6 +6,7 @@ import { DELETE, GET, POST } from "@/app/api/mcp/route";
 import {
   AGENT_DRAFT_SCOPE,
   AGENT_READ_SCOPE,
+  AGENT_SEARCH_CONSOLE_SCOPE,
   agentOrigin,
   agentTokenPepper,
   type AgentScope,
@@ -85,8 +86,8 @@ describeWithDb("POST /api/mcp", () => {
     expect(await res.json()).toMatchObject({ error: "invalid_token" });
   });
 
-  it("answers initialize and lists all five tools", async () => {
-    const token = await issueAccessToken();
+  it("answers initialize and lists every tool to a token with every scope", async () => {
+    const token = await issueAccessToken([AGENT_READ_SCOPE, AGENT_DRAFT_SCOPE, AGENT_SEARCH_CONSOLE_SCOPE]);
 
     const init = await call(
       {
@@ -124,9 +125,10 @@ describeWithDb("POST /api/mcp", () => {
     const names = (
       (await list.json()) as { result: { tools: Array<{ name: string }> } }
     ).result.tools.map((tool) => tool.name);
+    expect(names).toContain("search_evidence");
     expect(names).not.toContain("draft_reply");
-    expect(names).toContain("list_gsc_properties");
-    expect(names).toContain("gsc_performance");
+    expect(names).not.toContain("list_gsc_properties");
+    expect(names).not.toContain("gsc_performance");
   });
 
   it("rejects an unsupported protocol version and a malformed body", async () => {

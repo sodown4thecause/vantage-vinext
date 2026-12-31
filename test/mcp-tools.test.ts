@@ -165,8 +165,6 @@ describeWithDb("draft_reply", () => {
       "get_workspace_context",
       "list_saved_artifacts",
       "search_evidence",
-      "list_gsc_properties",
-      "gsc_performance",
     ]) {
       expect(tool(name).requiredScope).toBe(AGENT_READ_SCOPE);
     }
