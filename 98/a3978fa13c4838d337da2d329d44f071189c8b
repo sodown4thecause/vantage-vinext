@@ -1,0 +1,113 @@
+test/oauth-authorize.test.ts
+  s_e4f1252c39f0e9::t_4c0cc81dab8e82 172
+docs/expert-guidance.md
+  s_e4f1252c39f0e9::t_c193d86024b4cd 78
+lib/firecrawl/search.ts
+  s_e4f1252c39f0e9::t_ba7831d4870d72 5,33,36-44,67-69,73-75,83-86,93,113
+test/onboarding-research.test.ts
+  s_e4f1252c39f0e9::t_4c0cc81dab8e82 85
+lib/jobs/watchlist.ts
+  s_e4f1252c39f0e9::t_ba7831d4870d72 66
+test/spend-cap.test.ts
+  s_e4f1252c39f0e9::t_ba7831d4870d72 94
+test/treg-usage.test.ts
+  s_e4f1252c39f0e9::t_a69a0e9c15cf31 69-74,181,189,209-210
+app/auth-agents/page.tsx
+  s_e4f1252c39f0e9::t_ba7831d4870d72 3,21-22
+lib/firecrawl/alexandria.ts
+  s_e4f1252c39f0e9::t_ba7831d4870d72 3,6,120,148-152,156,166,174
+docs/research/budget.md
+  s_e4f1252c39f0e9::t_c193d86024b4cd 55
+docs/parity.md
+  s_e4f1252c39f0e9::t_c193d86024b4cd 193
+test/agent-auth-surface.test.ts
+  s_e4f1252c39f0e9::t_a69a0e9c15cf31 80
+lib/advice/scrape.ts
+  s_e4f1252c39f0e9::t_ba7831d4870d72 1-2,4,21-22,25-27,30,32
+lib/treg/client.ts
+  s_e4f1252c39f0e9::t_ba7831d4870d72 36-48,50-51,53-92,101-112,114,116-117,123-167,197
+lib/jobs/spend-cap.ts
+  s_e4f1252c39f0e9::t_ba7831d4870d72 1,10-11,32-35,41-58,60,67-79
+docs/inbox.md
+  s_e4f1252c39f0e9::t_c193d86024b4cd 42
+test/treg-relay.test.ts
+  s_e4f1252c39f0e9::t_66e5a9f96f4b29 1-72,74-85
+  s_e4f1252c39f0e9::t_2bd545b5f9fb48 73
+lib/dataforseo/client.ts
+  s_e4f1252c39f0e9::t_ba7831d4870d72 2,57-58,365-366,374-378,385,401,404,469
+test/dataforseo-usage.test.ts
+  s_e4f1252c39f0e9::t_a69a0e9c15cf31 197-202
+neon.ts
+  s_e4f1252c39f0e9::t_ba7831d4870d72 96
+test/ai-check-answers.test.ts
+  s_e4f1252c39f0e9::t_4c0cc81dab8e82 125-126
+test/mcp-tools.test.ts
+  s_e4f1252c39f0e9::t_a69a0e9c15cf31 5,78,158-161
+test/agent-auth-flow.test.ts
+  s_e4f1252c39f0e9::t_a69a0e9c15cf31 237-247
+  s_e4f1252c39f0e9::t_66e5a9f96f4b29 378
+docs/agent-auth.md
+  s_e4f1252c39f0e9::t_ba7831d4870d72 58-59
+lib/chat/approval.ts
+  s_e4f1252c39f0e9::t_ba7831d4870d72 211
+lib/dataforseo/usage.ts
+  s_e4f1252c39f0e9::t_ba7831d4870d72 7,48-49,220-221
+lib/chat/ai-check.ts
+  s_e4f1252c39f0e9::t_c193d86024b4cd 203-206,225
+  s_e4f1252c39f0e9::t_ba7831d4870d72 213,222
+test/neon-schedules.test.ts
+  s_e4f1252c39f0e9::t_ba7831d4870d72 248
+test/inbox-collection.test.ts
+  s_e4f1252c39f0e9::t_202ccc078a5b82 119-120
+  s_e4f1252c39f0e9::t_4c0cc81dab8e82 118
+test/reddit-crawl4ai.test.ts
+  s_e4f1252c39f0e9::t_4c0cc81dab8e82 108,116,122,124-125
+docs/search-sources.md
+  s_e4f1252c39f0e9::t_c193d86024b4cd 7-11,13,21
+docs/usage-billing.md
+  s_e4f1252c39f0e9::t_c193d86024b4cd 12-13,17-28,51,61
+lib/agent/config.ts
+  s_e4f1252c39f0e9::t_ba7831d4870d72 11-13
+lib/agent/oauth/metadata.ts
+  s_e4f1252c39f0e9::t_ba7831d4870d72 3,88
+docs/google-search-console.md
+  s_e4f1252c39f0e9::t_ba7831d4870d72 90
+lib/billing/usage-events.ts
+  s_e4f1252c39f0e9::t_ba7831d4870d72 7-8,16-24,34-35,39
+test/ai-check.test.ts
+  s_e4f1252c39f0e9::t_a69a0e9c15cf31 320
+lib/onboarding/research.ts
+  s_e4f1252c39f0e9::t_ba7831d4870d72 20-21,143,152-154,161,168-169,214-216
+lib/collectors/firecrawl-forum-sweep.ts
+  s_e4f1252c39f0e9::t_ba7831d4870d72 76
+functions/tregusage.ts
+  s_e4f1252c39f0e9::t_ba7831d4870d72 3,41,53,56
+lib/auth/agent-auth.ts
+  s_e4f1252c39f0e9::t_ba7831d4870d72 11,38,77,174-177
+lib/firecrawl/forum-sweep.ts
+  s_e4f1252c39f0e9::t_ba7831d4870d72 70,89
+  s_e4f1252c39f0e9::t_66e5a9f96f4b29 2
+lib/dataforseo/ai-answers.ts
+  s_e4f1252c39f0e9::t_ba7831d4870d72 14-15,47,58-60
+  s_e4f1252c39f0e9::t_c193d86024b4cd 19,79
+functions/expertguidance.ts
+  s_e4f1252c39f0e9::t_ba7831d4870d72 10,29,50
+lib/agent/mcp/tools.ts
+  s_e4f1252c39f0e9::t_ba7831d4870d72 3,115,131
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "98a3978fa13c4838d337da2d329d44f071189c8b",
+  "prompts": {},
+  "sessions": {
+    "s_e4f1252c39f0e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1878952-cc52-4320-be45-99b94399a5d2",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}
