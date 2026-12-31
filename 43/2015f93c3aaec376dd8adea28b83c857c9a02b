@@ -1,0 +1,73 @@
+test/neon-schedules.test.ts
+  s_e4f1252c39f0e9::t_51c6833f78ba54 209-237,239-249
+  s_e4f1252c39f0e9::t_cf21f5d4fcebb7 176
+  s_e4f1252c39f0e9::t_9043b4f43f93e8 4
+  s_e4f1252c39f0e9::t_7e7a715b1367c0 238
+lib/advice/retrieve.ts
+  s_e4f1252c39f0e9::t_79a4b4f152db4e 1-100
+lib/advice/run.ts
+  s_e4f1252c39f0e9::t_4e96db56dfbbdf 65-66
+  s_e4f1252c39f0e9::t_79a4b4f152db4e 1-64,67-176
+functions/expertguidance.ts
+  s_e4f1252c39f0e9::t_0e88dd55a21fff 1-46
+lib/advice/extract.ts
+  s_e4f1252c39f0e9::t_6db4cf53a9e933 1-86
+lib/advice/store.ts
+  s_e4f1252c39f0e9::t_f9b50e1ff32402 75-76,79,81
+  s_e4f1252c39f0e9::t_79a4b4f152db4e 1-74,77-78,80,82-123
+test/advice-sources.test.ts
+  s_e4f1252c39f0e9::t_4377ff83bcfb82 1-69
+lib/advice/text.ts
+  s_e4f1252c39f0e9::t_6db4cf53a9e933 1-59
+lib/advice/types.ts
+  s_e4f1252c39f0e9::t_6db4cf53a9e933 1-42
+test/advice-retrieve.test.ts
+  s_e4f1252c39f0e9::t_c959e7612d0f57 1-68
+lib/advice/scrape.ts
+  s_e4f1252c39f0e9::t_79a4b4f152db4e 1-39
+lib/advice/topics.ts
+  s_e4f1252c39f0e9::t_6db4cf53a9e933 1-68
+drizzle/pending/0021_expert_guidance.sql
+  s_e4f1252c39f0e9::t_79a4b4f152db4e 1-64
+lib/advice/resolve.ts
+  s_e4f1252c39f0e9::t_6db4cf53a9e933 1-109
+lib/db/advice-schema.ts
+  s_e4f1252c39f0e9::t_79a4b4f152db4e 2,61-71
+lib/advice/sources.ts
+  s_e4f1252c39f0e9::t_6db4cf53a9e933 1-82
+docs/expert-guidance.md
+  s_e4f1252c39f0e9::t_296d6666ba3578 1-24,26-79
+  s_e4f1252c39f0e9::t_4e96db56dfbbdf 25
+test/advice-resolve.test.ts
+  s_e4f1252c39f0e9::t_4377ff83bcfb82 1-180
+test/advice-extract.test.ts
+  s_e4f1252c39f0e9::t_4377ff83bcfb82 1-73,75-84,86-97
+  s_e4f1252c39f0e9::t_5e724dc9a2fbe4 85
+  s_e4f1252c39f0e9::t_cbdac41ed9e1f0 74
+test/advice-store.test.ts
+  s_e4f1252c39f0e9::t_c959e7612d0f57 1-100
+lib/advice/guidance.ts
+  s_e4f1252c39f0e9::t_6db4cf53a9e933 1-62
+neon.ts
+  s_e4f1252c39f0e9::t_0e88dd55a21fff 9-10,86-95,139-145
+test/advice-run.test.ts
+  s_e4f1252c39f0e9::t_1e443cc1689fd3 183-186
+  s_e4f1252c39f0e9::t_c959e7612d0f57 1-119,127-182,187-249
+  s_e4f1252c39f0e9::t_4e96db56dfbbdf 120-126
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "432015f93c3aaec376dd8adea28b83c857c9a02b",
+  "prompts": {},
+  "sessions": {
+    "s_e4f1252c39f0e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1878952-cc52-4320-be45-99b94399a5d2",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": null
+    }
+  }
+}
