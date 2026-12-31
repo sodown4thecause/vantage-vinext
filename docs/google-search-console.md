@@ -87,7 +87,7 @@ yet.
 
 ## Agent tools
 
-Both require the `vantage.read` MCP scope and are scoped to the credential's
+Both require the `vantage.search_console` MCP scope and are scoped to the credential's
 workspace and user:
 
 - `list_gsc_properties()` — connected status, selected property and available

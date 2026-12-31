@@ -17,7 +17,8 @@ import { neonGatewayModel } from "@/lib/ai/neon-gateway";
 import type { AdapterEnv } from "@/lib/env";
 import { exaSearch, hasExa } from "@/lib/exa/client";
 import { dataBlock, DATA_RULE } from "@/lib/experiments/evaluators";
-import { firecrawlSearch, type FirecrawlSearchHit } from "@/lib/firecrawl/search";
+import { firecrawlCost, firecrawlSearch, hasFirecrawlApiKey, type FirecrawlSearchHit } from "@/lib/firecrawl/search";
+import { providerFetch } from "@/lib/treg/client";
 import { fetchPublicText, isPublicHttpUrl } from "@/lib/http/public-fetch";
 import { createDailyCapGate } from "@/lib/jobs/spend-cap";
 import { isPaidCallDenied, type PaidCallGate } from "@/lib/providers/paid-call";
@@ -139,7 +140,7 @@ export async function researchCompany(
   if (!isPublicHttpUrl(website)) throw new ResearchError("That is not a public web address. Please check it.");
   const key = env.FIRECRAWL_API_KEY?.trim();
   const creditUsd = Number(env.FIRECRAWL_CREDIT_USD);
-  if (!key || !(creditUsd > 0)) throw new ResearchError("Site research is not set up here yet. Please fill this in yourself.");
+  if (!hasFirecrawlApiKey(env) || !(creditUsd > 0)) throw new ResearchError("Site research is not set up here yet. Please fill this in yourself.");
   const gate = deps.gate ?? createDailyCapGate(input.workspaceId, env).gate;
   const fetchImpl = deps.fetchImpl ?? fetch;
 
@@ -148,19 +149,24 @@ export async function researchCompany(
 
   async function scrape(url: string, homepage: boolean): Promise<Scraped> {
     return gate({ context: { sourceKey: "firecrawl" }, provider: "firecrawl", action: "scrape", estimateUsd: creditUsd }, async () => {
+      const send = providerFetch({
+        provider: "firecrawl", feature: "scrape", workspaceId: input.workspaceId, costOf: firecrawlCost(creditUsd), env, fetchImpl,
+      });
       const { response, text } = await fetchPublicText(SCRAPE_URL, {
         method: "POST",
         headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
         // The homepage keeps navigation and footer so their links are found.
         body: JSON.stringify({ url, formats: homepage ? ["markdown", "links"] : ["markdown"], onlyMainContent: !homepage, proxy: "basic" }),
         cache: "no-store",
-      }, 2_000_000, fetchImpl, 30_000);
+      }, 2_000_000, send.fetch, 30_000);
       if (!response.ok) throw new Error(`Firecrawl scrape failed (${response.status})`);
       const payload = record(JSON.parse(text));
       const data = record(payload.data);
       const metadata = record(data.metadata);
       if (payload.success !== true || !str(data.markdown)) throw new Error("Invalid Firecrawl scrape response");
       return {
+        costUsd: firecrawlCost(creditUsd)(payload) ?? creditUsd,
+        recorded: send.viaTreg,
         value: {
           url,
           title: clip(str(metadata.title), 200),
@@ -205,7 +211,9 @@ export async function researchCompany(
       }
       if (!afford(SEARCH_CREDITS)) break;
       try {
-        hits.push(...(await firecrawlSearch(query, { limit: SEARCH_LIMIT, apiKey: key, creditUsd, gate, fetchImpl })).hits);
+        hits.push(...(await firecrawlSearch(query, {
+          limit: SEARCH_LIMIT, apiKey: key, creditUsd, env, gate, fetchImpl, context: { workspaceId: input.workspaceId, sourceKey: "firecrawl" },
+        })).hits);
       } catch (error) {
         if (isPaidCallDenied(error)) throw error;
       }

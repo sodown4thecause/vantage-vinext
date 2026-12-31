@@ -8,7 +8,7 @@ import { agentAuth, agentError, AGENT_AUTH_ERROR_CODES as CODES } from "@better-
 import type { BetterAuthPlugin } from "better-auth";
 import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 
-import { AGENT_DRAFT_SCOPE, AGENT_READ_SCOPE } from "@/lib/agent/config";
+import { AGENT_DRAFT_SCOPE, AGENT_READ_SCOPE, AGENT_SEARCH_CONSOLE_SCOPE } from "@/lib/agent/config";
 import type { McpTool } from "@/lib/agent/mcp/protocol";
 import { agentTools } from "@/lib/agent/mcp/tools";
 import { drizzleAgentStore } from "@/lib/agent/oauth/store";
@@ -35,7 +35,7 @@ export function isAllowedEmail(email: string): boolean {
   return isInvitedEmail(email, process.env.SIGNUP_ALLOWLIST, required);
 }
 
-const ALLOWED_SCOPES: ReadonlySet<string> = new Set([AGENT_READ_SCOPE, AGENT_DRAFT_SCOPE]);
+const ALLOWED_SCOPES: ReadonlySet<string> = new Set([AGENT_READ_SCOPE, AGENT_DRAFT_SCOPE, AGENT_SEARCH_CONSOLE_SCOPE]);
 const allowedTools = (tools: McpTool[]) => tools.filter((tool) => ALLOWED_SCOPES.has(tool.requiredScope));
 
 export function capabilitiesFromTools(tools: McpTool[]) {
@@ -74,6 +74,7 @@ type Adapter = {
   findOne(input: { model: string; where: Where[] }): Promise<any>;
   findMany(input: { model: string; where: Where[] }): Promise<any[]>;
   create(input: { model: string; data: Row; forceAllowId?: boolean }): Promise<any>;
+  update(input: { model: string; where: Where[]; update: Row }): Promise<unknown>;
   deleteMany(input: { model: string; where: Where[] }): Promise<unknown>;
 };
 type Where = { field: string; value: any; operator?: "lt" };
@@ -169,6 +170,10 @@ async function checkApproval(body: Row | undefined, user: { id: string; email: s
   });
   if (!code || !pending.some((row) => row.userCodeHash === hash && unexpired(row))) {
     throw agentError("FORBIDDEN", CODES.INVALID_USER_CODE);
+  }
+  // The plugin refuses a good code while an older request of this agent has run out.
+  for (const row of pending) {
+    if (!unexpired(row)) await adapter.update({ model: "approvalRequest", where: [{ field: "id", value: row.id }], update: { status: "expired" } });
   }
   const agent = await adapter.findOne({ model: "agent", where: [{ field: "id", value: body.agent_id }] });
   if (agent?.status !== "pending" && agent?.status !== "active") {

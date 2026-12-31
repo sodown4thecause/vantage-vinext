@@ -33,61 +33,135 @@ const micro = (header: string | null): number | null => {
   return header?.trim() && Number.isFinite(value) && value >= 0 ? Math.round(value) : null;
 };
 
+type TregSend = {
+  token: string;
+  /** A catalog id, or a provider's own URL. */
+  target: string;
+  init: { method?: string; headers?: Record<string, string>; body?: BodyInit | null; signal?: AbortSignal | null };
+  customer: string;
+  feature: string;
+  provider: string;
+  costOf?: (data: unknown) => number | undefined;
+  fetcher: typeof fetch;
+  record?: RecordProviderUsage;
+};
+
 /**
- * The only function that talks to treg. Every call carries a cost cap and its
- * customer, and what it cost is saved under treg's call id.
+ * The only function that talks to treg. It names the customer on every call and
+ * saves what the call cost under treg's call id.
  */
+async function sendToTreg({ token, target, init, customer, feature, provider, costOf, fetcher, record }: TregSend) {
+  if (!TAG.test(customer) || !TAG.test(feature)) throw new Error("treg call has an invalid customer or feature tag");
+  const response = await fetcher(`${TREG_BASE_URL}/call/${target}`, {
+    ...init,
+    // Workers refuse redirect: "error". A redirect is not ok, so it fails and the token goes nowhere else.
+    redirect: "manual",
+    headers: { ...init.headers, "X-Treg-Token": token, "X-Treg-Meta": `customer=${customer}, feature=${feature}` },
+  });
+  const { ok, status, headers } = response;
+  const text = ok ? await response.text() : "";
+  let data: unknown;
+  let readable = ok;
+  if (ok) {
+    try { data = JSON.parse(text); } catch { readable = false; }
+  }
+  const chargedMicro = micro(headers.get("X-Treg-Cost-Micro"));
+  const reported = readable ? costOf?.(data) : undefined;
+  const reportedUsd = reported !== undefined && Number.isFinite(reported) && reported >= 0 ? reported : 0;
+  const costUsd = Math.max(reportedUsd, (chargedMicro ?? 0) / 1_000_000);
+  if (ok || chargedMicro) {
+    const id = headers.get("X-Treg-Call-Id")?.trim();
+    if (id) {
+      await recordProviderUsage({
+        id, workspaceId: customer === INTERNAL_CUSTOMER ? null : customer, via: "treg", provider, feature,
+        costMicro: toMicro(costUsd), chargedMicro,
+      }, record);
+    } else {
+      console.error("provider_usage_not_recorded", { id: null, feature, costMicro: toMicro(costUsd) });
+    }
+  }
+  if (!ok) {
+    // Only treg sets X-Treg-Error, so a provider's own error cannot pose as a cap.
+    const code = headers.get("X-Treg-Error") === "1" ? headers.get("X-Treg-Error-Code") ?? "" : "";
+    if (CUSTOMER_CAPS.has(code)) throw new PaidCallDeniedError("the treg spending cap for this workspace is reached", "treg");
+    if (ACCOUNT_PROBLEMS.has(code)) console.error("treg_account_problem", { code });
+  }
+  return { ok, status, text, data, readable, costUsd };
+}
+
+/** Calls a treg catalog tool by its id, under a cost cap. */
 export function createTregClient(options: {
   token: string;
   fetcher?: typeof fetch;
   timeoutMs?: number;
   record?: RecordProviderUsage;
 }): TregCall {
-  const fetcher = options.fetcher ?? fetch;
   return async ({ endpoint, body, maxCostUsd, idempotencyKey, customer, feature, paid, costOf }) => {
     if (!Number.isFinite(maxCostUsd) || maxCostUsd <= 0) throw new Error("treg call needs a positive cost cap");
-    if (!TAG.test(customer) || !TAG.test(feature)) throw new Error("treg call has an invalid customer or feature tag");
-    const response = await fetcher(`${TREG_BASE_URL}/call/${endpoint}${paid ? "" : ":free"}`, {
-      method: "POST",
-      // Workers refuse redirect: "error". A redirect is not ok, so it fails below and the token goes nowhere else.
-      redirect: "manual",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Treg-Token": options.token,
-        "X-Treg-Route-Max-Cost": String(maxCostUsd),
-        "X-Treg-Meta": `customer=${customer}, feature=${feature}`,
-        "Idempotency-Key": idempotencyKey,
+    const { ok, status, readable, data, costUsd } = await sendToTreg({
+      token: options.token,
+      target: `${endpoint}${paid ? "" : ":free"}`,
+      init: {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Treg-Route-Max-Cost": String(maxCostUsd),
+          "Idempotency-Key": idempotencyKey,
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(options.timeoutMs ?? 30_000),
       },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(options.timeoutMs ?? 30_000),
+      customer, feature, provider: endpoint.split(".")[0]!, costOf, fetcher: options.fetcher ?? fetch, record: options.record,
     });
-    const { ok, status, headers } = response;
-    let data: unknown;
-    let readable = ok;
-    if (ok) {
-      try { data = await response.json(); } catch { readable = false; }
-    }
-    const chargedMicro = micro(headers.get("X-Treg-Cost-Micro"));
-    const reported = readable ? costOf?.(data) : undefined;
-    const reportedUsd = reported !== undefined && Number.isFinite(reported) && reported >= 0 ? reported : 0;
-    const costUsd = Math.max(reportedUsd, (chargedMicro ?? 0) / 1_000_000);
-    const id = headers.get("X-Treg-Call-Id")?.trim();
-    if (id && (ok || chargedMicro)) {
-      await recordProviderUsage({
-        id, workspaceId: customer === INTERNAL_CUSTOMER ? null : customer, via: "treg", provider: endpoint.split(".")[0]!,
-        feature, costMicro: toMicro(costUsd), chargedMicro,
-      }, options.record);
-    }
-    if (!ok) {
-      // Only treg sets X-Treg-Error, so a provider's own error cannot pose as a cap.
-      const code = headers.get("X-Treg-Error") === "1" ? headers.get("X-Treg-Error-Code") ?? "" : "";
-      if (CUSTOMER_CAPS.has(code)) throw new PaidCallDeniedError("the treg spending cap for this workspace is reached", "treg");
-      if (ACCOUNT_PROBLEMS.has(code)) console.error("treg_account_problem", { code });
-      // Status only: a provider body can echo credentials or personal data.
-      throw new Error(`treg call failed (${status})`);
-    }
+    // Status only: a provider body can echo credentials or personal data.
+    if (!ok) throw new Error(`treg call failed (${status})`);
     if (!readable) throw new Error("treg call returned an unreadable answer");
     return { data, costUsd };
+  };
+}
+
+type FetchImpl = (input: string, init?: RequestInit) => Promise<Response>;
+
+/** The customer tag for a call, or an error when nobody said who it is for. */
+export function tregCustomer(workspaceId: string | undefined, internal = false): string {
+  const customer = workspaceId ?? (internal ? INTERNAL_CUSTOMER : undefined);
+  if (!customer) throw new Error("treg call needs a customer");
+  return customer;
+}
+
+/**
+ * A fetch for one provider's own API. With treg set up it relays the same
+ * request to the same URL on the key saved there; without it, it is plain fetch
+ * and the caller sends its own key. `viaTreg` says which, because relayed calls
+ * are already in the usage ledger.
+ */
+export function providerFetch(options: {
+  provider: string;
+  feature: string;
+  workspaceId?: string;
+  internal?: boolean;
+  costOf: (data: unknown) => number | undefined;
+  env?: AdapterEnv;
+  fetchImpl?: FetchImpl;
+  record?: RecordProviderUsage;
+}): { fetch: FetchImpl; viaTreg: boolean } {
+  const direct = options.fetchImpl ?? fetch;
+  const token = (options.env ?? process.env).TREG_TOKEN?.trim();
+  if (!token) return { fetch: direct, viaTreg: false };
+  const customer = tregCustomer(options.workspaceId, options.internal);
+  return {
+    viaTreg: true,
+    async fetch(url, init = {}) {
+      const headers = Object.fromEntries(new Headers(init.headers));
+      // treg adds the provider's key; ours must not travel with the request.
+      delete headers.authorization;
+      const { status, text } = await sendToTreg({
+        token, target: url, init: { method: init.method, headers, body: init.body, signal: init.signal },
+        customer, feature: options.feature, provider: options.provider, costOf: options.costOf,
+        fetcher: direct as typeof fetch, record: options.record,
+      });
+      return new Response(text || null, { status, headers: { "content-type": "application/json" } });
+    },
   };
 }
 
@@ -120,8 +194,7 @@ export async function tregPaidCall(call: {
   opts.signal?.throwIfAborted();
   const token = (opts.env ?? process.env).TREG_TOKEN?.trim();
   if (!token) throw new Error("TREG_TOKEN is not configured");
-  const customer = opts.context?.workspaceId ?? (opts.internal ? INTERNAL_CUSTOMER : undefined);
-  if (!customer) throw new Error("treg call needs a customer");
+  const customer = tregCustomer(opts.context?.workspaceId, opts.internal);
   const send = createTregClient({ token, fetcher: (opts.fetchImpl ?? fetch) as typeof fetch, record: opts.record });
   const gate = opts.gate ?? ungatedPaidCall;
   return gate({

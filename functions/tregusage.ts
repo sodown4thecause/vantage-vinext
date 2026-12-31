@@ -1,6 +1,6 @@
 import { neon } from "@neondatabase/serverless";
 
-import { runUsageBilling, usageBillingEnabled, type UnbilledUsage } from "@/lib/billing/usage-events";
+import { runUsageBilling, usageBillingStart, type UnbilledUsage } from "@/lib/billing/usage-events";
 import { INTERNAL_CUSTOMER } from "@/lib/treg/client";
 import { reconcileTreg } from "@/lib/treg/reconcile";
 import { scheduled } from "./schedule";
@@ -38,7 +38,7 @@ export default scheduled("treg-usage", async () => {
     }
   }
 
-  if (usageBillingEnabled(process.env)) {
+  if (usageBillingStart(process.env)) {
     // Trial usage is free. Closing it here keeps it from being billed when the trial converts.
     await sql`
       update provider_usage u set billed_at = now()
@@ -50,10 +50,10 @@ export default scheduled("treg-usage", async () => {
     env: process.env,
     store: {
       // Paying customers only, and only what they used after they subscribed.
-      unbilled: async (limit) => (await sql`
+      unbilled: async (limit, since) => (await sql`
         select u.id, u.workspace_id as "workspaceId", u.feature, u.provider, u.cost_micro as "costMicro", u.created_at as "createdAt"
           from provider_usage u
-         where u.billed_at is null and u.cost_micro > 0
+         where u.billed_at is null and u.cost_micro > 0 and u.created_at >= ${since.toISOString()}::timestamptz
            and exists (
              select 1 from billing_subscriptions s
               where s.workspace_id = u.workspace_id and s.status in ('active', 'past_due') and s.created_at <= u.created_at

@@ -122,8 +122,8 @@ const message = (text: string, annotations: unknown = null) => ({
 
 describe("askAiEngine", () => {
   it.each([
-    ["chatgpt", "chat_gpt", { model_name: "gpt-4o", web_search: true, force_web_search: true, web_search_country_iso_code: "GB" }],
-    ["gemini", "gemini", { model_name: "gemini-2.5-flash", web_search: true }],
+    ["chatgpt", "chat_gpt", { model_name: "gpt-5.4-mini", web_search: true, force_web_search: true, web_search_country_iso_code: "GB" }],
+    ["gemini", "gemini", { model_name: "gemini-3.5-flash-lite", web_search: true }],
     ["perplexity", "perplexity", { model_name: "sonar", web_search_country_iso_code: "GB" }],
   ] as const)("sends the documented body for %s", async (engine, path, extra) => {
     const calls: { url: string; body: unknown }[] = [];

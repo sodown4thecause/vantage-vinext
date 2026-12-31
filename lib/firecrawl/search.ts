@@ -2,6 +2,7 @@ import type { CostContext } from "@/lib/costs/meter";
 import type { AdapterEnv } from "@/lib/env";
 import { fetchPublicText, isPublicHttpUrl } from "@/lib/http/public-fetch";
 import { ungatedPaidCall, type PaidCallGate } from "@/lib/providers/paid-call";
+import { hasTregToken, providerFetch } from "@/lib/treg/client";
 
 /** Snippets can contain provider highlights. Use them for discovery only. */
 export type FirecrawlSearchHit = { url: string; title: string; snippet: string; date?: string; position: number };
@@ -29,8 +30,17 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
 export function hasFirecrawlApiKey(env: AdapterEnv = process.env): boolean {
-  return Boolean(env.FIRECRAWL_API_KEY?.trim());
+  return hasTregToken(env) || Boolean(env.FIRECRAWL_API_KEY?.trim());
 }
+
+/** What a Firecrawl v2 answer says it cost: a search, a page, or an Alexandria call. */
+export const firecrawlCost = (creditUsd: number) => (payload: unknown): number | undefined => {
+  if (!isRecord(payload)) return undefined;
+  const data = isRecord(payload.data) ? payload.data : {};
+  const metadata = isRecord(data.metadata) ? data.metadata : {};
+  const credits = [payload.creditsUsed, data.creditsCost, metadata.creditsUsed].find((value) => typeof value === "number");
+  return typeof credits === "number" ? credits * creditUsd : undefined;
+};
 
 /** Estimated Firecrawl credits for a search at this result limit (2 credits per 10 results). */
 export function estimateSearchCredits(limit: number): number {
@@ -54,12 +64,15 @@ export function firecrawlTbs(lookbackHours: number): string {
 export async function firecrawlSearch(query: string, opts: {
   limit: number; tbs?: string; includeDomains?: string[]; excludeDomains?: string[];
   context?: CostContext; signal?: AbortSignal; gate?: PaidCallGate;
-  apiKey?: string; creditUsd?: number;
+  apiKey?: string; creditUsd?: number; env?: AdapterEnv;
+  /** Our own shared research, for no single customer. */
+  internal?: boolean;
   fetchImpl?: (input: string, init?: RequestInit) => Promise<Response>;
 }): Promise<FirecrawlSearchResult> {
   opts.signal?.throwIfAborted();
-  const key = (opts.apiKey ?? process.env.FIRECRAWL_API_KEY)?.trim();
-  if (!key) throw new Error("FIRECRAWL_API_KEY is not configured");
+  const env = opts.env ?? process.env;
+  const key = (opts.apiKey ?? env.FIRECRAWL_API_KEY)?.trim();
+  if (!key && !hasTregToken(env)) throw new Error("FIRECRAWL_API_KEY is not configured");
   const creditUsd = opts.creditUsd ?? Number(process.env.FIRECRAWL_CREDIT_USD);
   if (!Number.isFinite(creditUsd) || creditUsd <= 0) throw new Error("FIRECRAWL_CREDIT_USD conversion must be configured and positive");
   const limit = Math.min(20, Math.max(1, Math.floor(opts.limit)));
@@ -67,13 +80,17 @@ export async function firecrawlSearch(query: string, opts: {
     : opts.excludeDomains?.length ? { excludeDomains: opts.excludeDomains } : {};
   const estimatedCredits = estimateSearchCredits(limit);
   const gate = opts.gate ?? ungatedPaidCall;
+  const send = providerFetch({
+    provider: "firecrawl", feature: "search", workspaceId: opts.context?.workspaceId, internal: opts.internal,
+    costOf: firecrawlCost(creditUsd), env, fetchImpl: opts.fetchImpl,
+  });
   return gate({ context: opts.context ?? { sourceKey: "firecrawl" }, provider: "firecrawl",
     action: "search", estimateUsd: estimatedCredits * creditUsd, signal: opts.signal }, async () => {
     const { response, text } = await fetchPublicText(SEARCH_URL, {
       method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({ query, limit, sources: ["web"], ...(opts.tbs ? { tbs: opts.tbs } : {}), ...domains }),
       signal: opts.signal, cache: "no-store",
-    }, 1_000_000, opts.fetchImpl ?? fetch, 30_000);
+    }, 1_000_000, send.fetch, 30_000);
     if (!response.ok) throw new Error(`Firecrawl search failed (${response.status})`);
     let payload: unknown;
     try { payload = JSON.parse(text); } catch { throw new Error("Invalid Firecrawl search response"); }
@@ -93,7 +110,7 @@ export async function firecrawlSearch(query: string, opts: {
     const creditsUsed = typeof credits === "number" && Number.isFinite(credits) && credits >= 0 ? credits : null;
     return { value: { jobId, hits, usage: { estimatedCredits, creditsUsed,
       estimatedUsd: estimatedCredits * creditUsd, costUsd: creditsUsed === null ? null : creditsUsed * creditUsd } },
-      ...(creditsUsed === null ? {} : { costUsd: creditsUsed * creditUsd }) };
+      recorded: send.viaTreg, ...(creditsUsed === null ? {} : { costUsd: creditsUsed * creditUsd }) };
   });
 }
 

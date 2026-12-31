@@ -234,6 +234,17 @@ describe("approval rules", () => {
     expect((await approve(user, client, registered.body.approval.user_code)).status).toBe(403);
   });
 
+  it("accepts a new code after an earlier one ran out", async () => {
+    const user = await signIn(handler, otpSpy);
+    const client = await connect(user);
+    const ask = async (name: string) => (await call(handler, "POST", "/agent/request-capability", {
+      token: await client.agentToken(), body: { capabilities: [name] },
+    })).body.approval.user_code as string;
+    await ask("get_workspace_context");
+    for (const row of state.db.approvalRequest!.filter((r) => r.agentId === client.agentId && r.status === "pending")) row.expiresAt = new Date(Date.now() - 1000);
+    expect((await approve(user, client, await ask("list_saved_artifacts"))).status).toBe(200);
+  });
+
   it("needs a session, a same-origin request and a recent sign-in", async () => {
     const user = await signIn(handler, otpSpy);
     const client = await newAgentClient(handler);
@@ -364,6 +375,7 @@ describe("replay store", () => {
         if (rows.has(data.id)) throw new Error("duplicate key value violates unique constraint");
         rows.set(data.id, data);
       },
+      update: async () => {},
       deleteMany: async () => {},
     });
     const results = await Promise.allSettled([storage.set("jti", "1", 90), storage.set("jti", "1", 90)]);

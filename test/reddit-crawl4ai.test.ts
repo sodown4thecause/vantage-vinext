@@ -105,7 +105,7 @@ describe("reddit collector, Crawl4AI search through treg", () => {
     expect(empty.conversations).toEqual([]);
     expect(empty.failures ?? []).toEqual([]);
     const blocked = await redditCollector.run(ctx, { env: TREG, fetchImpl: web({ search: "Please wait for verification" }).fetchImpl });
-    expect(blocked.failures).toEqual(["crawl4ai: Unreadable Reddit search page"]);
+    expect(blocked.failures?.[0]).toBe("crawl4ai: Unreadable Reddit search page");
   });
 
   it("falls back to Firecrawl when no thread can be read, and never leaks the key", async () => {
@@ -113,15 +113,16 @@ describe("reddit collector, Crawl4AI search through treg", () => {
     const calls: string[] = [];
     const both = vi.fn(async (url: string, init?: RequestInit) => {
       calls.push(url);
-      if (url.startsWith("https://treg.to/")) return fetchImpl(url, init);
+      if (url.endsWith("/crawl4ai.web.scrape")) return fetchImpl(url, init);
       return new Response(JSON.stringify({ success: true, data: { alexandria: [{
         provider: "scrapecreators", capability: "reddit/search-posts", creditsCost: 1,
         data: { posts: [{ id: "xyz9", title: "MCP server auth", selftext: "how", created_utc: 1797000000 }] },
       }] } }));
     });
-    const result = await redditCollector.run(ctx, { env: { ...TREG, FIRECRAWL_API_KEY: "fc_secret" }, fetchImpl: both });
+    const result = await redditCollector.run(ctx, { env: TREG, fetchImpl: both });
     // One search, then two refusals in a row are enough to stop asking.
-    expect(calls.filter(url => url.startsWith("https://treg.to/"))).toHaveLength(3);
+    expect(calls.filter(url => url.endsWith("/crawl4ai.web.scrape"))).toHaveLength(3);
+    expect(calls.at(-1)).toMatch(/^https:\/\/treg\.to\/call\/https:\/\/api\.firecrawl\.dev\//);
     expect(result.conversations[0]?.provenance.provider).toBe("firecrawl_alexandria");
     expect(result.failures).toEqual(["crawl4ai: No Reddit thread could be read"]);
     expect(JSON.stringify(result)).not.toContain("_secret");

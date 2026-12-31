@@ -52,3 +52,4 @@ The loop uses a small part of the budget on purpose. Founder labels are what's s
 - 2026-12-31 | OpenUI and Agent Auth pages | 2 credits | read before choosing them; the new features made no paid calls
 - 2026-12-31 | choosing Reddit and search sources | $0.007 on Exa through treg, 6 free Crawl4AI pages, 2 Firecrawl credits | see [search-sources.md](../search-sources.md)
 - 2026-12-31 | treg and Polar guides for usage billing | about 3 Firecrawl credits | read before building [usage-billing.md](../usage-billing.md)
+- 2026-12-31 | checking every provider through treg, setup and our own code | $0.0525 DataForSEO (one ChatGPT and one Gemini answer), $0.007 Exa, $0.0004 AnyAPI, 4 Firecrawl credits, 1 Crawl4AI page | on our own keys; see [usage-billing.md](../usage-billing.md)

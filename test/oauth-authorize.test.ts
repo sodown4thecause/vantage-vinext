@@ -169,7 +169,7 @@ describe("validateAuthorizeRequest", () => {
       store,
       request({ scope: `${AGENT_READ_SCOPE} ${AGENT_DRAFT_SCOPE}` }),
     );
-    expect(both.ok && both.scopes).toEqual([...AGENT_SCOPES]);
+    expect(both.ok && both.scopes).toEqual([AGENT_READ_SCOPE, AGENT_DRAFT_SCOPE]);
 
     const none = await validateAuthorizeRequest(store, request({ scope: null }));
     expect(none.ok && none.scopes).toEqual([...AGENT_SCOPES]);

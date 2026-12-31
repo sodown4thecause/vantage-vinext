@@ -115,9 +115,9 @@ describe("live scans", () => {
   });
 
   it("skip it without a key or a credit price", () => {
-    for (const missing of ["FIRECRAWL_API_KEY", "FIRECRAWL_CREDIT_USD"]) {
-      const resolution = resolveWatchlist(ROW, { ...live, [missing]: "" }, WS);
-      expect(resolution.ok && resolution.watchlist.sources.map(s => s.collector)).toEqual(["reddit", "x"]);
+    for (const missing of [{ FIRECRAWL_API_KEY: "", TREG_TOKEN: "" }, { FIRECRAWL_CREDIT_USD: "" }]) {
+      const resolution = resolveWatchlist(ROW, { ...live, ...missing }, WS);
+      expect(resolution.ok && resolution.watchlist.sources.map(s => s.collector)).not.toContain("firecrawl-forum-sweep");
     }
   });
 

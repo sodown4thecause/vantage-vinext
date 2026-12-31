@@ -39,7 +39,7 @@ ellipsis or is a search snippet. "Sample" marks mocked rows.
 ## Collection
 
 Live scans for the Client Zero workspace now run the Firecrawl forum sweep after
-Reddit and X, when `FIRECRAWL_API_KEY` and `FIRECRAWL_CREDIT_USD` are both set.
+Reddit and X, when `FIRECRAWL_CREDIT_USD` is set with `TREG_TOKEN` or `FIRECRAWL_API_KEY`.
 It searches `dev-forums` (Hacker News, Stack Overflow, GitHub, dev.to) and
 `linkedin-posts`.
 

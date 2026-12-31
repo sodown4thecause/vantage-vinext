@@ -93,6 +93,7 @@ export default defineConfig({
         ...tregEnv,
         TREG_ORG_ID: { value: process.env.TREG_ORG_ID, required: false },
         POLAR_USAGE_BILLING_ENABLED: { value: process.env.POLAR_USAGE_BILLING_ENABLED, required: false },
+        POLAR_USAGE_BILLING_START: { value: process.env.POLAR_USAGE_BILLING_START, required: false },
         POLAR_ACCESS_TOKEN: { value: process.env.POLAR_ACCESS_TOKEN, required: false },
         POLAR_SERVER: { value: process.env.POLAR_SERVER, required: false },
       },

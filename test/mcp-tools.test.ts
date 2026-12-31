@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { describeWithDb } from "./helpers/db";
 import { inArray } from "drizzle-orm";
 
-import { AGENT_DRAFT_SCOPE, AGENT_READ_SCOPE } from "@/lib/agent/config";
+import { AGENT_DRAFT_SCOPE, AGENT_READ_SCOPE, AGENT_SCOPES } from "@/lib/agent/config";
 import type { McpContext } from "@/lib/agent/mcp/protocol";
 import { agentTools } from "@/lib/agent/mcp/tools";
 import { getDb } from "@/lib/db/client";
@@ -75,7 +75,7 @@ describe("tool registry", () => {
     ]);
     for (const t of tools) {
       expect(t.inputSchema).toMatchObject({ type: "object" });
-      expect([AGENT_READ_SCOPE, AGENT_DRAFT_SCOPE]).toContain(t.requiredScope);
+      expect(AGENT_SCOPES).toContain(t.requiredScope);
     }
   });
 });
@@ -155,6 +155,10 @@ describeWithDb("search_evidence", () => {
 });
 
 describeWithDb("draft_reply", () => {
+  it("keeps Search Console behind its own scope, which older tokens lack", () => {
+    for (const name of ["list_gsc_properties", "gsc_performance"]) expect(tool(name).requiredScope).toBe("vantage.search_console");
+  });
+
   it("is the only tool behind vantage.draft", () => {
     expect(tool("draft_reply").requiredScope).toBe(AGENT_DRAFT_SCOPE);
     for (const name of [

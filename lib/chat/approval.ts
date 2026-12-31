@@ -208,7 +208,7 @@ export async function executeSeoResearchApproval(
   const runCapability =
     deps.runCapability ??
     ((capabilityInput: DataForSeoCapabilityInput) =>
-      runDataForSeoCapability(capabilityInput, nowDeps));
+      runDataForSeoCapability(capabilityInput, { ...nowDeps, workspaceId: input.workspaceId }));
   const persistObservations =
     deps.persistObservations ??
     ((workspaceId: string, observations: DataForSeoObservation[]) =>

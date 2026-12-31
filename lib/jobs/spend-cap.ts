@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 
 import { recordProviderUsage, toMicro } from "@/lib/billing/provider-usage";
 import type { AdapterEnv } from "@/lib/env";
@@ -7,7 +7,8 @@ import { PaidCallDeniedError, type PaidCallGate } from "@/lib/providers/paid-cal
 /**
  * Daily spend and call cap for live scans (issue #85). A call is reserved at its
  * estimate before it runs, so a capped call never reaches the provider. Days are
- * UTC. One scan per workspace runs at a time, which keeps reservations serial.
+ * UTC. One counter row per workspace and day holds the total, and its row lock
+ * makes calls that arrive together take turns.
  */
 export const DEFAULT_DAILY_CAP_USD = 0.25;
 export const DEFAULT_DAILY_CALL_CAP = 100;
@@ -28,30 +29,54 @@ const positive = (value: string | undefined, fallback: number): number => {
   return value?.trim() && Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
 };
 
+/** The id of one workspace's counter row for the UTC day of `at`. */
+const counterId = (workspaceId: SQL, at: SQL): SQL =>
+  sql`md5(${workspaceId}::text || ':scan_budget:' || to_char(${at} at time zone 'utc', 'YYYY-MM-DD'))::uuid`;
+
 export const neonSpendStore: SpendStore = {
   async reserve(entry, capUsd, capCalls) {
     const { getDb } = await import("@/lib/db/client");
     const meta = JSON.stringify({ provider: entry.provider, action: entry.action, costUsd: entry.estimateUsd });
     const result = await getDb().execute(sql`
+      with counter as (
+        insert into usage_events (id, workspace_id, kind, meta)
+        select ${counterId(sql`${entry.workspaceId}::uuid`, sql`now()`)}, ${entry.workspaceId}::uuid, 'scan_budget',
+          jsonb_build_object('calls', today.calls + 1, 'spentUsd', today.spent + ${entry.estimateUsd}::numeric)
+        from (
+          select count(*) as calls, coalesce(sum((meta->>'costUsd')::numeric), 0) as spent
+          from usage_events
+          where workspace_id = ${entry.workspaceId}::uuid and kind = 'scan_call'
+            and created_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc'
+        ) today
+        where today.calls < ${capCalls} and today.spent + ${entry.estimateUsd}::numeric <= ${capUsd}::numeric
+        on conflict (id) do update set meta = jsonb_build_object(
+          'calls', (usage_events.meta->>'calls')::int + 1,
+          'spentUsd', (usage_events.meta->>'spentUsd')::numeric + ${entry.estimateUsd}::numeric)
+        where (usage_events.meta->>'calls')::int < ${capCalls}
+          and (usage_events.meta->>'spentUsd')::numeric + ${entry.estimateUsd}::numeric <= ${capUsd}::numeric
+        returning workspace_id
+      )
       insert into usage_events (workspace_id, kind, meta)
-      select ${entry.workspaceId}::uuid, 'scan_call', ${meta}::jsonb
-      from (
-        select count(*) as calls, coalesce(sum((meta->>'costUsd')::numeric), 0) as spent
-        from usage_events
-        where workspace_id = ${entry.workspaceId}::uuid and kind = 'scan_call'
-          and created_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc'
-      ) today
-      where today.calls < ${capCalls} and today.spent + ${entry.estimateUsd}::numeric <= ${capUsd}::numeric
+      select workspace_id, 'scan_call', ${meta}::jsonb from counter
       returning id
     `);
     return (result.rows[0]?.id as string | undefined) ?? null;
   },
   async settle(id, costUsd) {
     const { getDb } = await import("@/lib/db/client");
-    const { usageEvents } = await import("@/lib/db/schema");
-    await getDb().update(usageEvents)
-      .set({ meta: sql`jsonb_set(${usageEvents.meta}, '{costUsd}', ${JSON.stringify(costUsd)}::jsonb)` })
-      .where(eq(usageEvents.id, id));
+    // Both writes read the estimate as it was before this statement.
+    await getDb().execute(sql`
+      with call as (
+        select id, workspace_id, created_at, (meta->>'costUsd')::numeric as reserved from usage_events where id = ${id}::uuid
+      ), settled as (
+        update usage_events set meta = jsonb_set(meta, '{costUsd}', to_jsonb(${costUsd}::numeric)) where id = ${id}::uuid
+      )
+      update usage_events as counter
+        set meta = jsonb_set(counter.meta, '{spentUsd}',
+          to_jsonb(greatest(0, (counter.meta->>'spentUsd')::numeric + ${costUsd}::numeric - call.reserved)))
+        from call
+        where counter.id = ${counterId(sql`call.workspace_id`, sql`call.created_at`)}
+    `);
   },
   bill: (id, entry, costUsd) => recordProviderUsage({
     id: `event:${id}`, workspaceId: entry.workspaceId, via: "direct", provider: entry.provider, feature: entry.action,

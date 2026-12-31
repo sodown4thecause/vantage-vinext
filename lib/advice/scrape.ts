@@ -1,4 +1,7 @@
+import { firecrawlCreditUsd } from "@/lib/firecrawl/alexandria";
+import { firecrawlCost } from "@/lib/firecrawl/search";
 import { fetchPublicText } from "@/lib/http/public-fetch";
+import { providerFetch } from "@/lib/treg/client";
 import { plainText } from "./text";
 
 export type ScrapedPage = { url: string; title: string; text: string; publishedAt: string | null };
@@ -15,14 +18,18 @@ const firstString = (value: unknown): string => {
 
 /** One page as markdown, 1 credit: the basic proxy never upgrades to the dearer one. */
 export async function scrapePage(url: string, options: {
-  apiKey: string;
+  /** Not needed when treg holds the key. */
+  apiKey?: string;
   fetchImpl?: (input: string, init?: RequestInit) => Promise<Response>;
 }): Promise<ScrapedPage | null> {
+  const send = providerFetch({
+    provider: "firecrawl", feature: "scrape", internal: true, costOf: firecrawlCost(firecrawlCreditUsd()), fetchImpl: options.fetchImpl,
+  });
   const { response, text } = await fetchPublicText(SCRAPE_URL, {
     method: "POST",
-    headers: { Authorization: `Bearer ${options.apiKey}`, "Content-Type": "application/json" },
+    headers: { ...(options.apiKey ? { Authorization: `Bearer ${options.apiKey}` } : {}), "Content-Type": "application/json" },
     body: JSON.stringify({ url, formats: ["markdown"], onlyMainContent: true, proxy: "basic" }),
-  }, 2_000_000, options.fetchImpl ?? fetch, 60_000);
+  }, 2_000_000, send.fetch, 60_000);
   if (!response.ok) throw new Error(`Firecrawl scrape failed (${response.status})`);
   const data = asRecord(asRecord(JSON.parse(text)).data);
   const metadata = asRecord(data.metadata);

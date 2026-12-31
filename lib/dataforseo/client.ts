@@ -1,4 +1,5 @@
 import type { AdapterEnv } from "@/lib/env";
+import { providerFetch } from "@/lib/treg/client";
 
 import { SEO_CAPABILITIES } from "./capabilities";
 import type { SeoCapabilityId } from "./types";
@@ -53,6 +54,8 @@ export type DataForSeoClientDeps = {
   env?: AdapterEnv;
   now?: () => Date;
   timeoutMs?: number;
+  /** The customer this lookup is for. Required when treg is set up. */
+  workspaceId?: string;
 };
 
 export type DataForSeoCapabilityResult = {
@@ -359,6 +362,8 @@ export class DataForSeoRequestError extends Error {
 export async function postDataForSeo(
   endpoint: string,
   requestBody: Record<string, unknown>[],
+  /** What the lookup is for, as shown on the usage page. */
+  feature: string,
   deps: DataForSeoClientDeps = {},
 ): Promise<{ payload: Record<string, unknown>; tasks: unknown[] }> {
   const env = deps.env ?? process.env;
@@ -366,20 +371,18 @@ export async function postDataForSeo(
   // alias for the app's original DATAFORSEO_USERNAME name.
   const username = env.DATAFORSEO_USERNAME || env.DATAFORSEO_LOGIN;
   const password = env.DATAFORSEO_PASSWORD;
-  if (
-    !username ||
-    !password ||
-    username.trim().length === 0 ||
-    password.trim().length === 0
-  ) {
+  const send = providerFetch({
+    provider: "dataforseo", feature, workspaceId: deps.workspaceId, env, fetchImpl: deps.fetchImpl,
+    costOf: (payload) => isRecord(payload) ? nonNegativeNumber(payload.cost) : undefined,
+  });
+  if (!send.viaTreg && (!username?.trim() || !password?.trim())) {
     throw new DataForSeoRequestError(
       "DataForSEO credentials are missing; set DATAFORSEO_USERNAME and DATAFORSEO_PASSWORD.",
       false,
     );
   }
 
-  const authorization = `Basic ${btoa(`${username}:${password}`)}`;
-  const fetchImpl = deps.fetchImpl ?? fetch;
+  const authorization = send.viaTreg ? undefined : `Basic ${btoa(`${username}:${password}`)}`;
   const url = `${DATAFORSEO_BASE_URL}${endpoint}`;
 
   const timeoutMs =
@@ -395,10 +398,10 @@ export async function postDataForSeo(
   try {
     let response: Response;
     try {
-      response = await fetchImpl(url, {
+      response = await send.fetch(url, {
         method: "POST",
         headers: {
-          Authorization: authorization,
+          ...(authorization ? { Authorization: authorization } : {}),
           "Content-Type": "application/json",
         },
         body: JSON.stringify(requestBody),
@@ -463,6 +466,7 @@ export async function runDataForSeoCapability(
   const { payload, tasks } = await postDataForSeo(
     capability.endpoint,
     buildRequestBody(input),
+    input.capability,
     deps,
   );
 

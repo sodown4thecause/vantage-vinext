@@ -66,6 +66,12 @@ describe("treg calls name the customer", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
+  it("logs a charged call that came back with no id", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await tregPaidCall(call, { env, internal: true, fetchImpl: vi.fn(async () => reply({})), record: async () => {} });
+    expect(log).toHaveBeenCalledWith("provider_usage_not_recorded", expect.objectContaining({ id: null, feature: "exa_search" }));
+  });
+
   it("still returns the answer when the usage record cannot be saved", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const fetchImpl = vi.fn(async () => reply({ ok: 1 }, { "X-Treg-Call-Id": "call_4" }));
@@ -172,7 +178,7 @@ describe("reconciling with treg", () => {
 });
 
 describe("usage billing through Polar", () => {
-  const on = { POLAR_USAGE_BILLING_ENABLED: "true", POLAR_ACCESS_TOKEN: "polar_secret" };
+  const on = { POLAR_USAGE_BILLING_ENABLED: "true", POLAR_ACCESS_TOKEN: "polar_secret", POLAR_USAGE_BILLING_START: "2027-02-01" };
   const row = (id: string): UnbilledUsage => ({ id, workspaceId: WORKSPACE, feature: "exa_search", provider: "exa", costMicro: 7000, createdAt: "2027-02-01T00:00:00.000Z" });
   const store = (rows: UnbilledUsage[]) => {
     const billed: string[] = [];
@@ -180,7 +186,7 @@ describe("usage billing through Polar", () => {
   };
 
   it("does nothing unless it is switched on exactly", async () => {
-    for (const flags of [{}, { ...on, POLAR_USAGE_BILLING_ENABLED: "TRUE" }, { ...on, POLAR_ACCESS_TOKEN: " " }]) {
+    for (const flags of [{}, { ...on, POLAR_USAGE_BILLING_START: "" }, { ...on, POLAR_USAGE_BILLING_START: "soon" }, { ...on, POLAR_USAGE_BILLING_ENABLED: "TRUE" }, { ...on, POLAR_ACCESS_TOKEN: " " }]) {
       const usage = store([row("a")]);
       const fetcher = vi.fn();
       expect(await runUsageBilling({ env: flags, store: usage, fetcher })).toEqual({ status: "off", sent: 0 });
@@ -200,6 +206,8 @@ describe("usage billing through Polar", () => {
       metadata: { cost_micro: 7000, calls: 1, feature: "exa_search", provider: "exa" },
     });
     expect(usage.billed).toEqual(["a", "b"]);
+    // Nothing used before billing was switched on is ever charged.
+    expect(usage.unbilled).toHaveBeenCalledWith(100, new Date("2027-02-01T00:00:00.000Z"));
   });
 
   it("leaves usage unbilled when Polar refuses it, and hides Polar's reply", async () => {

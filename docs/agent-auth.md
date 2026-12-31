@@ -55,9 +55,8 @@ stays with the first account that approved it.
 
 ## Known limits
 
-- `draft_reply` calls Workers AI, as it does over MCP, with no separate spend cap.
-- The site sends no `X-Frame-Options` or `frame-ancestors` header. Session cookies
-  are `SameSite=Lax` and approval needs a typed code, which limits clickjacking.
+- Only `/device/*` pages refuse to be framed. The rest of the site sends no
+  `X-Frame-Options` or `frame-ancestors` header.
 - The plugin answers `fresh_session_required` with HTTP 200. Nothing is approved.
 - Unapproved registrations leave rows behind. There is no cleanup job.
 - The plugin updates last-used times after the response. If a Worker drops that

@@ -200,13 +200,17 @@ export async function executeAiCheckApproval(input: {
         return;
       }
       // A request that may have reached DataForSEO is counted as spent.
-      const record = async (costUsd: number) => {
+      // An unknown cost counts against the cap, but the customer is not billed for it.
+      const record = async (known: number | undefined) => {
+        const estimated = known === undefined;
+        const costUsd = known ?? AI_CHECK_ESTIMATE_USD;
         run.totalCostUsd = money(run.totalCostUsd + costUsd);
         try {
           await recordUsage(workspaceId, {
             capability: `ai_answer_${engine}`,
             estimateUsd: AI_CHECK_ESTIMATE_USD,
             costUsd,
+            ...(estimated ? { estimated } : {}),
             ...(reservation ? { reservationId: reservation.id } : {}),
           });
         } catch {
@@ -215,10 +219,10 @@ export async function executeAiCheckApproval(input: {
       };
       let answer;
       try {
-        answer = await askAiEngine({ engine, prompt: question.prompt, country }, deps.client);
+        answer = await askAiEngine({ engine, prompt: question.prompt, country }, { ...deps.client, workspaceId });
       } catch (error) {
         const known = error instanceof DataForSeoRequestError ? error : null;
-        await record(known?.sent === false ? 0 : (known?.costUsd ?? AI_CHECK_ESTIMATE_USD));
+        await record(known?.sent === false ? 0 : known?.costUsd);
         // Stop this engine rather than pay for the same failure again.
         run.failures.push({ engine, reason: failureReason(error), questionsNotAnswered: notAnswered });
         return;

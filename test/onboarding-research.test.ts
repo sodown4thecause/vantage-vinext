@@ -82,7 +82,7 @@ describe("researchCompany", () => {
       const gate: PaidCallGate = async (call, work) => { actions.push(`${call.provider}:${call.action}`); return (await work()).value; };
       const result = await researchCompany({ workspaceId: WS, website: "https://acme.dev/" }, {
         env: { ...env, TREG_TOKEN: "treg" }, gate, generate: async () => draft,
-        fetchImpl: async (url, init) => url.startsWith("https://treg.to/")
+        fetchImpl: async (url, init) => url.endsWith("/exa.web.search")
           ? new Response(JSON.stringify({ results: [{ url: "https://rival.com/pricing", title: "Rival", highlights: ["x"] }] }), { status })
           : fetchImpl(url, init),
       });

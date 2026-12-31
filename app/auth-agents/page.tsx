@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 
-import { AGENT_DRAFT_SCOPE, AGENT_READ_SCOPE, agentRegistrationEnabled } from "@/lib/agent/config";
+import { AGENT_DRAFT_SCOPE, AGENT_READ_SCOPE, AGENT_SEARCH_CONSOLE_SCOPE, agentRegistrationEnabled } from "@/lib/agent/config";
 import {
   consentUrl,
   readAuthorizeRequest,
@@ -18,6 +18,8 @@ export const metadata = { title: "Connect an agent", robots: { index: false } };
 const SCOPE_COPY: Record<string, string> = {
   [AGENT_READ_SCOPE]:
     "Read your workspace context, today's ranked conversations and the posts behind them.",
+  [AGENT_SEARCH_CONSOLE_SCOPE]:
+    "Read your Google Search Console: your properties, and their searches, clicks and positions.",
   [AGENT_DRAFT_SCOPE]: "Draft a reply as text. Nothing is saved, sent or posted.",
 };
 

@@ -11,12 +11,12 @@ const AI_CHECK_TIMEOUT_MS = 90_000;
 const MAX_OUTPUT_TOKENS = 1024;
 
 const ENGINES: Record<AiEngine, { path: string; modelEnv: string; model: string }> = {
-  chatgpt: { path: "chat_gpt", modelEnv: "VANTAGE_AI_CHECK_MODEL_CHATGPT", model: "gpt-4o" },
-  gemini: { path: "gemini", modelEnv: "VANTAGE_AI_CHECK_MODEL_GEMINI", model: "gemini-2.5-flash" },
+  chatgpt: { path: "chat_gpt", modelEnv: "VANTAGE_AI_CHECK_MODEL_CHATGPT", model: "gpt-5.4-mini" },
+  gemini: { path: "gemini", modelEnv: "VANTAGE_AI_CHECK_MODEL_GEMINI", model: "gemini-3.5-flash-lite" },
   perplexity: { path: "perplexity", modelEnv: "VANTAGE_AI_CHECK_MODEL_PERPLEXITY", model: "sonar" },
 };
 
-export type AiEngineAnswer = { text: string; citations: string[]; costUsd: number };
+export type AiEngineAnswer = { text: string; citations: string[]; /** Missing when DataForSEO did not say. */ costUsd?: number };
 
 const list = (value: unknown): Record<string, unknown>[] =>
   Array.isArray(value)
@@ -44,6 +44,7 @@ export async function askAiEngine(
       max_output_tokens: MAX_OUTPUT_TOKENS,
       ...search,
     }],
+    `ai_answer_${input.engine}`,
     { ...deps, timeoutMs: deps.timeoutMs ?? AI_CHECK_TIMEOUT_MS },
   );
 
@@ -51,11 +52,11 @@ export async function askAiEngine(
   const citations: string[] = [];
   let costUsd: number | undefined;
   for (const task of list(tasks)) {
-    if (typeof task.status_code === "number" && task.status_code !== 20000) {
-      throw new DataForSeoRequestError(`DataForSEO task failed with status ${task.status_code}`);
-    }
     if (typeof task.cost === "number" && Number.isFinite(task.cost) && task.cost >= 0) {
       costUsd = (costUsd ?? 0) + task.cost;
+    }
+    if (typeof task.status_code === "number" && task.status_code !== 20000) {
+      throw new DataForSeoRequestError(`DataForSEO task failed with status ${task.status_code}`, true, costUsd);
     }
     // Perplexity's search_results are not citations, so only message annotations count.
     for (const result of list(task.result)) {
@@ -75,5 +76,5 @@ export async function askAiEngine(
   if (!text) {
     throw new DataForSeoRequestError("DataForSEO returned no answer text", true, costUsd);
   }
-  return { text, citations, costUsd: costUsd ?? AI_CHECK_ESTIMATE_USD };
+  return { text, citations, ...(costUsd === undefined ? {} : { costUsd }) };
 }

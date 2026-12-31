@@ -194,6 +194,12 @@ describe("recordDataForSeoUsage", () => {
     );
   });
 
+  it("counts an unknown cost against the cap without billing the customer for it", async () => {
+    await recordDataForSeoUsage(WS, { capability: "ai_answer_chatgpt", estimateUsd: 0.05, costUsd: 0.05, estimated: true });
+    expect(query.mock.calls.map(([sql]) => String(sql)).some((sql) => sql.includes("provider_usage"))).toBe(false);
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
   it("settles the reserved estimate to the actual cost before inserting the usage event", async () => {
     await recordDataForSeoUsage(
       WS,

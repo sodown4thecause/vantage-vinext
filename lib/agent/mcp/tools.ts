@@ -1,6 +1,6 @@
 import { desc, eq } from "drizzle-orm";
 
-import { AGENT_DRAFT_SCOPE, AGENT_READ_SCOPE } from "@/lib/agent/config";
+import { AGENT_DRAFT_SCOPE, AGENT_READ_SCOPE, AGENT_SEARCH_CONSOLE_SCOPE } from "@/lib/agent/config";
 import type { McpContext, McpTool } from "@/lib/agent/mcp/protocol";
 import { getDb } from "@/lib/db/client";
 import { savedArtifacts, workspaceContext } from "@/lib/db/schema";
@@ -112,7 +112,7 @@ export function agentTools(deps: AgentToolDeps = {}): McpTool[] {
       title: "Search Console properties",
       description:
         "Lists Google Search Console properties available to this workspace's connected Google account, plus the selected property. Read-only. Returns connected:false when Search Console is not connected.",
-      requiredScope: AGENT_READ_SCOPE,
+      requiredScope: AGENT_SEARCH_CONSOLE_SCOPE,
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       async run(_input, ctx) {
         try {
@@ -128,7 +128,7 @@ export function agentTools(deps: AgentToolDeps = {}): McpTool[] {
       title: "Search Console performance",
       description:
         "Queries Google Search Console search analytics for a property: clicks, impressions, CTR and average position grouped by dimensions. siteUrl defaults to the workspace's selected property; dates are YYYY-MM-DD and inclusive. Read-only.",
-      requiredScope: AGENT_READ_SCOPE,
+      requiredScope: AGENT_SEARCH_CONSOLE_SCOPE,
       inputSchema: {
         type: "object",
         properties: {

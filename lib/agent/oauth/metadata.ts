@@ -1,5 +1,6 @@
 import {
   AGENT_DRAFT_SCOPE,
+  AGENT_SEARCH_CONSOLE_SCOPE,
   AGENT_READ_SCOPE,
   AGENT_SCOPES,
 } from "@/lib/agent/config";
@@ -84,6 +85,7 @@ metadata, which is where discovery starts.
 | --- | --- |
 | \`${AGENT_READ_SCOPE}\` | Read the workspace context and saved artifacts, and search its evidence. |
 | \`${AGENT_DRAFT_SCOPE}\` | Draft a reply as text, grounded in evidence. Nothing is saved, sent or posted. |
+| \`${AGENT_SEARCH_CONSOLE_SCOPE}\` | Read Search Console properties and their search performance. |
 
 ## Tools
 

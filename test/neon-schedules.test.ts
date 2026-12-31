@@ -245,6 +245,7 @@ describe("usage check wiring", () => {
     vi.stubEnv("TREG_ORG_ID", "7");
     vi.stubEnv("POLAR_USAGE_BILLING_ENABLED", "true");
     vi.stubEnv("POLAR_ACCESS_TOKEN", "p");
+    vi.stubEnv("POLAR_USAGE_BILLING_START", "2027-02-01");
     let sent = false;
     sql.mockImplementation(async (parts: string[]) => {
       const query = parts.join("?");

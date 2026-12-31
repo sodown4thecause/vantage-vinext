@@ -1,7 +1,9 @@
 import type { AdapterEnv } from "@/lib/env";
 import type { CostContext } from "@/lib/costs/meter";
+import { firecrawlCost } from "@/lib/firecrawl/search";
 import { fetchPublicText } from "@/lib/http/public-fetch";
 import { ungatedPaidCall, type PaidCallGate } from "@/lib/providers/paid-call";
+import { hasTregToken, providerFetch } from "@/lib/treg/client";
 
 /**
  * Firecrawl Alexandria capability bridge (`POST /v2/scrape` with an
@@ -115,7 +117,7 @@ export async function firecrawlAlexandria(call: AlexandriaCall, opts: {
   opts.signal?.throwIfAborted();
   const env = opts.env ?? process.env;
   const key = cleanString(opts.apiKey) ?? cleanString(env.FIRECRAWL_API_KEY);
-  if (!key) throw new Error("FIRECRAWL_API_KEY is not configured");
+  if (!key && !hasTregToken(env)) throw new Error("FIRECRAWL_API_KEY is not configured");
   const provider = cleanString(call.provider);
   const capability = cleanString(call.capability);
   if (!provider || !capability) throw new Error("Firecrawl Alexandria provider and capability are required");
@@ -143,10 +145,15 @@ export async function firecrawlAlexandria(call: AlexandriaCall, opts: {
     ...(call.timeout !== undefined ? { timeout: call.timeout } : {}),
   };
   const gate = opts.gate ?? ungatedPaidCall;
+  const action = opts.action ?? "alexandria";
+  const send = providerFetch({
+    provider: "firecrawl", feature: action, workspaceId: opts.context?.workspaceId,
+    costOf: firecrawlCost(creditUsd), env, fetchImpl: opts.fetchImpl,
+  });
   return gate({
     context: opts.context ?? { sourceKey: "firecrawl" },
     provider: "firecrawl",
-    action: opts.action ?? "alexandria",
+    action,
     estimateUsd,
     signal: opts.signal,
   }, async () => {
@@ -156,7 +163,7 @@ export async function firecrawlAlexandria(call: AlexandriaCall, opts: {
       body: JSON.stringify({ alexandria: [entry] }),
       signal: opts.signal,
       cache: "no-store",
-    }, 2_000_000, opts.fetchImpl ?? fetch, 30_000);
+    }, 2_000_000, send.fetch, 30_000);
     if (!response.ok) throw new Error(`Firecrawl Alexandria failed (${response.status})`);
     let payload: unknown;
     try { payload = JSON.parse(text); } catch { throw new Error(ALEXANDRIA_SHAPE_ERROR); }
@@ -164,6 +171,7 @@ export async function firecrawlAlexandria(call: AlexandriaCall, opts: {
     const result = parseAlexandriaResponse(payload);
     return {
       value: result,
+      recorded: send.viaTreg,
       ...(result.creditsCost === null ? {} : { costUsd: result.creditsCost * creditUsd }),
     };
   });

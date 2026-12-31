@@ -75,5 +75,5 @@ The dollar figures are estimates, not billed prices.
 
 1. Apply `drizzle/pending/0019_experiments.sql` (budget table) and
    `0021_expert_guidance.sql`. Rehearse on a Neon branch first.
-2. Set `CLIENT_ZERO_WORKSPACE_ID` and `FIRECRAWL_API_KEY`.
+2. Set `CLIENT_ZERO_WORKSPACE_ID` and `TREG_TOKEN` (or `FIRECRAWL_API_KEY`).
 3. Set `VANTAGE_GUIDANCE_SCHEDULE=on` and deploy. It runs at 02:20 UTC.

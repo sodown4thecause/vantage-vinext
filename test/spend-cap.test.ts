@@ -91,7 +91,7 @@ describeWithDb("daily cap in Neon", () => {
     await cap.gate(call, async () => ({ value: 1, costUsd: 0.0004 }));
     await expect(cap.gate(call, async () => ({ value: 2 }))).rejects.toThrow("daily cap reached");
     const rows = await getDb().select().from(usageEvents).where(eq(usageEvents.workspaceId, workspaceId));
-    expect(rows.map(r => r.kind).sort()).toEqual(["scan_call", "scan_call_denied"]);
+    expect(rows.map(r => r.kind).sort()).toEqual(["scan_budget", "scan_call", "scan_call_denied"]);
     expect(rows.find(r => r.kind === "scan_call")?.meta).toMatchObject({ costUsd: 0.0004 });
   });
 });

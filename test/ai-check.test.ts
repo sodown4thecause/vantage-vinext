@@ -317,7 +317,7 @@ describe("ai_answer_check execution", () => {
     });
     await request(h, { engines: ["chatgpt"] });
     const result = await run((await setup(h)).tools, "ai_answer_check");
-    expect(h.recordUsage.mock.calls).toEqual([[WS, { capability: "ai_answer_chatgpt", estimateUsd: 0.05, costUsd: 0.05, reservationId: "r1" }]]);
+    expect(h.recordUsage.mock.calls).toEqual([[WS, { capability: "ai_answer_chatgpt", estimateUsd: 0.05, costUsd: 0.05, estimated: true, reservationId: "r1" }]]);
     expect(result).toMatchObject({ status: "failed", totalCostUsd: 0.05 });
     expect(result.failures![0].reason).toMatch(/timed out/);
     expect(h.answers.rows).toHaveLength(0);

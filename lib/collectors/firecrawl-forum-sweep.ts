@@ -73,6 +73,7 @@ export const firecrawlForumSweepCollector: Collector = {
       ...(ctx.signal ? { signal: ctx.signal } : {}),
       ...(deps.gate ? { gate: deps.gate } : {}),
       ...(deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}),
+      ...(deps.env ? { env: deps.env } : {}),
       ...(deps.env?.FIRECRAWL_API_KEY !== undefined ? { apiKey: deps.env.FIRECRAWL_API_KEY } : {}),
       ...(deps.env?.FIRECRAWL_CREDIT_USD !== undefined ? { creditUsd: Number(deps.env.FIRECRAWL_CREDIT_USD) } : {}),
     });

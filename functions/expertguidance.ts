@@ -7,7 +7,7 @@ import { generateNeonReply } from "@/lib/ai/neon-gateway";
 import { exaSearch, hasExa } from "@/lib/exa/client";
 import { createNeonBudgetStore } from "@/lib/experiments/budget-store";
 import { firecrawlCreditUsd } from "@/lib/firecrawl/alexandria";
-import { firecrawlSearch } from "@/lib/firecrawl/search";
+import { firecrawlSearch, hasFirecrawlApiKey } from "@/lib/firecrawl/search";
 import { scheduled } from "./schedule";
 
 const MODEL_TIMEOUT_MS = 60_000;
@@ -26,7 +26,7 @@ export default scheduled("expert-guidance", async ({ scheduledAt }) => {
     throw new Error("Missing expert guidance configuration");
   }
   const apiKey = process.env.FIRECRAWL_API_KEY?.trim();
-  if (!apiKey) {
+  if (!hasFirecrawlApiKey()) {
     return { ok: true, status: "no_data", topics: 0, kept: 0, dropped: 0, settled: 0, contested: 0, unchanged: 0, failed: 0, disputed: 0, credits: 0 };
   }
 
@@ -47,7 +47,7 @@ export default scheduled("expert-guidance", async ({ scheduledAt }) => {
         return { urls: hits.map((hit) => hit.url), disputed: yes.disputes };
       },
     } : {}),
-    search: async (query, options) => (await firecrawlSearch(query, { ...options, apiKey, creditUsd })).hits,
+    search: async (query, options) => (await firecrawlSearch(query, { ...options, apiKey, creditUsd, internal: true })).hits,
     scrape: (page) => scrapePage(page, { apiKey }),
     generate: (prompt) => generateNeonReply(prompt, undefined, {
       maxRetries: 0, maxOutputTokens: MAX_OUTPUT_TOKENS, abortSignal: AbortSignal.timeout(MODEL_TIMEOUT_MS),

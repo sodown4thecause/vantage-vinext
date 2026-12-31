@@ -8,7 +8,9 @@
 
 export const AGENT_READ_SCOPE = "vantage.read";
 export const AGENT_DRAFT_SCOPE = "vantage.draft";
-export const AGENT_SCOPES = [AGENT_READ_SCOPE, AGENT_DRAFT_SCOPE] as const;
+/** Separate from reading the workspace, so tokens approved before it existed do not gain it. */
+export const AGENT_SEARCH_CONSOLE_SCOPE = "vantage.search_console";
+export const AGENT_SCOPES = [AGENT_READ_SCOPE, AGENT_DRAFT_SCOPE, AGENT_SEARCH_CONSOLE_SCOPE] as const;
 export type AgentScope = (typeof AGENT_SCOPES)[number];
 
 export const AGENT_ACCESS_TOKEN_TTL_SECONDS = 3_600;
