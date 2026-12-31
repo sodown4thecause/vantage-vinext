@@ -55,6 +55,23 @@ describe("workspace console page", () => {
     for (const chip of chips) expect(html).toContain(chip.label.replace(/'/g, "&#x27;"));
   });
 
+  it("puts the thread from the inbox link in the composer, and ignores an unknown one", async () => {
+    const threadId = "33333333-3333-4333-8333-000000000001";
+    const lookup = vi.fn(async () => "https://x.com/dev/status/1" as string | null);
+    vi.doMock("@/lib/inbox/store", () => ({ threadUrl: lookup }));
+    const { default: WorkspacePage } = await import("@/app/workspace/page");
+    const show = async (thread: string) =>
+      renderToStaticMarkup(await WorkspacePage({ searchParams: Promise.resolve({ workspaceId: DEV_WORKSPACE_ID, thread }) }));
+    expect(await show(threadId)).toMatch(/<textarea[^>]*>[^<]*https:\/\/x\.com\/dev\/status\/1/);
+    expect(lookup).toHaveBeenCalledWith(DEV_WORKSPACE_ID, threadId);
+    lookup.mockResolvedValue(null);
+    expect(await show(threadId)).toMatch(/<textarea[^>]*><\/textarea>/);
+    lookup.mockClear();
+    await show("not-a-thread");
+    expect(lookup).not.toHaveBeenCalled();
+    vi.doUnmock("@/lib/inbox/store");
+  });
+
   it("does not render the old dashboard cards", async () => {
     const { default: WorkspacePage } = await import("@/app/workspace/page");
     const element = await WorkspacePage({

@@ -25,6 +25,7 @@ Times are for the day after UTC midnight, which is 10:00 AEST.
 | `gscopportunities` | Monday 00:45 | 10:45 | Page ideas from each workspace's own Search Console data |
 | `experimentreport` | 00:50 | 10:50 | Yesterday's report: what ran, won, could be promoted, and cost |
 | `competitorwatch` | Monday 01:15 | 11:15 | Notes changes on competitor pricing and changelog pages |
+| `expertguidance` | 02:20 | 12:20 | Researches three advice topics with Firecrawl. Its own switch: [expert-guidance.md](expert-guidance.md) |
 
 The experiment runner never runs the same slot twice. If Neon delivers `competitorwatch` again, it can check the pages again, inside the same daily limit, but it stores a change once. The Cloudflare Worker is still the only thing that starts scans.
 
@@ -60,7 +61,7 @@ Don't adopt a result from `exemplar-jaccard-vs-embedding` as it stands: the embe
 
 Use the staging branch. Never point staging at production data.
 
-1. **Rehearse the migrations on a throwaway Neon branch.** In order: `0014`, `0015`, `0016`, `0017`, `0019`, `0020` in `drizzle/pending/`. `0010` is billing and isn't needed. `0018` belongs to the separate Search Console branch. Then apply them to staging.
+1. **Rehearse the migrations on a throwaway Neon branch.** In order: `0014`, `0015`, `0016`, `0017`, `0019`, `0020` in `drizzle/pending/`. `0010` is billing and isn't needed. `0018` (Search Console connections) is in `drizzle/` and applies with the normal migrations. `0021` to `0023` are for expert guidance, onboarding and Agent Auth. Then apply them to staging.
 2. **Create a private env file** that git ignores, such as `.env.staging.local`, with:
    - `CLIENT_ZERO_WORKSPACE_ID`: the workspace UUID
    - `DATABASE_URL`: the staging branch, for the scripts below

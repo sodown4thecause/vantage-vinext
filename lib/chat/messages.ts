@@ -277,6 +277,7 @@ const TOOL_STATE_LABELS: Record<string, string> = {
 const TOOL_TITLES: Record<string, string> = {
   business_question: "Reading your data",
   expert_guidance: "Checking expert guidance",
+  inbox_threads: "Reading your threads",
 };
 
 /** Limits the chat route enforces on a posted body (lib/chat/service.ts). */

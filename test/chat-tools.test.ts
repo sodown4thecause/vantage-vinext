@@ -692,6 +692,7 @@ describe("createChatToolApproval", () => {
     expect(approval).toEqual({
       business_question: "not-applicable",
       expert_guidance: "not-applicable",
+      inbox_threads: "not-applicable",
       problem_findings: "not-applicable",
       save_workspace_profile: "not-applicable",
       retrieve_workspace_knowledge: "not-applicable",
@@ -1069,6 +1070,7 @@ describe("tool registration by lane", () => {
       expect(Object.keys(tools).sort()).toEqual([
         "business_question",
         "expert_guidance",
+        "inbox_threads",
         "problem_findings",
         "retrieve_workspace_knowledge",
         "save_workspace_profile",
@@ -1087,6 +1089,7 @@ describe("tool registration by lane", () => {
     expect(Object.keys(tools).sort()).toEqual([
       "business_question",
       "expert_guidance",
+      "inbox_threads",
       "problem_findings",
       "retrieve_workspace_knowledge",
       "save_workspace_profile",

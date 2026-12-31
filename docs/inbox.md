@@ -59,5 +59,11 @@ It searches `dev-forums` (Hacker News, Stack Overflow, GitHub, dev.to) and
   "Reddit".
 - `lib/threads/shadow.ts` and `lib/threads/store.ts` still treat any host that
   is not Hacker News or Reddit as X when choosing gate thresholds.
-- The "Ask Vantage about this" link passes `thread=<id>`. The chat page does not
-  read it yet.
+
+## In the chat
+
+"Ask Vantage about this" opens the chat with the thread's link in the composer;
+nothing is sent until the user sends it. The `inbox_threads` tool reads the best
+undecided threads from the last 7 days, or one thread by link, and the chat shows
+them with the same post cards. For Hacker News it tells the model not to write
+reply text.

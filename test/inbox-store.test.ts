@@ -64,6 +64,23 @@ describe("inbox query", () => {
     expect(last.nextCursor).toBeNull();
   });
 
+  it("can look up one link and leave out old posts", async () => {
+    const fake = fakeRunner([]);
+    await listInbox(WS, query({ status: "all" }), fake.run, { url: "https://x.com/dev/status/1", postedAfter: "2026-12-24T12:00:00.000Z" });
+    const page = fake.seen.find(q => !q.sql.includes("group by"))!;
+    expect(page.sql).toMatch(/ url = \$\d+/);
+    expect(page.sql).toMatch(/posted_at >= \$\d+::timestamptz/);
+    expect(page.params).toContain("https://x.com/dev/status/1");
+  });
+
+  it("can look up one thread by id", async () => {
+    const fake = fakeRunner([]);
+    await listInbox(WS, query({ status: "all" }), fake.run, { threadId: id(4) });
+    const page = fake.seen.find(q => !q.sql.includes("group by"))!;
+    expect(page.sql).toMatch(/thread_id = \$\d+::uuid/);
+    expect(page.sql).toMatch(/t\.workspace_id = \$\d+/);
+  });
+
   it("uses a keyset predicate for the next page", async () => {
     const fake = fakeRunner([]);
     await listInbox(WS, query({ cursor: encodeCursor("best", "0.5", id(2)), sort: "best" }), fake.run);

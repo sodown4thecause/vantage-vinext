@@ -48,3 +48,4 @@ The loop uses a small part of the budget on purpose. Founder labels are what's s
 ## Log
 
 - 2026-12-30 | all of docs/research | 597 credits | first evidence pass
+- 2026-12-31 | OpenUI and Agent Auth pages | 2 credits | read before choosing them; the new features made no paid calls

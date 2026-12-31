@@ -3,7 +3,7 @@
  * input of functions/gscopportunities.ts) and writes a short summary into
  * evidence. Two API calls, free of charge, at most 1,000 rows per window.
  */
-import { sql } from "drizzle-orm";
+import { eq, max, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { gscQuerySnapshots } from "@/lib/db/schema";
@@ -17,6 +17,8 @@ const DAY_MS = 86_400_000;
 const DATA_LAG_DAYS = 3;
 const WINDOW_DAYS = 28;
 const SUMMARY_TTL_DAYS = 8;
+/** Refresh once the stored window ends this many days before the newest complete day. */
+const STALE_DAYS = 7;
 const INSERT_BATCH = 500;
 const TOP = 10;
 
@@ -134,5 +136,32 @@ export async function syncSearchConsole(workspaceId: string, userId: string, dep
   } catch (error) {
     console.error("[gsc] sync failed", error instanceof Error ? error.name : "UnknownError");
     return { ok: false };
+  }
+}
+
+async function newestSnapshotDay(workspaceId: string): Promise<string | null> {
+  if (memoryBackend()) return null;
+  const [row] = await getDb().select({ day: max(gscQuerySnapshots.dayEnd) }).from(gscQuerySnapshots)
+    .where(eq(gscQuerySnapshots.workspaceId, workspaceId));
+  return row?.day ?? null;
+}
+
+/**
+ * Brings week-old numbers up to date before they are read. Run on demand, so the
+ * Google token key stays in the app and no schedule needs it. Never throws: the
+ * report still shows the older numbers with their date.
+ */
+export async function refreshSearchConsole(
+  workspaceId: string,
+  userId: string,
+  deps: { newest?: (workspaceId: string) => Promise<string | null>; sync?: typeof syncSearchConsole; now?: () => Date } = {},
+): Promise<void> {
+  try {
+    const newest = await (deps.newest ?? newestSnapshotDay)(workspaceId);
+    if (!newest) return;
+    const behind = (deps.now?.() ?? new Date()).getTime() - DATA_LAG_DAYS * DAY_MS - Date.parse(newest);
+    if (behind >= STALE_DAYS * DAY_MS) await (deps.sync ?? syncSearchConsole)(workspaceId, userId);
+  } catch (error) {
+    console.error("[gsc] refresh failed", error instanceof Error ? error.name : "UnknownError");
   }
 }

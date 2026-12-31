@@ -2,12 +2,13 @@ import { sql, type SQL } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import {
-  decodeCursor, emptyCounts, encodeCursor,
+  decodeCursor, emptyCounts, encodeCursor, inboxQuerySchema,
   type InboxItem, type InboxPage, type InboxQuery, type InboxStatus,
 } from "@/lib/inbox/items";
 import { PLATFORM_HOSTS, PLATFORMS, platformOf, type Platform } from "@/lib/inbox/platform";
 import { buildPostSpec } from "@/lib/inbox/spec";
 import { parseSafeHttpUrl } from "@/lib/ui/safe-http-url";
+import { memoryBackend } from "@/lib/workspace/access";
 
 /**
  * Every thread any scan picked for one workspace, with its latest pick and the
@@ -86,14 +87,25 @@ function toItem(row: Record<string, unknown>): InboxItem {
   };
 }
 
+/** Narrows a page to one thread, or to recent posts. */
+export type InboxMatch = { url?: string; threadId?: string; postedAfter?: string };
+
 /** The caller authorizes `workspaceId`; `query.workspaceId` is never trusted here. */
-export async function listInbox(workspaceId: string, query: InboxQuery, run: InboxRunner = runOnNeon): Promise<InboxPage> {
+export async function listInbox(
+  workspaceId: string,
+  query: InboxQuery,
+  run: InboxRunner = runOnNeon,
+  match: InboxMatch = {},
+): Promise<InboxPage> {
   const column = sql.raw(query.sort === "best" ? "score" : "posted_at");
   const cursor = query.cursor ? decodeCursor(query.cursor, query.sort) : null;
   if (query.cursor && !cursor) throw new Error("invalid_cursor");
   const status = sql.raw(STATUS_WHERE[query.status]);
   const where = [status];
   if (query.platform) where.push(sql`platform = ${query.platform}`);
+  if (match.url) where.push(sql`url = ${match.url}`);
+  if (match.threadId) where.push(sql`thread_id = ${match.threadId}::uuid`);
+  if (match.postedAfter) where.push(sql`posted_at >= ${match.postedAfter}::timestamptz`);
   if (cursor) {
     const type = sql.raw(query.sort === "best" ? "real" : "timestamptz");
     where.push(sql`(${column}, thread_id) < (${cursor.key}::${type}, ${cursor.threadId}::uuid)`);
@@ -122,4 +134,11 @@ export async function listInbox(workspaceId: string, query: InboxQuery, run: Inb
       : null,
     counts,
   };
+}
+
+/** The link of one thread in this workspace, or null when it is not there. */
+export async function threadUrl(workspaceId: string, threadId: string): Promise<string | null> {
+  if (memoryBackend()) return null;
+  const query = inboxQuerySchema.parse({ workspaceId, status: "all", limit: 1 });
+  return (await listInbox(workspaceId, query, runOnNeon, { threadId })).items[0]?.url ?? null;
 }

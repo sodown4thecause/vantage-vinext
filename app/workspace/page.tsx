@@ -11,6 +11,7 @@ import { WorkspaceFrame } from "@/components/workspace-frame";
 import { storedMessagesToUIMessages } from "@/lib/chat/messages";
 import { getMessageStore } from "@/lib/chat/message-store";
 import { getGscService } from "@/lib/integrations/google-search-console/service";
+import { threadUrl } from "@/lib/inbox/store";
 import { onboardingGate } from "@/lib/onboarding/store";
 import { loadSuggestedPrompts } from "@/lib/prompts/load";
 import { authorizeWorkspace } from "@/lib/workspace/access";
@@ -27,7 +28,7 @@ export const dynamic = "force-dynamic";
 export default async function WorkspacePage({
   searchParams,
 }: {
-  searchParams: Promise<{ workspaceId?: string | string[]; gsc_error?: string | string[] }>;
+  searchParams: Promise<{ workspaceId?: string | string[]; gsc_error?: string | string[]; thread?: string | string[] }>;
 }) {
   const params = await searchParams;
   const requested = workspaceIdParam(params.workspaceId)?.trim();
@@ -74,9 +75,12 @@ export default async function WorkspacePage({
     );
   }
 
-  const [stored, initialPrompts] = await Promise.all([
+  // "Ask Vantage about this" in the inbox links here with a thread id.
+  const thread = z.uuid().safeParse(workspaceIdParam(params.thread));
+  const [stored, initialPrompts, askedUrl] = await Promise.all([
     getMessageStore().list(workspaceId),
     loadSuggestedPrompts(workspaceId, "gtm"),
+    thread.success ? threadUrl(workspaceId, thread.data).catch(() => null) : null,
   ]);
   const initialMessages = storedMessagesToUIMessages(stored);
 
@@ -89,6 +93,7 @@ export default async function WorkspacePage({
         lane="gtm"
         initialMessages={initialMessages}
         initialPrompts={initialPrompts}
+        initialInput={askedUrl ? `Should I answer this thread, and what could I add? ${askedUrl}` : ""}
       />
     </WorkspaceFrame>
   );

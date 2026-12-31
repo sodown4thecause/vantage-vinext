@@ -16,6 +16,7 @@ import {
   toolStatusLines,
 } from "@/lib/chat/messages";
 import type { ChatLane } from "@/lib/chat/message-store";
+import { PostCard } from "@/lib/ui/post-registry";
 import { BrandMark } from "@/components/brand-logo";
 import { GenUiContext } from "@/components/genui/context";
 import { Prose } from "@/components/genui/prose";
@@ -58,6 +59,13 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
+/** Post cards for the threads a tool read. Anything else in the output is ignored. */
+function threadPosts(part: UIMessage["parts"][number] | undefined): unknown[] {
+  const { type, state, output } = (part ?? {}) as { type?: unknown; state?: unknown; output?: { threads?: unknown } | null };
+  if (type !== "tool-inbox_threads" || state !== "output-available" || !Array.isArray(output?.threads)) return [];
+  return output.threads.slice(0, 5).map((thread: { post?: unknown } | null) => thread?.post);
+}
+
 /** Prose and visuals in the order they were written, with tool status lines between. */
 function AssistantMessage({
   message,
@@ -89,11 +97,14 @@ function AssistantMessage({
         return <Prose key={`${position}-${i}`} text={segment.text} />;
       });
     }
-    return toolStatusLines([part]).map((line) => (
-      <p key={`${position}-${line}`} className="text-xs text-neutral-500">
-        {line}
-      </p>
-    ));
+    return [
+      ...toolStatusLines([part]).map((line) => (
+        <p key={`${position}-${line}`} className="text-xs text-neutral-500">
+          {line}
+        </p>
+      )),
+      ...threadPosts(part).map((post, i) => <PostCard key={`${position}-post-${i}`} spec={post} />),
+    ];
   });
   return (
     <GenUiContext.Provider value={state}>
@@ -109,14 +120,17 @@ export function WorkspaceChat({
   lane,
   initialMessages = [],
   initialPrompts,
+  initialInput = "",
 }: {
   workspaceId: string;
   lane: ChatLane;
   initialMessages?: UIMessage[];
   initialPrompts?: SuggestedPrompt[];
+  /** Text waiting in the composer. The user sends it. */
+  initialInput?: string;
 }) {
   const inputId = useId();
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(initialInput);
   const [prompts, setPrompts] = useState<SuggestedPrompt[]>(() =>
     initialPrompts?.length ? initialPrompts : starterPrompts(lane),
   );

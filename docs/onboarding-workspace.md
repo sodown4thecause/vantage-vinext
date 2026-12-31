@@ -54,3 +54,7 @@ workspace's own evidence, so chat can cite them.
 | public_or_dm | Expert guidance | None needed |
 | content_decay | Search Console pages, two periods | Connect Search Console |
 | kill_criteria | Search Console by page, expert guidance | Connect Search Console |
+
+Search Console numbers are copied when a site is connected. After that they are
+refreshed when one of the three Search Console questions is asked and the stored
+numbers are a week behind.
