@@ -1213,3 +1213,7 @@ export const googleSearchConsoleConnections = pgTable(
 
 export type GoogleSearchConsoleConnection =
   typeof googleSearchConsoleConnections.$inferSelect;
+
+export * from "./advice-schema";
+export * from "./onboarding-schema";
+export * from "./agent-auth-schema";
