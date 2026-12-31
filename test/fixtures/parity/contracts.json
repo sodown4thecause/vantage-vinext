@@ -138,6 +138,40 @@
       "kind": "workspace-write"
     },
     {
+      "id": "workspace-inbox",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/workspace/inbox",
+      "module": "@/app/api/workspace/inbox/route",
+      "auth": "workspace member; 400 invalid_request, 401/403 forbidden; no-store. New in vinext, no OpenNext baseline",
+      "request": {
+        "GET": {
+          "query": {
+            "workspaceId": "uuid (required)",
+            "platform": "enum (optional)",
+            "status": "new|answering|skipped|all (default new)",
+            "sort": "newest|best (default newest)",
+            "cursor": "string (optional)",
+            "limit": "1-50 (default 30)"
+          }
+        }
+      },
+      "response": {
+        "GET": {
+          "status": 200,
+          "contentType": "application/json",
+          "shape": {
+            "items": "array",
+            "nextCursor": "string|null",
+            "counts": "object"
+          }
+        }
+      },
+      "baseline": "unknown",
+      "kind": "workspace-read"
+    },
+    {
       "id": "workspace-interview",
       "methods": [
         "POST"

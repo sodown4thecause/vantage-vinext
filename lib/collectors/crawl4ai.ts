@@ -1,4 +1,5 @@
 import { canonicalUrl } from "@/lib/collectors/firecrawl-forum-sweep";
+import { isNeverFetchUrl } from "@/lib/collectors/thread-pages";
 import type {
   CollectedConversation,
   Collector,
@@ -72,21 +73,26 @@ export const crawl4aiCollector: Collector = {
     if (!Array.isArray(rawUrls)) throw new Error("Crawl4AI collector needs at least one public URL");
     const limit = clampLimit(ctx.config.limit);
     const seen = new Set<string>();
+    const blocked: string[] = [];
     const entries: Array<{ url: string; sourceUrl?: string }> = [];
     for (const raw of rawUrls) {
       if (typeof raw !== "string") continue;
       const trimmed = raw.trim();
       if (!isPublicHttpUrl(trimmed)) continue;
+      if (isNeverFetchUrl(trimmed)) {
+        blocked.push(`${trimmed}: LinkedIn pages are never fetched`);
+        continue;
+      }
       const canonical = canonicalUrl(trimmed);
       if (!canonical || seen.has(canonical)) continue;
       seen.add(canonical);
       entries.push({ url: canonical, ...(canonical !== trimmed ? { sourceUrl: trimmed } : {}) });
       if (entries.length >= limit) break;
     }
-    if (!entries.length) throw new Error("Crawl4AI collector needs at least one public URL");
+    if (!entries.length) throw new Error(blocked[0] ?? "Crawl4AI collector needs at least one public URL");
 
     const conversations: CollectedConversation[] = [];
-    const failures: string[] = [];
+    const failures: string[] = [...blocked];
     for (const entry of entries) {
       if (ctx.signal?.aborted) ctx.signal.throwIfAborted();
       try {

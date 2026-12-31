@@ -114,6 +114,14 @@ describe.skipIf(!SMOKE)("live Worker smoke tests", { timeout: 120_000 }, () => {
       expect(await res.json()).toEqual({ error: "not_found" });
     },
 
+    "workspace-inbox": async () => {
+      // Query validation runs before the workspace gate.
+      const res = await server.fetch("/api/workspace/inbox");
+      expect(res.status).toBe(400);
+      expect(res.headers.get("content-type")).toContain("application/json");
+      expect(await res.json()).toEqual({ error: "invalid_request" });
+    },
+
     "workspace-interview": async () => {
       // Body validation runs before the workspace gate, so a malformed body is
       // the auth-free path this preview Worker can always exercise.
