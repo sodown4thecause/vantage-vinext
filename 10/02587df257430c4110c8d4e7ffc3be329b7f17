@@ -1,0 +1,35 @@
+lib/auth/agent-auth.ts
+  s_e4f1252c39f0e9::t_460d52b335b3ad 1-372
+drizzle/pending/0023_agent_auth.sql
+  s_e4f1252c39f0e9::t_4f3c09cd56bd31 1-132
+test/helpers/agent-auth.ts
+  s_e4f1252c39f0e9::t_4f3c09cd56bd31 1-126
+lib/auth/server.ts
+  s_e4f1252c39f0e9::t_4b31db30910502 1
+  s_e4f1252c39f0e9::t_830aa56f14ce6a 46-62,71-77
+  s_e4f1252c39f0e9::t_3e55f823069c99 106
+  s_e4f1252c39f0e9::t_f70bda8a7637cf 6
+app/.well-known/agent-configuration/route.ts
+  s_e4f1252c39f0e9::t_460d52b335b3ad 1-13
+lib/db/agent-auth-schema.ts
+  s_e4f1252c39f0e9::t_4f3c09cd56bd31 1-110
+test/agent-auth-flow.test.ts
+  s_e4f1252c39f0e9::t_4f3c09cd56bd31 1-50,52-350
+  s_e4f1252c39f0e9::t_5b25cf99c9a4aa 51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1002587df257430c4110c8d4e7ffc3be329b7f17",
+  "prompts": {},
+  "sessions": {
+    "s_e4f1252c39f0e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1878952-cc52-4320-be45-99b94399a5d2",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}
