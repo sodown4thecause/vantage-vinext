@@ -1,0 +1,53 @@
+docs/inbox.md
+  s_e4f1252c39f0e9::t_dacc9dbae4864f 62-69
+test/inbox-store.test.ts
+  s_e4f1252c39f0e9::t_d328cf1f6c802f 67-83
+test/workspace-page.test.ts
+  s_e4f1252c39f0e9::t_d328cf1f6c802f 58-74
+test/chat-tools.test.ts
+  s_e4f1252c39f0e9::t_d328cf1f6c802f 695,1073,1092
+lib/integrations/google-search-console/sync.ts
+  s_e4f1252c39f0e9::t_60a55d24f3423a 6,20-21,141-165
+  s_e4f1252c39f0e9::t_516c2a85b0116a 166-167
+docs/README.md
+  s_e4f1252c39f0e9::t_0c7eb04f125be3 6
+docs/research/budget.md
+  s_e4f1252c39f0e9::t_0c7eb04f125be3 51
+test/gsc-refresh.test.ts
+  s_e4f1252c39f0e9::t_60a55d24f3423a 1-48
+docs/automations.md
+  s_e4f1252c39f0e9::t_0c7eb04f125be3 28,64
+lib/chat/tools.ts
+  s_e4f1252c39f0e9::t_60a55d24f3423a 6-8,11,29,52-61,71-73,170,201-203,239-240,252
+  s_e4f1252c39f0e9::t_95160d6aa29e7e 5,282-322
+test/chat-inbox-threads.test.ts
+  s_e4f1252c39f0e9::t_d328cf1f6c802f 1-102
+docs/onboarding-workspace.md
+  s_e4f1252c39f0e9::t_0c7eb04f125be3 57-60
+app/workspace/page.tsx
+  s_e4f1252c39f0e9::t_1dbdc090af5ba4 14,31,78-80,83,96
+components/workspace-chat.tsx
+  s_e4f1252c39f0e9::t_2abce48babbecc 19,62-68,100-107,123,129-130,133
+lib/chat/messages.ts
+  s_e4f1252c39f0e9::t_c6614ddc821f90 280
+lib/chat/prompt.ts
+  s_e4f1252c39f0e9::t_1dcd8fccb7a825 29
+lib/inbox/store.ts
+  s_e4f1252c39f0e9::t_7b50ff2715ea5b 5,11,90-92,94-99,106-108,138-144
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "215d6ca2435c9c9f4a6cc50a366979308fbb9dfb",
+  "prompts": {},
+  "sessions": {
+    "s_e4f1252c39f0e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1878952-cc52-4320-be45-99b94399a5d2",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}
