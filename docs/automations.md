@@ -139,7 +139,7 @@ Four commands in `.opencode/commands/`, each bound to a restricted agent in `.op
 | `research-refresh` | one file in `docs/research/` | that file and `docs/research/budget.md` (the agent can write anywhere in `docs/research/`); up to 50 Firecrawl credits and 20 Exa searches ($0.14). Needs Exa's MCP server in OpenCode; without it, Firecrawl searches. treg's MCP is not allowed here, because its `call` tool can also post | none |
 | `experiment-review` | `YYYY-MM-DD`, default yesterday | `notes/experiment-review-<day>.md`, `notes/experiments-<day>.json` | the report script only |
 | `plan-diff` | none | nothing | none |
-| `defect-hunt` | a path or area | `test/defects/*.test.ts` | Vitest on those files |
+| `defect-hunt` | a path or area | `test/defects/*.test.ts` | None |
 
 ### Run
 
@@ -164,7 +164,7 @@ A zero exit code means OpenCode finished, not that the work is right. Read the o
 
 ### Limits to know
 
-- `defect-hunt` runs tests the model wrote, with your user's permissions. The rules on reading, editing and shell do not apply inside a test. Run it only on code you trust, preferably in a separate worktree, and review the files.
+- `defect-hunt` writes tests but never runs them. Read each file, then run it yourself: a test runs with your user's permissions.
 - Running `defect-hunt` interactively: the test setup can migrate the test database. Start OpenCode with `opencode --standalone` and `TEST_DATABASE_URL` set to an empty string. The headless runner does this itself.
 - Never commit `test/defects/`; those tests fail on purpose.
 - Research and review send repository documents to the model provider. Choose a model whose data terms allow that; avoid free tiers.

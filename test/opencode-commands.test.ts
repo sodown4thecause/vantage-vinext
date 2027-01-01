@@ -119,7 +119,7 @@ const agents = {
   "plan-auditor": { writes: undefined, shell: [] },
   "defect-hunter": {
     writes: "test/defects/x.test.ts",
-    shell: ["./node_modules/.bin/vitest run test/defects/x.test.ts"],
+    shell: [],
   },
 } as Record<string, { writes?: string; shell: string[] }>;
 
@@ -129,6 +129,7 @@ describe(".opencode", () => {
     const { argv } = process;
     vi.stubEnv("TEST_DATABASE_URL", "postgres://fake.invalid/test");
     vi.stubEnv("DATABASE_URL", "postgres://fake.invalid/test");
+    vi.stubEnv("POSTGRES_URL", "postgres://fake.invalid/test");
     try {
       for (const file of ["test/defects/x.test.ts", "test\\defects\\x.test.ts"]) {
         process.argv = ["node", "vitest", "run", file];
@@ -153,6 +154,8 @@ describe(".opencode", () => {
     const { writes, shell } = agents[agent]!;
     for (const command of [
       "git push", "git push origin main", "git commit -m x", "pnpm run deploy", "npx neon branches list",
+      // Running a file the agent wrote would run any code, past every rule here.
+      "./node_modules/.bin/vitest run test/defects/x.test.ts",
       "psql $DATABASE_URL", "npx drizzle-kit migrate", "cat .env.local", "npx tsx scripts/experiments/seed.ts --file x.json",
     ]) expect(effect(agent, "shell", command), command).toBe("deny");
     for (const path of ["lib/a.ts", "AGENTS.md", "docs/nextroad.md", "test/a.test.ts", ".opencode/agents/researcher.md"]) {
