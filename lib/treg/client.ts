@@ -26,7 +26,7 @@ export type TregRequest = {
   /** The provider's own price. treg reports none when it used our key. */
   costOf?: (data: unknown) => number | undefined;
 };
-export type TregCall = (request: TregRequest) => Promise<{ data: unknown; costUsd: number }>;
+export type TregCall = (request: TregRequest) => Promise<{ data: unknown; costUsd: number; /** False when neither treg nor the provider gave a price. */ priced: boolean }>;
 
 const micro = (header: string | null): number | null => {
   const value = Number(header);
@@ -86,7 +86,8 @@ async function sendToTreg({ token, target, init, customer, feature, provider, co
     if (CUSTOMER_CAPS.has(code)) throw new PaidCallDeniedError("the treg spending cap for this workspace is reached", "treg");
     if (ACCOUNT_PROBLEMS.has(code)) console.error("treg_account_problem", { code });
   }
-  return { ok, status, text, data, readable, costUsd };
+  const priced = Boolean(chargedMicro) || (reported !== undefined && Number.isFinite(reported) && reported >= 0);
+  return { ok, status, text, data, readable, costUsd, priced };
 }
 
 /** Calls a treg catalog tool by its id, under a cost cap. */
@@ -100,7 +101,7 @@ export function createTregClient(options: {
   const timeoutMs = wait && wait > 0 && wait <= 600_000 ? wait : 30_000;
   return async ({ endpoint, body, maxCostUsd, idempotencyKey, customer, feature, paid, costOf }) => {
     if (!Number.isFinite(maxCostUsd) || maxCostUsd <= 0) throw new Error("treg call needs a positive cost cap");
-    const { ok, status, readable, data, costUsd } = await sendToTreg({
+    const { ok, status, readable, data, costUsd, priced } = await sendToTreg({
       token: options.token,
       target: `${endpoint}${paid ? "" : ":free"}`,
       init: {
@@ -118,7 +119,7 @@ export function createTregClient(options: {
     // Status only: a provider body can echo credentials or personal data.
     if (!ok) throw new Error(`treg call failed (${status})`);
     if (!readable) throw new Error("treg call returned an unreadable answer");
-    return { data, costUsd };
+    return { data, costUsd, priced };
   };
 }
 
@@ -206,11 +207,11 @@ export async function tregPaidCall(call: {
     estimateUsd: call.maxUsd,
     signal: opts.signal,
   }, async () => {
-    const { data, costUsd } = await send({
+    const { data, costUsd, priced } = await send({
       endpoint: call.endpoint, body: call.body, maxCostUsd: call.maxUsd, idempotencyKey: crypto.randomUUID(), paid: true,
       customer, feature: call.action, costOf: call.costOf,
     });
     opts.signal?.throwIfAborted();
-    return { value: data, recorded: true, ...(costUsd ? { costUsd } : {}) };
+    return { value: data, recorded: true, ...(priced ? { costUsd } : {}) };
   });
 }

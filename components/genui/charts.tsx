@@ -17,7 +17,7 @@ const claims = (title: string, shown: Point[], unit: Unit) => [
   ...shown.flatMap((p) => [claimFromNumber(p.value, unit === "percent"), ...claimsFromText(p.label, "marked")]),
 ];
 const summary = (title: string, shown: Point[], unit: Unit) =>
-  `${title}. ${shown.length ? shown.slice(0, 12).map((p) => `${p.label}: ${formatValue(p.value, unit)}`).join("; ") : "No values"}`;
+  `${title}. ${shown.length ? shown.map((p) => `${p.label}: ${formatValue(p.value, unit)}`).join("; ") : "No values"}`;
 /** 0 to 100, safe for very large values. */
 const share = (value: number, max: number) => (max > 0 && Number.isFinite(value / max) ? Math.min(100, Math.abs(value / max) * 100) : 0);
 
@@ -139,7 +139,7 @@ export function ShareBar(props: ChartProps) {
         </div>
       )}
       {usable.length < all.length ? <p className="mt-2 text-xs text-neutral-500">Negative values are not shown.</p> : null}
-      <TraceBadge claims={claims(props.title, usable.slice(0, 20), props.unit)} />
+      <TraceBadge claims={claims(props.title, usable, props.unit)} />
     </Frame>
   );
 }

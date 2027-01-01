@@ -259,6 +259,7 @@ export async function handleChatRequest(
       profileStore,
       approvalStore,
       retrieve: deps.retrieve,
+      profileConfirmed: Boolean(onboarding?.answers.confirmed),
       seoDeps: { ...approvalDeps, approvalStore, profileStore },
       aiCheckDeps: deps.aiCheckDeps,
     });

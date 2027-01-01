@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { extractClaim, plainText } from "../lib/advice/extract";
+import { numbersSupported } from "../lib/advice/text";
 import { TOPICS } from "../lib/advice/topics";
 
 const topic = TOPICS[0]!;
@@ -93,5 +94,17 @@ describe("claim extraction", () => {
   it("lets a provider failure surface", async () => {
     await expect(extractClaim({ topic, page, today, generate: async () => { throw new Error("down"); } }))
       .rejects.toThrow("down");
+  });
+});
+
+describe("text checks", () => {
+  it("reads single emphasis and strikethrough as a reader does, and leaves other marks", () => {
+    expect(plainText("It had *no* _real_ ~~big~~ effect on snake_case_names or 2 * 3 * 4.")).toBe("It had no real big effect on snake_case_names or 2 * 3 * 4.");
+  });
+
+  it("does not let a claim flip a sign, but allows ranges and hyphens", () => {
+    expect(numbersSupported("Traffic changed -5%", "It rose 5%")).toBe(false);
+    expect(numbersSupported("Traffic changed -5%", "It changed \u22125%")).toBe(true);
+    expect(numbersSupported("Use 3-5 links with GPT-5", "3 to 5 links, GPT 5")).toBe(true);
   });
 });

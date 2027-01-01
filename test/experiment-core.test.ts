@@ -195,7 +195,7 @@ describe("treg client", () => {
     const fetcher = vi.fn(async () => ok({ hello: 1 }, { "X-Treg-Cost-Micro": "2500" }));
     const call = createTregClient({ token: "secret", fetcher });
     const result = await call({ endpoint: "crawl4ai.web.scrape", body: { url: "https://a.example" }, maxCostUsd: 0.01, idempotencyKey: "k1", customer: "internal", feature: "test" });
-    expect(result).toEqual({ data: { hello: 1 }, costUsd: 0.0025 });
+    expect(result).toEqual({ data: { hello: 1 }, costUsd: 0.0025, priced: true });
     const [url, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://treg.to/call/crawl4ai.web.scrape:free");
     const headers = new Headers(init.headers);

@@ -25,8 +25,10 @@ export async function reconcileTreg({ token, orgId, days, ledger, fetcher = fetc
   if (!Array.isArray(rows) || !isMicro(attributed) || !isMicro(unattributed) || !isMicro(total)) throw new Error("Invalid treg usage report");
   let missingCustomers = 0;
   let missingMicro = 0;
+  let listed = 0;
   for (const row of rows.map(record)) {
     if (typeof row.value !== "string" || !isMicro(row.charged_micro)) throw new Error("Invalid treg usage report");
+    listed += row.charged_micro;
     const gap = row.charged_micro - (ledger.get(row.value) ?? 0);
     if (gap > 0) {
       missingCustomers += 1;
@@ -34,7 +36,7 @@ export async function reconcileTreg({ token, orgId, days, ledger, fetcher = fetc
     }
   }
   return {
-    ok: attributed + unattributed === total && missingMicro === 0,
+    ok: listed === attributed && attributed + unattributed === total && missingMicro === 0,
     customers: rows.length, missingCustomers, missingMicro, unattributedMicro: unattributed,
   };
 }

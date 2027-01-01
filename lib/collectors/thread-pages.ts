@@ -3,6 +3,8 @@
  * pages are never fetched and no login is used (docs/onboarding-workspace.md).
  */
 
+import { DEVTO_SECTIONS } from "@/lib/inbox/platform";
+
 function parse(raw: string): { host: string; parts: string[] } | null {
   try {
     const url = new URL(raw);
@@ -30,7 +32,7 @@ export function isThreadPage(raw: string): boolean {
   if (/^([a-z]{2}\.|www\.)?linkedin\.com$/.test(url.host)) {
     return (first === "posts" || first === "pulse") ? Boolean(second) : first === "feed" && second === "update" && Boolean(third);
   }
-  if (/^(www\.)?dev\.to$/.test(url.host)) return Boolean(second) && first !== "t" && first !== "search";
+  if (/^(www\.)?dev\.to$/.test(url.host)) return Boolean(second) && !DEVTO_SECTIONS.has(first ?? "");
   return true;
 }
 

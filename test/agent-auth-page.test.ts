@@ -13,7 +13,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock("@/lib/db/client", async () => {
   const schema = await vi.importActual<object>("@/lib/db/schema");
-  return { getDb: () => ({}), schema };
+  return { hasDatabaseUrl: () => true, getDb: () => ({}), schema };
 });
 vi.mock("better-auth/adapters/drizzle", async () => {
   const { memoryAdapter } = await import("better-auth/adapters/memory");

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { InboxView, type InboxViewProps } from "@/components/inbox/inbox";
 import { emptyCounts, type InboxItem } from "@/lib/inbox/items";
 import { buildPostSpec } from "@/lib/inbox/spec";
-import { keyAction, saveChoice, setDecision, stepSelection, type InboxList } from "@/lib/inbox/state";
+import { keyAction, saveChoice, setDecision, stepSelection, withSaved, type InboxList, type SavedChoice } from "@/lib/inbox/state";
 
 const WS = "11111111-1111-4111-8111-111111111111";
 
@@ -41,6 +41,17 @@ describe("decisions", () => {
     });
     return { ok, current, seen };
   };
+
+  it("corrects a page that was read before the choice was saved", async () => {
+    const saved: SavedChoice[] = [];
+    await saveChoice({
+      workspaceId: WS, tab: "new", item: item(1), choice: { action: "use" }, fetchImpl: async () => new Response("{}"),
+      update: () => {}, onSaved: (choice) => saved.push(choice),
+    });
+    const page = withSaved(list(item(1), item(2)), "new", saved);
+    expect(page.items.map((i) => i.action)).toEqual(["use", null]);
+    expect(page.counts.x).toBe(1);
+  });
 
   it("shows the choice at once and posts it to the existing decision API", async () => {
     const fetchImpl = vi.fn(async () => new Response("{}"));

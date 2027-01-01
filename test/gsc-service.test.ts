@@ -68,7 +68,7 @@ function stubFetch(options: {
     if (url === `${GSC_API_BASE}/sites`) {
       return jsonResponse(200, { siteEntry: options.sites ?? [] });
     }
-    if (url.includes("/searchanalytics/query")) {
+    if (url.includes("/searchAnalytics/query")) {
       return jsonResponse(200, { rows: options.rows ?? [] });
     }
     return jsonResponse(404, { error: { message: "unexpected url" } });
@@ -259,7 +259,7 @@ describe("GSC search analytics", () => {
     { keys: ["vantage"], clicks: 12, impressions: 400, ctr: 0.03, position: 4.2 },
   ];
 
-  it("defaults to the selected property and posts to searchanalytics/query", async () => {
+  it("defaults to the selected property and posts to searchAnalytics/query", async () => {
     const { calls, fetchImpl } = stubFetch({ rows });
     const service = serviceWith(fetchImpl);
     await seedConnection(service, { selectedSiteUrl: SITE_A });
@@ -278,9 +278,9 @@ describe("GSC search analytics", () => {
       rows,
     });
 
-    const queryCall = calls.find((call) => call.url.includes("/searchanalytics/query"));
+    const queryCall = calls.find((call) => call.url.includes("/searchAnalytics/query"));
     expect(queryCall?.url).toBe(
-      `${GSC_API_BASE}/sites/${encodeURIComponent(SITE_A)}/searchanalytics/query`,
+      `${GSC_API_BASE}/sites/${encodeURIComponent(SITE_A)}/searchAnalytics/query`,
     );
     expect(queryCall?.init?.method).toBe("POST");
     expect(
@@ -313,7 +313,7 @@ describe("GSC search analytics", () => {
       GSC_TOKEN_ENDPOINT,
       `${GSC_API_BASE}/sites`,
       GSC_TOKEN_ENDPOINT,
-      `${GSC_API_BASE}/sites/${encodeURIComponent(SITE_B)}/searchanalytics/query`,
+      `${GSC_API_BASE}/sites/${encodeURIComponent(SITE_B)}/searchAnalytics/query`,
     ]);
 
     await expect(

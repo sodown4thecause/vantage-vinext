@@ -140,6 +140,7 @@ async function discover(
           refusals = 0;
         } catch (error) {
           if (isTerminal(error, ctx.signal)) throw error;
+          failures.push(`crawl4ai: ${link.url}: ${errorMessage(error)}`);
           if (++refusals === MAX_REFUSALS) break;
         }
       }

@@ -136,7 +136,7 @@ describe("POST /api/webhooks/polar", () => {
   });
 
   it("verifies, claims once, and syncs an active subscription", async () => {
-    const event = subscriptionEvent("subscription.active");
+    const event = subscriptionEvent("subscription.active", { trial_end: "2026-12-30T00:00:00.000Z" });
     const res = await handlePolarWebhook(webhookRequest(event), deps());
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true });
@@ -144,6 +144,7 @@ describe("POST /api/webhooks/polar", () => {
     const stored = await memoryBillingStore.getSubscription("sub_1");
     expect(stored?.status).toBe("active");
     expect(stored?.workspaceId).toBe(WORKSPACE_ID);
+    expect(stored?.trialEnd).toEqual(new Date("2026-12-30T00:00:00.000Z"));
     expect(effectivePlan("free", stored ? [stored] : [], NOW)).toBe("pro");
   });
 

@@ -32,9 +32,9 @@ export default scheduled("treg-usage", async () => {
       treg = await reconcileTreg({
         token, orgId, days: DAYS, ledger: new Map(rows.map((row) => [String(row.customer), Number(row.charged)])),
       });
-    } catch (error) {
-      // A treg outage must not hold back billing.
-      treg = { ok: false, status: "failed", error: error instanceof Error ? error.message.slice(0, 120) : "unknown" };
+    } catch {
+      // A treg outage must not hold back billing. No detail: a database error can hold credentials.
+      treg = { ok: false, status: "failed" };
     }
   }
 
@@ -56,7 +56,9 @@ export default scheduled("treg-usage", async () => {
          where u.billed_at is null and u.cost_micro > 0 and u.created_at >= ${since.toISOString()}::timestamptz
            and exists (
              select 1 from billing_subscriptions s
-              where s.workspace_id = u.workspace_id and s.status in ('active', 'past_due') and s.created_at <= u.created_at
+              where s.workspace_id = u.workspace_id and s.plan = 'pro' and s.status in ('active', 'past_due')
+                and u.created_at >= greatest(s.created_at, s.trial_end)
+                and (s.ended_at is null or u.created_at < s.ended_at)
            )
          order by u.created_at, u.id
          limit ${limit}

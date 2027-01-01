@@ -33,7 +33,8 @@ function memoryStore(seed: { claims?: Claim[]; live?: LivePosition; states?: Top
     async live() { return live; },
     async publish(position) {
       published.push(position);
-      live = { id: "new", stance: position.stance, status: position.status, claimIds: position.claimIds, reviewBy: position.reviewBy };
+      live = { id: "new", stance: position.stance, status: position.status, claimIds: position.claimIds, reviewBy: position.reviewBy,
+        bestTier: position.bestTier, newestEvidence: position.newestEvidence };
     },
     async extend(_id, reviewBy) { events.push(`extend ${reviewBy}`); },
     async expire() { events.push("expire"); live = null; },
@@ -176,7 +177,7 @@ describe("guidance run", () => {
   });
 
   it("flips a live stance only when settled, otherwise marks it contested", async () => {
-    const live: LivePosition = { id: "p", stance: "avoid", status: "settled", claimIds: ["gone"], reviewBy: "2027-01-10" };
+    const live: LivePosition = { id: "p", stance: "avoid", status: "settled", claimIds: ["gone"], reviewBy: "2027-01-10", bestTier: 2, newestEvidence: null };
     const settled = web(two, memoryStore({ live }));
     await runGuidance(settled.deps);
     expect(settled.store.published[0]).toMatchObject({ status: "settled", stance: "do" });
@@ -188,7 +189,7 @@ describe("guidance run", () => {
 
   it("supersedes an expired position when the evidence has gone, and keeps a current one", async () => {
     const stale = [claim("a", "ahrefs.com", "do", { publishedAt: "2023-01-01" })];
-    const live: LivePosition = { id: "p", stance: "do", status: "settled", claimIds: ["a"], reviewBy: "2026-11-01" };
+    const live: LivePosition = { id: "p", stance: "do", status: "settled", claimIds: ["a"], reviewBy: "2026-11-01", bestTier: 2, newestEvidence: null };
     const expired = web({}, memoryStore({ claims: stale, live }));
     await runGuidance(expired.deps);
     expect(expired.store.events).toContain("expire");
@@ -206,8 +207,18 @@ describe("guidance run", () => {
     expect(t.store.claims.size).toBe(0);
   });
 
+  it("keeps a claim when the run fails before the position is replaced", async () => {
+    const old = [claim("a", "ahrefs.com", "do", { url: "https://ahrefs.com/a" }), claim("b", "moz.com", "do")];
+    const t = web({ "https://ahrefs.com/a": {} }, memoryStore({ claims: old }));
+    t.generate.mockResolvedValue('{"answers":false}');
+    const reads = vi.spyOn(t.store.store, "claims");
+    reads.mockImplementationOnce(async () => old).mockRejectedValueOnce(new Error("database down"));
+    expect(await runGuidance(t.deps)).toMatchObject({ failed: 1 });
+    expect(t.store.claims.size).toBe(2);
+  });
+
   it("leaves a live position alone when the topic fails, and still records the attempt", async () => {
-    const live: LivePosition = { id: "p", stance: "do", status: "settled", claimIds: ["a"], reviewBy: "2026-11-01" };
+    const live: LivePosition = { id: "p", stance: "do", status: "settled", claimIds: ["a"], reviewBy: "2026-11-01", bestTier: 2, newestEvidence: null };
     const failingSearch = web(two, memoryStore({ live }));
     failingSearch.search.mockRejectedValue(new Error("search down"));
     expect(await runGuidance(failingSearch.deps)).toMatchObject({ failed: 1, settled: 0 });
@@ -222,7 +233,7 @@ describe("guidance run", () => {
   });
 
   describe("with Exa", () => {
-    const live: LivePosition = { id: "p", stance: "do", status: "settled", claimIds: ["a", "b"], reviewBy: "2026-12-30" };
+    const live: LivePosition = { id: "p", stance: "do", status: "settled", claimIds: ["a", "b"], reviewBy: "2026-12-30", bestTier: 3, newestEvidence: "2026-11-01" };
     const agreeing = () => memoryStore({ live, claims: [claim("a", "ahrefs.com", "do"), claim("b", "moz.com", "do")] });
 
     it("searches there first, inside its own budget, and spends no Firecrawl search credits", async () => {

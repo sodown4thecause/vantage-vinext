@@ -37,6 +37,19 @@ describe("ingestEvidence", () => {
     expect(saved.map((entry) => entry.chunks[0]!.embedding)).toEqual([null, [1, 2], null]);
   });
 
+  it("keeps only the last version when one call holds two", async () => {
+    vi.stubEnv("VANTAGE_BACKEND", "memory");
+    await ingestEvidence(WS, [doc, { ...doc, body: "Newer text." }], { ai: null });
+    expect(live(WS).map((row) => row.body)).toEqual(["Newer text."]);
+  });
+
+  it("does not retire other documents when an id is empty", async () => {
+    vi.stubEnv("VANTAGE_BACKEND", "memory");
+    await ingestEvidence(WS, [doc], { ai: null });
+    await ingestEvidence(WS, [{ ...doc, externalId: "", body: "No id." }], { ai: null });
+    expect(live(WS).map((row) => row.body).sort()).toEqual(["Acme finds threads.", "No id."]);
+  });
+
   it("is idempotent and retires older snapshots of the same source and id, one workspace only", async () => {
     vi.stubEnv("VANTAGE_BACKEND", "memory");
     await ingestEvidence(OTHER, [doc], { ai: null });

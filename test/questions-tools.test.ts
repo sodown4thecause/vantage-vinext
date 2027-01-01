@@ -1,7 +1,7 @@
 import type { ToolSet, UIMessage } from "ai";
 import { describe, expect, it, vi } from "vitest";
 
-import { fitChatPayload, toolStatusLines } from "@/lib/chat/messages";
+import { fitChatPayload, mergeChatMessages, toolStatusLines } from "@/lib/chat/messages";
 import { buildChatSystemPrompt } from "@/lib/chat/prompt";
 import { createChatToolApproval, createChatTools } from "@/lib/chat/tools";
 import { memoryApprovalStore } from "@/lib/chat/approval-store";
@@ -72,6 +72,13 @@ describe("chat system prompt", () => {
 });
 
 describe("fitChatPayload", () => {
+  it("gets the full tool result back from storage", () => {
+    const part = { type: "tool-business_question", toolCallId: "c1", state: "output-available", input: {}, output: { value: 7 } };
+    const stored = [{ id: "a1", lane: "gtm", role: "assistant", parts: [part] }] as never;
+    const posted = [{ id: "a1", role: "assistant", parts: [{ ...part, output: { omitted: true } }, { type: "text", text: "hi" }] }] as never;
+    expect(mergeChatMessages(stored, posted)[0]!.parts).toEqual([part, { type: "text", text: "hi" }]);
+  });
+
   const message = (i: number, size: number) => ({ id: `m${i}`, role: "assistant", parts: [{ type: "tool-business_question", state: "output-available", toolCallId: `c${i}`, output: { text: "x".repeat(size) } }] }) as unknown as UIMessage;
 
   it("keeps what the server accepts: 50 messages, bounded sizes, newest first", () => {

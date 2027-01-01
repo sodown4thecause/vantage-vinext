@@ -27,6 +27,7 @@ export type BillingSubscription = {
   cancelAtPeriodEnd: boolean;
   currentPeriodEnd: Date | null;
   endedAt: Date | null;
+  trialEnd?: Date | null;
   polarModifiedAt: Date | null;
 };
 
@@ -64,6 +65,7 @@ export type PolarSubscriptionLike = {
   cancel_at_period_end?: boolean | null;
   current_period_end?: Date | string | null;
   ended_at?: Date | string | null;
+  trial_end?: Date | string | null;
   modified_at?: Date | string | null;
   created_at?: Date | string | null;
   customer?: { external_id?: string | null } | null;
@@ -228,6 +230,7 @@ export async function syncSubscription(
     cancelAtPeriodEnd: subscription.cancel_at_period_end === true,
     currentPeriodEnd: toDate(subscription.current_period_end),
     endedAt: toDate(subscription.ended_at),
+    trialEnd: toDate(subscription.trial_end),
     polarModifiedAt:
       toDate(subscription.modified_at) ?? toDate(subscription.created_at),
   };

@@ -89,7 +89,8 @@ export function createNeonAdviceStore(sql: NeonQueryFunction<false, false>): Adv
     },
     async live(topic) {
       const [row] = (await sql`
-        select id, stance, status, claim_ids as "claimIds", review_by::text as "reviewBy"
+        select id, stance, status, claim_ids as "claimIds", review_by::text as "reviewBy",
+               best_tier as "bestTier", newest_evidence::text as "newestEvidence"
           from advice_positions
          where topic = ${topic} and superseded_at is null
       `) as LivePosition[];

@@ -93,7 +93,7 @@ describe("selecting a property", () => {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ workspaceId: DEV, siteUrl: "sc-domain:acme.dev" }),
     }));
-    return { response, calls: fetchSpy.mock.calls.filter(([url]) => String(url).includes("searchanalytics")) };
+    return { response, calls: fetchSpy.mock.calls.filter(([url]) => String(url).includes("searchAnalytics")) };
   };
 
   it("stays connected when the first sync fails", async () => {

@@ -246,7 +246,10 @@ async function overviewExposure(ctx: Context): Promise<Body> {
       },
       ...(earning.length ? [{ title: "Pages that still earn clicks", columns: ["Page", "Clicks"], rows: earning.map(([page, clicks]) => [clip(page), clicks]) }] : []),
     ],
-    gaps: priced ? [] : [gap("Value per visit", "Add roughly what one search visit is worth in your profile to put a value on this.", "edit_profile")],
+    gaps: [
+      ...(priced ? [] : [gap("Value per visit", "Add roughly what one search visit is worth in your profile to put a value on this.", "edit_profile")]),
+      ...(found.length >= SYNC_ROW_LIMIT ? [CUT_OFF] : []),
+    ],
     asOf: window.end,
   };
 }
@@ -360,13 +363,16 @@ async function killCriteria(ctx: Context): Promise<Body> {
 
 const sourceUrlKey = (value: unknown) => str(value).replace(/^https?:\/\/(www\.)?/, "").replace(/\/+$/, "").toLowerCase();
 
+const MAX_DECISIONS = 2_000;
+const MAX_WATCHES = 500;
+
 function decisions(ctx: Context) {
   return rows(ctx.sql`
     select d.action, t.url, t.source
       from thread_decisions d
       join threads t on t.id = d.thread_id and t.workspace_id = d.workspace_id
      where d.workspace_id = ${ctx.workspaceId}::uuid and t.mocked = false
-     limit 2000`);
+     limit ${MAX_DECISIONS}`);
 }
 
 /** outcomes recorded = outcome signals across follow-up watches. */
@@ -374,14 +380,20 @@ async function outcomes(ctx: Context) {
   const watches = await rows(ctx.sql`
     select thread_permalink as "threadPermalink", outcomes from followup_watches
      where workspace_id = ${ctx.workspaceId}::uuid
-     limit 500`);
+     limit ${MAX_WATCHES}`);
   const found: { signal: string; url: string }[] = [];
   for (const watch of watches) {
     const recorded = watch.outcomes && typeof watch.outcomes === "object" ? Object.keys(watch.outcomes) : [];
     for (const signal of recorded) found.push({ signal, url: sourceUrlKey(watch.threadPermalink) });
   }
-  return found;
+  return { found, watches: watches.length };
 }
+
+/** Counts from a capped read are a floor, so say so. */
+const threadLimits = (made: unknown[], watches: number): Gap[] => [
+  ...(made.length >= MAX_DECISIONS ? [gap("All thread decisions", `Only ${MAX_DECISIONS} decisions were read, so these counts are too low.`, "none")] : []),
+  ...(watches >= MAX_WATCHES ? [gap("All recorded outcomes", `Only ${MAX_WATCHES} followed threads were read, so outcomes may be missing.`, "none")] : []),
+];
 
 const tally = (values: string[]) => {
   const counts = new Map<string, number>();
@@ -392,8 +404,9 @@ const tally = (values: string[]) => {
 const MIN_OUTCOMES = 20;
 
 async function pipelineThreads(ctx: Context): Promise<Body> {
-  const [made, found] = [await decisions(ctx), await outcomes(ctx)];
-  const gaps: Gap[] = [];
+  const made = await decisions(ctx);
+  const { found, watches } = await outcomes(ctx);
+  const gaps: Gap[] = threadLimits(made, watches);
   if (!made.length) gaps.push(RUN_SCAN);
   if (found.length < MIN_OUTCOMES) gaps.push({ ...OUTCOMES, missing: `${MIN_OUTCOMES} recorded outcomes are needed before comparing what leads to them` });
   gaps.push(gap("Sales or signup data", "No pipeline data is connected, so threads cannot be linked to sales.", "none"));
@@ -419,7 +432,8 @@ async function pipelineThreads(ctx: Context): Promise<Body> {
  * No conversion claim is made.
  */
 async function replyQuality(ctx: Context): Promise<Body> {
-  const [made, found] = [await decisions(ctx), await outcomes(ctx)];
+  const made = await decisions(ctx);
+  const { found, watches } = await outcomes(ctx);
   if (!made.length) return { gaps: [RUN_SCAN, OUTCOMES] };
   const count = (action: string) => made.filter((d) => d.action === action).length;
   const [used, edited] = [count("use"), count("edit")];
@@ -433,7 +447,7 @@ async function replyQuality(ctx: Context): Promise<Body> {
       measure("Outcomes recorded", found.length, "count"),
     ],
     tables: found.length ? [{ title: "Outcomes by kind", columns: ["Outcome", "Count"], rows: tally(found.map((o) => o.signal)) }] : [],
-    gaps: found.length ? [] : [OUTCOMES],
+    gaps: [...threadLimits(made, watches), ...(found.length ? [] : [OUTCOMES])],
   };
 }
 

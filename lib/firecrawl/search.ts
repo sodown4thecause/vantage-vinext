@@ -73,7 +73,7 @@ export async function firecrawlSearch(query: string, opts: {
   const env = opts.env ?? process.env;
   const key = (opts.apiKey ?? env.FIRECRAWL_API_KEY)?.trim();
   if (!key && !hasTregToken(env)) throw new Error("FIRECRAWL_API_KEY is not configured");
-  const creditUsd = opts.creditUsd ?? Number(process.env.FIRECRAWL_CREDIT_USD);
+  const creditUsd = opts.creditUsd ?? Number(env.FIRECRAWL_CREDIT_USD);
   if (!Number.isFinite(creditUsd) || creditUsd <= 0) throw new Error("FIRECRAWL_CREDIT_USD conversion must be configured and positive");
   const limit = Math.min(20, Math.max(1, Math.floor(opts.limit)));
   const domains = opts.includeDomains?.length ? { includeDomains: opts.includeDomains }

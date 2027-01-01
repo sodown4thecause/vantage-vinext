@@ -1,4 +1,5 @@
-import { index, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { index, integer, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 
 import { user } from "./schema";
 
@@ -30,7 +31,7 @@ export const agentHost = pgTable("agent_host", {
   updatedAt: time("updated_at").notNull(),
 }, (t) => [
   index("agent_host_user_id_idx").on(t.userId),
-  index("agent_host_kid_idx").on(t.kid),
+  uniqueIndex("agent_host_kid_uidx").on(t.kid).where(sql`${t.kid} is not null`),
   index("agent_host_enrollment_token_hash_idx").on(t.enrollmentTokenHash),
   index("agent_host_status_idx").on(t.status),
 ]);
@@ -101,6 +102,7 @@ export const approvalRequest = pgTable("approval_request", {
   index("approval_request_host_id_idx").on(t.hostId),
   index("approval_request_user_id_idx").on(t.userId),
   index("approval_request_status_idx").on(t.status),
+  index("approval_request_user_code_hash_idx").on(t.userCodeHash),
 ]);
 
 /** Ours, not the plugin's: used token ids, so every Worker instance sees a replay. */

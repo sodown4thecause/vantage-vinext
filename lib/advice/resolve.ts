@@ -108,6 +108,8 @@ export function planPublish(next: Resolution, live: LivePosition | null, today: 
   }
   const ids = next.claims.map((claim) => claim.id).sort().join();
   return live && live.stance === next.stance && live.status === next.outcome && [...live.claimIds].sort().join() === ids
+    // A source can be re-dated or re-ranked while its claim stays the same.
+    && live.bestTier === next.bestTier && live.newestEvidence === next.newestEvidence
     ? "extend"
     : "publish";
 }

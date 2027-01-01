@@ -25,7 +25,7 @@ ALTER TABLE "agent_host" ADD CONSTRAINT "agent_host_user_id_user_id_fk" FOREIGN 
 --> statement-breakpoint
 CREATE INDEX "agent_host_user_id_idx" ON "agent_host" USING btree ("user_id");
 --> statement-breakpoint
-CREATE INDEX "agent_host_kid_idx" ON "agent_host" USING btree ("kid");
+CREATE UNIQUE INDEX "agent_host_kid_uidx" ON "agent_host" USING btree ("kid") WHERE "agent_host"."kid" is not null;
 --> statement-breakpoint
 CREATE INDEX "agent_host_enrollment_token_hash_idx" ON "agent_host" USING btree ("enrollment_token_hash");
 --> statement-breakpoint
@@ -123,6 +123,8 @@ CREATE INDEX "approval_request_host_id_idx" ON "approval_request" USING btree ("
 CREATE INDEX "approval_request_user_id_idx" ON "approval_request" USING btree ("user_id");
 --> statement-breakpoint
 CREATE INDEX "approval_request_status_idx" ON "approval_request" USING btree ("status");
+--> statement-breakpoint
+CREATE INDEX "approval_request_user_code_hash_idx" ON "approval_request" USING btree ("user_code_hash");
 --> statement-breakpoint
 CREATE TABLE "agent_auth_replay" (
 	"id" text PRIMARY KEY NOT NULL,

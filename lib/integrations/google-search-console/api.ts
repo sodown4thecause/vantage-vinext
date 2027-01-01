@@ -226,7 +226,7 @@ export async function listGscSites(
     .sort((a, b) => a.siteUrl.localeCompare(b.siteUrl));
 }
 
-/** POST /webmasters/v3/sites/{siteUrl}/searchanalytics/query */
+/** POST /webmasters/v3/sites/{siteUrl}/searchAnalytics/query */
 export async function queryGscSearchAnalytics(input: {
   accessToken: string;
   siteUrl: string;
@@ -239,7 +239,7 @@ export async function queryGscSearchAnalytics(input: {
   const fetchImpl = input.fetchImpl ?? fetch;
   const encodedSite = encodeURIComponent(input.siteUrl);
   const response = await fetchImpl(
-    `${GSC_API_BASE}/sites/${encodedSite}/searchanalytics/query`,
+    `${GSC_API_BASE}/sites/${encodedSite}/searchAnalytics/query`,
     {
       method: "POST",
       headers: {

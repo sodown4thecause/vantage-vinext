@@ -67,20 +67,15 @@ export async function GET(req: Request): Promise<Response> {
     // Not configured: reported below.
   }
   const returnTo = sealed?.returnTo ?? "seo";
-  const fail = (code: string, workspaceId?: string) =>
+  const fail = (code: string, workspaceId?: string, clear: string | null = clearCookie) =>
     pageRedirect(
       {
         ...(workspaceId ? { workspaceId } : {}),
         gsc_error: code,
       },
-      clearCookie,
+      clear,
       returnTo,
     );
-
-  const oauthError = url.searchParams.get("error");
-  if (oauthError) {
-    return fail(oauthError === "access_denied" ? "access_denied" : "oauth_error");
-  }
 
   if (!cookie) return fail("invalid_state");
 
@@ -100,7 +95,8 @@ export async function GET(req: Request): Promise<Response> {
 
   const returnedState = url.searchParams.get("state") ?? "";
   if (!returnedState || !timingSafeEqual(returnedState, state.state)) {
-    return fail("invalid_state", state.workspaceId);
+    // Not the answer to this browser's request, so the real one can still finish.
+    return fail("invalid_state", state.workspaceId, null);
   }
 
   const authorization = await authorizeWorkspace(state.workspaceId, req);
@@ -110,6 +106,11 @@ export async function GET(req: Request): Promise<Response> {
     authorization.workspaceId !== state.workspaceId
   ) {
     return fail("forbidden");
+  }
+
+  const oauthError = url.searchParams.get("error");
+  if (oauthError) {
+    return fail(oauthError === "access_denied" ? "access_denied" : "oauth_error", state.workspaceId);
   }
 
   const code = url.searchParams.get("code")?.trim();

@@ -203,7 +203,16 @@ describe("GET /api/integrations/google-search-console/callback", () => {
     );
     expect(wrongState.status).toBe(302);
     expect(wrongState.headers.get("location")).toContain("gsc_error=invalid_state");
-    expect(wrongState.headers.get("set-cookie")).toContain("Max-Age=0");
+    // Someone else's callback must not end this browser's own connection.
+    expect(wrongState.headers.get("set-cookie")).toBeNull();
+    const forged = await GET(
+      new Request(
+        "https://vantage.test/api/integrations/google-search-console/callback?error=access_denied",
+        { headers: { cookie: cookiePair } },
+      ),
+    );
+    expect(forged.headers.get("location")).toContain("gsc_error=invalid_state");
+    expect(forged.headers.get("set-cookie")).toBeNull();
 
     const denied = await GET(
       new Request(
@@ -213,6 +222,7 @@ describe("GET /api/integrations/google-search-console/callback", () => {
     );
     expect(denied.status).toBe(302);
     expect(denied.headers.get("location")).toContain("gsc_error=access_denied");
+    expect(denied.headers.get("set-cookie")).toContain("Max-Age=0");
 
     const { memoryGscConnectionStore } = await import(
       "@/lib/integrations/google-search-console/connections"

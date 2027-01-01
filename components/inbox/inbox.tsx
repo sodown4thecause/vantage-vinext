@@ -9,7 +9,7 @@ import {
   emptyCounts, STATUSES, type InboxItem, type InboxPage, type InboxSort, type InboxStatus,
 } from "@/lib/inbox/items";
 import { PLATFORM_LABELS, PLATFORMS, type Platform } from "@/lib/inbox/platform";
-import { keyAction, saveChoice, stepSelection, type InboxList } from "@/lib/inbox/state";
+import { keyAction, saveChoice, stepSelection, withSaved, type InboxList, type SavedChoice } from "@/lib/inbox/state";
 import { PostCard } from "@/lib/ui/post-registry";
 import { parseSafeHttpUrl } from "@/lib/ui/safe-http-url";
 
@@ -230,6 +230,7 @@ const EMPTY: InboxList = { items: [], nextCursor: null, counts: emptyCounts() };
 
 export function Inbox({ workspaceId }: { workspaceId: string }) {
   const [list, setList] = useState<InboxList>(EMPTY);
+  const savedChoices = useRef<SavedChoice[]>([]);
   const [tab, setTab] = useState<InboxStatus>("new");
   const [platform, setPlatform] = useState<Platform | null>(null);
   const [sort, setSort] = useState<InboxSort>("newest");
@@ -263,18 +264,19 @@ export function Inbox({ workspaceId }: { workspaceId: string }) {
 
   useEffect(() => {
     const mine = ++version.current;
+    const before = savedChoices.current.length;
     setState("loading");
     setOpen(false);
     setNotice("");
     fetchPage().then((page) => {
       if (mine !== version.current) return;
-      setList(page);
+      setList(withSaved(page, tab, savedChoices.current.slice(before)));
       setSelectedId(page.items[0]?.threadId ?? null);
       setState("ready");
     }, () => {
       if (mine === version.current) setState("error");
     });
-  }, [fetchPage, reload]);
+  }, [fetchPage, reload, tab]);
 
   async function more() {
     if (!list.nextCursor || busy.current.more) return;
@@ -302,7 +304,7 @@ export function Inbox({ workspaceId }: { workspaceId: string }) {
     busy.current.saving = true;
     setSaving(true);
     setNotice("");
-    const ok = await saveChoice({ workspaceId, tab, item: selected, choice, update: setList });
+    const ok = await saveChoice({ workspaceId, tab, item: selected, choice, update: setList, onSaved: (saved) => savedChoices.current.push(saved) });
     if (!ok) setNotice("Could not save your choice, so it was undone. Please try again.");
     busy.current.saving = false;
     setSaving(false);

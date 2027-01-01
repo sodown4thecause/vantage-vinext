@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { AGENT_DRAFT_SCOPE, AGENT_READ_SCOPE, AGENT_SCOPES } from "@/lib/agent/config";
+import { AGENT_DRAFT_SCOPE, AGENT_READ_SCOPE } from "@/lib/agent/config";
 import {
   consentUrl,
   issueAuthorizationCode,
@@ -157,7 +157,7 @@ describe("validateAuthorizeRequest", () => {
     expect(short).toMatchObject({ ok: false, error: "invalid_request" });
   });
 
-  it("grants exactly the scopes requested, and all scopes when none are", async () => {
+  it("grants exactly the scopes requested, and never Search Console unasked", async () => {
     const store = await seededStore();
     const readOnly = await validateAuthorizeRequest(
       store,
@@ -172,7 +172,7 @@ describe("validateAuthorizeRequest", () => {
     expect(both.ok && both.scopes).toEqual([AGENT_READ_SCOPE, AGENT_DRAFT_SCOPE]);
 
     const none = await validateAuthorizeRequest(store, request({ scope: null }));
-    expect(none.ok && none.scopes).toEqual([...AGENT_SCOPES]);
+    expect(none.ok && none.scopes).toEqual([AGENT_READ_SCOPE, AGENT_DRAFT_SCOPE]);
   });
 
   it("rejects a scope this server does not issue", async () => {

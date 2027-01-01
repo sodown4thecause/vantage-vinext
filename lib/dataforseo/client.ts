@@ -1,4 +1,5 @@
 import type { AdapterEnv } from "@/lib/env";
+import { isPaidCallDenied } from "@/lib/providers/paid-call";
 import { providerFetch } from "@/lib/treg/client";
 
 import { SEO_CAPABILITIES } from "./capabilities";
@@ -410,6 +411,10 @@ export async function postDataForSeo(
     } catch (error) {
       if (controller.signal.aborted) {
         throw new DataForSeoRequestError("DataForSEO request timed out");
+      }
+      // treg refused before calling DataForSEO, so nothing was billed.
+      if (isPaidCallDenied(error)) {
+        throw new DataForSeoRequestError("DataForSEO spending cap reached", false);
       }
       const detail =
         error instanceof Error && error.message ? `: ${error.message}` : "";

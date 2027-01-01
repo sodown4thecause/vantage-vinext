@@ -63,8 +63,8 @@ function liveSources(topics: string[], env: AdapterEnv): ScanSource[] {
       : []),
     // Last, so Reddit and X get the daily cap first. Search results only; the
     // credit price is required because every call is reserved against the cap.
-    ...(has("TREG_TOKEN", "FIRECRAWL_API_KEY") && has("FIRECRAWL_CREDIT_USD")
-      ? [{ collector: "firecrawl-forum-sweep", sourceId: "forums", config: { queries: topics.map(plainQuery), packages: LIVE_FORUM_PACKAGES, limit: 10, lookbackHours: LIVE_WINDOW_HOURS } }]
+    ...(has("TREG_TOKEN", "FIRECRAWL_API_KEY") && Number(env.FIRECRAWL_CREDIT_USD) > 0 && Number.isFinite(Number(env.FIRECRAWL_CREDIT_USD))
+      ? [{ collector: "firecrawl-forum-sweep", sourceId: "forums", config: { queries: topics.map(query => plainQuery(query) || query), packages: LIVE_FORUM_PACKAGES, limit: 10, lookbackHours: LIVE_WINDOW_HOURS } }]
       : []),
   ];
 }

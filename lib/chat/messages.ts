@@ -38,6 +38,19 @@ export function storedMessagesToUIMessages(
   return out;
 }
 
+const isOmitted = (part: unknown) =>
+  isToolPart(part) && (part as { output?: { omitted?: unknown } | null }).output?.omitted === true;
+
+/** The browser leaves large tool results out to save space (fitChatPayload). Ours are still whole. */
+function restoreOmitted(message: UIMessage, stored: UIMessage | undefined): UIMessage {
+  if (!stored || !message.parts.some(isOmitted)) return message;
+  const held = new Map(stored.parts.filter(isToolPart).map((part) => [(part as ToolPartLike).toolCallId, part]));
+  return {
+    ...message,
+    parts: message.parts.map((part) => (isOmitted(part) ? held.get((part as ToolPartLike).toolCallId) ?? part : part)),
+  } as UIMessage;
+}
+
 /**
  * Merges server history with the client's posted messages by id. Later
  * versions win, order stays stable, and only the most recent context is sent.
@@ -53,7 +66,7 @@ export function mergeChatMessages(
     byId.set(message.id, message);
   };
   for (const message of storedMessagesToUIMessages(stored)) add(message);
-  for (const message of posted) add(message);
+  for (const message of posted) add(restoreOmitted(message, byId.get(message.id)));
   return order
     .map((id) => byId.get(id))
     .filter((message): message is UIMessage => message !== undefined)

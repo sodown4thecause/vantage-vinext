@@ -57,6 +57,20 @@ describe("watchlist resolution fails closed", () => {
     expect(resolution.watchlist.profile.competitorNames).toEqual(["ahrefs"]);
   });
 
+  it("needs a real Firecrawl credit price, and never sends an empty forum search", () => {
+    const sweep = (price: string) => {
+      const resolution = resolveWatchlist(
+        { product: "vantage", audience: null, competitors: [], topics: ['("AI")'] },
+        { NODE_ENV: "production", CLIENT_ZERO_WORKSPACE_ID: job.workspaceId, TREG_TOKEN: "t", FIRECRAWL_API_KEY: "k", FIRECRAWL_CREDIT_USD: price },
+        job.workspaceId,
+      );
+      return resolution.ok ? resolution.watchlist.sources.find((s) => s.collector === "firecrawl-forum-sweep") : undefined;
+    };
+    for (const price of ["0", "-1", "free", "Infinity"]) expect(sweep(price), price).toBeUndefined();
+    const { queries } = sweep("0.001")!.config as { queries: string[] };
+    expect(queries.every((query) => query.trim())).toBe(true);
+  });
+
   it("rejects collectors and forum packages that are not on the allowlist", () => {
     expect(() => assertSourcesAllowed([{ collector: "shell", sourceId: "x", config: {} }])).toThrow(
       "unapproved_collector",

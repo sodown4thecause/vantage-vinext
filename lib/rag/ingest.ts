@@ -96,7 +96,7 @@ async function expire(
   const now = new Date();
   if (memoryBackend()) {
     for (const row of listMemoryEvidence(workspaceId)) {
-      if (row.source !== source || (match.externalId && row.externalId !== match.externalId)) continue;
+      if (row.source !== source || (match.externalId !== undefined && row.externalId !== match.externalId)) continue;
       if (row.contentHash === match.keepHash || match.keepIds?.includes(row.externalId)) continue;
       row.expiresAt = now.toISOString();
     }
@@ -108,7 +108,7 @@ async function expire(
     .where(and(
       eq(evidence.workspaceId, workspaceId),
       eq(evidence.source, source),
-      match.externalId ? eq(evidence.externalId, match.externalId) : undefined,
+      match.externalId !== undefined ? eq(evidence.externalId, match.externalId) : undefined,
       match.keepHash ? ne(evidence.contentHash, match.keepHash) : undefined,
       match.keepIds?.length ? notInArray(evidence.externalId, [...match.keepIds]) : undefined,
       or(isNull(evidence.expiresAt), gt(evidence.expiresAt, now)),
@@ -143,8 +143,10 @@ export async function writeEvidence(workspaceId: string, documents: EvidenceDocu
 
 export async function ingestEvidence(workspaceId: string, docs: IngestDoc[], deps: IngestDeps = {}): Promise<void> {
   const at = (deps.now?.() ?? new Date()).toISOString();
+  // The last version of a document wins, as it would in two separate calls.
+  const latest = new Map(docs.map((doc) => [JSON.stringify([doc.source, doc.externalId]), doc]));
   const documents: EvidenceDocument[] = [];
-  for (const doc of docs) {
+  for (const doc of latest.values()) {
     if (!doc.body.trim()) continue;
     documents.push({
       url: null,

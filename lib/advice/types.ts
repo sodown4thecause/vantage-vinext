@@ -39,4 +39,6 @@ export type LivePosition = {
   status: Status;
   claimIds: string[];
   reviewBy: string;
+  bestTier: Tier;
+  newestEvidence: string | null;
 };

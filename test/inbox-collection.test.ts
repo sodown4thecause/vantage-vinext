@@ -84,6 +84,8 @@ describe("search results only", () => {
   it("names the thread pages and strips LinkedIn author titles", () => {
     expect(isThreadPage("https://github.com/acme/tool/pull/2")).toBe(true);
     expect(isThreadPage("https://github.com/acme/tool/issues")).toBe(false);
+    for (const section of ["tags", "top", "latest", "api", "t"]) expect(isThreadPage(`https://dev.to/${section}/ai`), section).toBe(false);
+    expect(isThreadPage("https://dev.to/jane/first-users-1a2b")).toBe(true);
     expect(isThreadPage("https://news.ycombinator.com/item?id=1")).toBe(true);
     expect(isThreadPage("https://www.linkedin.com/pulse/first-users-jane")).toBe(true);
     expect(linkedInTitle("How we got users | Jane Doe posted on the topic | LinkedIn")).toBe("How we got users");

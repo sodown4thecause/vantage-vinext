@@ -42,19 +42,13 @@ function cleanList(values: string[] | undefined): string[] | undefined {
   return out.length > 0 ? out : undefined;
 }
 
-/** Splits a patch into fields that are still empty and names of fields that would be replaced. */
-export function fillGaps(
-  current: WorkspaceProfile | null,
-  patch: WorkspaceProfilePatch,
-): { fill: WorkspaceProfilePatch; kept: string[] } {
-  const fill: WorkspaceProfilePatch = {};
-  const kept: string[] = [];
-  for (const key of Object.keys(patch) as (keyof WorkspaceProfilePatch)[]) {
-    const held = current?.[key];
-    if (!held?.length) Object.assign(fill, { [key]: patch[key] });
-    else if (JSON.stringify(held) !== JSON.stringify(patch[key])) kept.push(key);
-  }
-  return { fill, kept };
+/**
+ * Names of the fields the chat asked to set that hold something else. An empty
+ * list the user confirmed during onboarding is an answer too.
+ */
+export function keptFields(saved: WorkspaceProfile, patch: WorkspaceProfilePatch): string[] {
+  return (Object.keys(patch) as (keyof WorkspaceProfilePatch)[])
+    .filter((key) => JSON.stringify(saved[key]) !== JSON.stringify(patch[key]));
 }
 
 /** Blank values are dropped, so they keep what is stored. With `clearLists` an empty list is a choice. */

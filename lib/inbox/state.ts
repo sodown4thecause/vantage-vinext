@@ -19,14 +19,22 @@ export function setDecision(list: InboxList, tab: InboxStatus, threadId: string,
   };
 }
 
+/** A choice that was saved, kept to correct a page that was read before it. */
+export type SavedChoice = { threadId: string; decision: Decision };
+
+/** Puts choices saved after a page was requested back onto that page. */
+export const withSaved = (list: InboxList, tab: InboxStatus, saved: SavedChoice[]): InboxList =>
+  saved.reduce((page, { threadId, decision }) => setDecision(page, tab, threadId, decision), list);
+
 /** Show the choice at once, post it to the existing decision API, and undo it if that fails. */
-export async function saveChoice({ workspaceId, tab, item, choice, fetchImpl = fetch, update }: {
+export async function saveChoice({ workspaceId, tab, item, choice, fetchImpl = fetch, update, onSaved }: {
   workspaceId: string;
   tab: InboxStatus;
   item: InboxItem;
   choice: Choice;
   fetchImpl?: typeof fetch;
   update: (change: (list: InboxList) => InboxList) => void;
+  onSaved?: (saved: SavedChoice) => void;
 }): Promise<boolean> {
   const before: Decision = { action: item.action, skipReason: item.skipReason, replyText: item.replyText };
   // Mirrors what saveDecision stores (lib/threads/decisions.ts).
@@ -44,6 +52,7 @@ export async function saveChoice({ workspaceId, tab, item, choice, fetchImpl = f
       body: JSON.stringify({ workspaceId, threadId: item.threadId, runId: item.runId, ...choice }),
     });
     if (!res.ok) throw new Error(String(res.status));
+    onSaved?.({ threadId: item.threadId, decision: after });
     // A list reload that raced this save may hold the old value.
     apply(after);
     return true;

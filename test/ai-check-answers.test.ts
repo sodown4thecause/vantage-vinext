@@ -123,7 +123,7 @@ const message = (text: string, annotations: unknown = null) => ({
 describe("askAiEngine", () => {
   it.each([
     ["chatgpt", "chat_gpt", { model_name: "gpt-5.4-mini", web_search: true, force_web_search: true, web_search_country_iso_code: "GB" }],
-    ["gemini", "gemini", { model_name: "gemini-3.5-flash-lite", web_search: true }],
+    ["gemini", "gemini", { model_name: "gemini-2.5-flash-lite", web_search: true }],
     ["perplexity", "perplexity", { model_name: "sonar", web_search_country_iso_code: "GB" }],
   ] as const)("sends the documented body for %s", async (engine, path, extra) => {
     const calls: { url: string; body: unknown }[] = [];
@@ -171,6 +171,14 @@ describe("askAiEngine", () => {
       env,
       fetchImpl: async () => reply([{ items: null }], 0.02),
     })).rejects.toMatchObject({ sent: true, costUsd: 0.02 });
+  });
+
+  it("takes the cost DataForSEO charged for the whole request over the task's", async () => {
+    const answer = await askAiEngine({ engine: "gemini", prompt: "Q?", country: null }, {
+      env,
+      fetchImpl: async () => new Response(JSON.stringify({ status_code: 20000, cost: 0.03, tasks: [{ status_code: 20000, cost: 0.012, result: [message("A")] }] })),
+    });
+    expect(answer.costUsd).toBe(0.03);
   });
 
   it("marks missing credentials as never sent", async () => {

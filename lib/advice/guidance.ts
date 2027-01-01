@@ -5,6 +5,8 @@ import type { Claim, Stance } from "./types";
 
 export const MAX_WORDS = 80;
 const PER_SIDE = 2;
+/** Four stances, two claims each, must fit the 3,000 characters the chat shows. */
+const MAX_STATEMENT = 280;
 
 export const LABEL: Record<Stance, string> = {
   do: "yes",
@@ -15,6 +17,8 @@ export const LABEL: Record<Stance, string> = {
 
 const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
 const words = (text: string) => text.split(/\s+/).filter(Boolean);
+
+const clipped = (text: string) => (text.length > MAX_STATEMENT ? `${text.slice(0, MAX_STATEMENT - 3).trimEnd()}...` : text);
 
 /** Whole statements up to the word limit; the first is cut if it is too long alone. */
 function joinStatements(claims: readonly Claim[]): string {
@@ -30,7 +34,7 @@ function joinStatements(claims: readonly Claim[]): string {
 /** Both sides and who found what, written by code so neither side can be lost. */
 function disagreement(resolution: Resolved): string {
   const found = resolution.sides.flatMap((side) =>
-    side.claims.slice(0, PER_SIDE).map((claim) => `${claim.domain} (${LABEL[side.stance]}): ${sentence(claim.statement)}`));
+    side.claims.slice(0, PER_SIDE).map((claim) => `${claim.domain} (${LABEL[side.stance]}): ${sentence(clipped(claim.statement))}`));
   return `Sources disagree. ${found.join(" ")}`;
 }
 

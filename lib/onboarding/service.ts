@@ -161,6 +161,10 @@ export async function runResearch(workspaceId: string, deps: OnboardingDeps = {}
       await quietly(() => (deps.ingest ?? ingestEvidence)(workspaceId, pages.map((page) => ({
         source: "website", externalId: page.url, url: page.url, title: page.title || page.url, body: page.markdown,
       }))));
+      // Changed while those pages were being saved: they belong to the old site.
+      if ((await store.get(workspaceId))?.answers.website !== website) {
+        await quietly(() => (deps.retire ?? retireEvidence)(workspaceId, "website"));
+      }
     }
     await store.finishResearch(workspaceId, now, "ready", draft);
     return outcome(200);

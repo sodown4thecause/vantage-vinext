@@ -148,7 +148,10 @@ const selectedSite = async (workspaceId: string, userId: string) =>
   (await getGscConnectionStore().get(workspaceId, userId))?.selectedSiteUrl ?? null;
 
 async function newestSnapshotDay(workspaceId: string, siteUrl: string): Promise<string | null> {
-  if (memoryBackend()) return null;
+  if (memoryBackend()) {
+    return memorySnapshots.filter((row) => row.workspaceId === workspaceId && row.siteUrl === siteUrl)
+      .map((row) => row.dayEnd).sort().at(-1) ?? null;
+  }
   const [row] = await getDb().select({ day: max(gscQuerySnapshots.dayEnd) }).from(gscQuerySnapshots)
     .where(and(eq(gscQuerySnapshots.workspaceId, workspaceId), eq(gscQuerySnapshots.siteUrl, siteUrl)));
   return row?.day ?? null;

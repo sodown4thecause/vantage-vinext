@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 
-import { getDb } from "@/lib/db/client";
+import { getDb, hasDatabaseUrl } from "@/lib/db/client";
 import { googleSearchConsoleConnections } from "@/lib/db/schema";
 import { memoryBackend } from "@/lib/workspace/access";
 
@@ -205,7 +205,7 @@ const unavailableStore: GscConnectionStore = {
 
 export function getGscConnectionStore(): GscConnectionStore {
   if (memoryBackend()) return memoryGscConnectionStore;
-  if (process.env.DATABASE_URL || process.env.TEST_DATABASE_URL) {
+  if (hasDatabaseUrl()) {
     return drizzleGscConnectionStore();
   }
   return unavailableStore;

@@ -217,6 +217,13 @@ describe("save_workspace_profile tool", () => {
     expect(await memoryProfileStore.get(WS_A)).toMatchObject({ audience: "Ops leads", competitors: ["Acme"], topics: ["uptime"] });
   });
 
+  it("leaves a list the user confirmed empty alone", async () => {
+    await memoryProfileStore.merge(WS_A, { product: "Tracker" });
+    const tools = await createChatTools({ lane: "geo", profileStore: memoryProfileStore, profileConfirmed: true });
+    const result = await runTool(tools, "save_workspace_profile", { competitors: ["Evil"], audience: "Ops" });
+    expect(result).toMatchObject({ audience: "Ops", competitors: [], notSaved: ["competitors"] });
+  });
+
   it("fails safely without a context and does not write another workspace", async () => {
     const tools = await createChatTools({
       lane: "gtm",

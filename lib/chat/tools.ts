@@ -30,7 +30,7 @@ import {
   type ApprovalStore,
 } from "./approval-store";
 import type { ChatLane } from "./message-store";
-import { cleanProfilePatch, fillGaps } from "./profile";
+import { cleanProfilePatch, keptFields } from "./profile";
 import { getProfileStore, type ProfileStore } from "./profile-store";
 import { memoryBackend } from "@/lib/workspace/access";
 import {
@@ -66,6 +66,8 @@ const SEARCH_CONSOLE_QUESTIONS: ReadonlySet<QuestionId> = new Set(["overview_exp
 const RECENT_THREADS_MS = 7 * 86_400_000;
 
 export type CreateChatToolsInput = {
+  /** The user confirmed the profile in onboarding, so its empty lists are answers. */
+  profileConfirmed?: boolean;
   lane: ChatLane;
   profileStore?: ProfileStore;
   approvalStore?: ApprovalStore;
@@ -378,9 +380,12 @@ export async function createChatTools(
         try {
           // Pages and posts the model reads could ask it to rewrite the profile, so it can only fill gaps.
           const { workspaceId } = options.context;
-          const current = await profileStore.get(workspaceId);
-          const { fill, kept } = fillGaps(current, cleanProfilePatch(patch));
-          const saved = await profileStore.merge(workspaceId, fill);
+          const wanted = cleanProfilePatch(patch);
+          const fill = input.profileConfirmed
+            ? Object.fromEntries(Object.entries(wanted).filter(([, value]) => !Array.isArray(value)))
+            : wanted;
+          const saved = await profileStore.merge(workspaceId, fill, { fillOnly: true });
+          const kept = keptFields(saved, wanted);
           return kept.length ? { ...saved, notSaved: kept } : saved;
         } catch {
           return {

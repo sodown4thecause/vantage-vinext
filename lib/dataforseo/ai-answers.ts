@@ -12,7 +12,7 @@ const MAX_OUTPUT_TOKENS = 1024;
 
 const ENGINES: Record<AiEngine, { path: string; modelEnv: string; model: string }> = {
   chatgpt: { path: "chat_gpt", modelEnv: "VANTAGE_AI_CHECK_MODEL_CHATGPT", model: "gpt-5.4-mini" },
-  gemini: { path: "gemini", modelEnv: "VANTAGE_AI_CHECK_MODEL_GEMINI", model: "gemini-3.5-flash-lite" },
+  gemini: { path: "gemini", modelEnv: "VANTAGE_AI_CHECK_MODEL_GEMINI", model: "gemini-2.5-flash-lite" },
   perplexity: { path: "perplexity", modelEnv: "VANTAGE_AI_CHECK_MODEL_PERPLEXITY", model: "sonar" },
 };
 
@@ -36,7 +36,7 @@ export async function askAiEngine(
     gemini: { web_search: true },
     perplexity: country,
   }[input.engine];
-  const { tasks } = await postDataForSeo(
+  const { payload, tasks } = await postDataForSeo(
     `/v3/ai_optimization/${engine.path}/llm_responses/live`,
     [{
       user_prompt: input.prompt,
@@ -51,8 +51,10 @@ export async function askAiEngine(
   const texts: string[] = [];
   const citations: string[] = [];
   let costUsd: number | undefined;
+  const total = typeof payload.cost === "number" && Number.isFinite(payload.cost) && payload.cost >= 0 ? payload.cost : undefined;
+  costUsd = total;
   for (const task of list(tasks)) {
-    if (typeof task.cost === "number" && Number.isFinite(task.cost) && task.cost >= 0) {
+    if (total === undefined && typeof task.cost === "number" && Number.isFinite(task.cost) && task.cost >= 0) {
       costUsd = (costUsd ?? 0) + task.cost;
     }
     if (typeof task.status_code === "number" && task.status_code !== 20000) {

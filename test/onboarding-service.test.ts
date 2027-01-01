@@ -114,6 +114,16 @@ describe("onboarding service", () => {
     expect(live(WS)).toEqual([]);
   });
 
+  it("retires pages of the old site when the website changes while they are saved", async () => {
+    await submitAnswer(WS, "u1", site);
+    const retire = vi.fn(async () => {});
+    await runResearch(WS, {
+      research, retire: retire as never,
+      ingest: (async () => { await submitAnswer(WS, "u1", { step: "website", website: "other.dev" }); }) as never,
+    });
+    expect(retire).toHaveBeenCalledWith(WS, "website");
+  });
+
   it("will not research without a website", async () => {
     expect((await runResearch(WS, { research })).status).toBe(409);
     expect(research).not.toHaveBeenCalled();

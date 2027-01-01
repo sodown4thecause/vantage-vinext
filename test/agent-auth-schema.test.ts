@@ -73,7 +73,8 @@ describe("Agent Auth tables", () => {
 
     for (const index of config.indexes) {
       const column = (index.config.columns[0] as { name: string }).name;
-      expect(migration).toContain(`CREATE INDEX "${index.config.name}" ON "${config.name}" USING btree ("${column}");`);
+      const where = index.config.where ? ` WHERE "${config.name}"."${column}" is not null` : "";
+      expect(migration).toContain(`CREATE ${index.config.unique ? "UNIQUE " : ""}INDEX "${index.config.name}" ON "${config.name}" USING btree ("${column}")${where};`);
     }
     for (const key of config.foreignKeys) {
       const ref = key.reference();
@@ -110,7 +111,7 @@ describe("Agent Auth tables", () => {
   it("is wired into the app's auth instance", async () => {
     vi.resetModules();
     const registered: string[][] = [];
-    vi.doMock("@/lib/db/client", () => ({ getDb: () => ({}), schema }));
+    vi.doMock("@/lib/db/client", () => ({ hasDatabaseUrl: () => true, getDb: () => ({}), schema }));
     vi.doMock("better-auth/adapters/drizzle", async () => {
       const { memoryAdapter } = await import("better-auth/adapters/memory");
       return {

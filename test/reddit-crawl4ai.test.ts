@@ -124,7 +124,10 @@ describe("reddit collector, Crawl4AI search through treg", () => {
     expect(calls.filter(url => url.endsWith("/crawl4ai.web.scrape"))).toHaveLength(3);
     expect(calls.at(-1)).toMatch(/^https:\/\/treg\.to\/call\/https:\/\/api\.firecrawl\.dev\//);
     expect(result.conversations[0]?.provenance.provider).toBe("firecrawl_alexandria");
-    expect(result.failures).toEqual(["crawl4ai: No Reddit thread could be read"]);
+    // Each refusal is recorded, then the reason the search moved on.
+    expect(result.failures).toEqual([
+      expect.stringMatching(/abc1.*\(403\)$/), expect.stringMatching(/abc2.*\(403\)$/), "crawl4ai: No Reddit thread could be read",
+    ]);
     expect(JSON.stringify(result)).not.toContain("_secret");
   });
 

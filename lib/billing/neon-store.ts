@@ -29,6 +29,7 @@ function toSubscription(row: SubscriptionRow): BillingSubscription {
     cancelAtPeriodEnd: row.cancelAtPeriodEnd,
     currentPeriodEnd: row.currentPeriodEnd,
     endedAt: row.endedAt,
+    trialEnd: row.trialEnd,
     polarModifiedAt: row.polarModifiedAt,
   };
 }
@@ -102,6 +103,7 @@ export const neonBillingStore: BillingStore = {
       cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
       currentPeriodEnd: subscription.currentPeriodEnd,
       endedAt: subscription.endedAt,
+      trialEnd: subscription.trialEnd ?? null,
       polarModifiedAt: subscription.polarModifiedAt,
       updatedAt: now,
     };
@@ -120,6 +122,7 @@ export const neonBillingStore: BillingStore = {
           cancelAtPeriodEnd: values.cancelAtPeriodEnd,
           currentPeriodEnd: values.currentPeriodEnd,
           endedAt: values.endedAt,
+          trialEnd: values.trialEnd,
           polarModifiedAt: values.polarModifiedAt,
           updatedAt: values.updatedAt,
         },

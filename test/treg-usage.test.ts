@@ -39,6 +39,20 @@ describe("treg calls name the customer", () => {
     expect(saved[0]).toMatchObject({ costMicro: 7000, chargedMicro: null });
   });
 
+  it("settles a free call at zero, but leaves an unknown price on its estimate", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const outcome = async (costOf: () => number | undefined) => {
+      let seen: unknown;
+      await tregPaidCall({ ...call, costOf }, {
+        env, internal: true, fetchImpl: async () => reply({}, { "X-Treg-Cost-Micro": "0" }),
+        gate: async (_paid, work) => { const done = await work(); seen = done.costUsd; return done.value; },
+      });
+      return seen;
+    };
+    expect(await outcome(() => 0)).toBe(0);
+    expect(await outcome(() => undefined)).toBeUndefined();
+  });
+
   it("refuses a call that names neither a customer nor internal work", async () => {
     const fetchImpl = vi.fn();
     await expect(tregPaidCall(call, { env, fetchImpl })).rejects.toThrow("needs a customer");
@@ -171,6 +185,11 @@ describe("reconciling with treg", () => {
     expect((await reconcileTreg({ token: "t", orgId: "7", days: 30, ledger: new Map([[WORKSPACE, 500], ["internal", 100]]), fetcher: fetcher({ ...report, total_micro: 700 }) })).ok).toBe(false);
   });
 
+  it("fails when the customers listed do not add up to what treg attributed", async () => {
+    const short = { ...report, rows: report.rows.slice(0, 1) };
+    expect((await reconcileTreg({ token: "t", orgId: "7", days: 30, ledger: new Map([[WORKSPACE, 500]]), fetcher: fetcher(short) })).ok).toBe(false);
+  });
+
   it("rejects an unreadable report and an odd team id", async () => {
     await expect(reconcileTreg({ token: "t", orgId: "7", days: 30, ledger: new Map(), fetcher: fetcher({}) })).rejects.toThrow("Invalid treg usage report");
     await expect(reconcileTreg({ token: "t", orgId: "../x", days: 30, ledger: new Map(), fetcher: fetcher(report) })).rejects.toThrow("TREG_ORG_ID");
@@ -186,7 +205,7 @@ describe("usage billing through Polar", () => {
   };
 
   it("does nothing unless it is switched on exactly", async () => {
-    for (const flags of [{}, { ...on, POLAR_USAGE_BILLING_START: "" }, { ...on, POLAR_USAGE_BILLING_START: "soon" }, { ...on, POLAR_USAGE_BILLING_ENABLED: "TRUE" }, { ...on, POLAR_ACCESS_TOKEN: " " }]) {
+    for (const flags of [{}, { ...on, POLAR_USAGE_BILLING_START: "" }, { ...on, POLAR_USAGE_BILLING_START: "soon" }, { ...on, POLAR_USAGE_BILLING_START: "0" }, { ...on, POLAR_USAGE_BILLING_START: "2027-02-30" }, { ...on, POLAR_USAGE_BILLING_ENABLED: "TRUE" }, { ...on, POLAR_ACCESS_TOKEN: " " }]) {
       const usage = store([row("a")]);
       const fetcher = vi.fn();
       expect(await runUsageBilling({ env: flags, store: usage, fetcher })).toEqual({ status: "off", sent: 0 });

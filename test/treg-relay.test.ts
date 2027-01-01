@@ -66,11 +66,17 @@ describe("providers relayed through treg", () => {
     expect(isPaidCallDenied(error)).toBe(true);
   });
 
+  it("does not count a refused DataForSEO call as sent", async () => {
+    const capped = async () => new Response("{}", { status: 402, headers: { "X-Treg-Error": "1", "X-Treg-Error-Code": "tag_spend_cap_reached" } });
+    const error = await askAiEngine({ engine: "chatgpt", prompt: "best tool?", country: null }, { env, fetchImpl: capped, workspaceId: WORKSPACE }).catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ sent: false });
+  });
+
   it("runs a Firecrawl search with only the treg token", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ success: true, data: { web: [] }, creditsUsed: 2 })));
     expect(hasFirecrawlApiKey(env)).toBe(true);
-    const result = await firecrawlSearch("q", { limit: 5, env, creditUsd: 0.001, fetchImpl, context: { workspaceId: WORKSPACE, sourceKey: "firecrawl" } });
+    const result = await firecrawlSearch("q", { limit: 5, env: { ...env, FIRECRAWL_CREDIT_USD: "0.001" }, fetchImpl, context: { workspaceId: WORKSPACE, sourceKey: "firecrawl" } });
     expect(result.hits).toEqual([]);
     expect(sent(fetchImpl).url).toBe(`https://treg.to/call/${URL_}`);
   });

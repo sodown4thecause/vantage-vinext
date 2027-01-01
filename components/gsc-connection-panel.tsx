@@ -88,7 +88,9 @@ export function GscConnectionPanel(props: {
           setConnected(false);
           return;
         }
-        setProperties(Array.isArray(body?.properties) ? body.properties : []);
+        // Google lists unverified sites too, but they cannot be chosen.
+        setProperties(Array.isArray(body?.properties)
+          ? body.properties.filter((property) => property.permissionLevel !== "siteUnverifiedUser") : []);
         if (typeof body?.selectedSiteUrl === "string" && body.selectedSiteUrl) {
           setSelected(body.selectedSiteUrl);
           setSavedSite(body.selectedSiteUrl);

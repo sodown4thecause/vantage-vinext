@@ -255,6 +255,7 @@ export function WorkspaceChat({
         <textarea
           ref={textarea}
           id={inputId}
+          maxLength={9_000}
           value={input}
           onChange={(event) => setInput(event.target.value)}
           onKeyDown={handleKeyDown}

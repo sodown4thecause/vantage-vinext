@@ -103,7 +103,7 @@ describe("resolve", () => {
 describe("publish plan", () => {
   const evidence = [claim("ahrefs.com", 3, "avoid"), claim("moz.com", 4, "avoid")];
   const next = run(evidence);
-  const live = { id: "p1", stance: "do" as const, status: "settled" as const, claimIds: ["old"], reviewBy: "2027-01-30" };
+  const live = { id: "p1", stance: "do" as const, status: "settled" as const, claimIds: ["old"], reviewBy: "2027-01-30", bestTier: 2 as const, newestEvidence: null };
 
   it("publishes a first position and a settled flip", () => {
     expect(planPublish(next, null, today)).toBe("publish");
@@ -117,9 +117,11 @@ describe("publish plan", () => {
   });
 
   it("only extends when stance, status and claims are the same", () => {
-    const same = { ...live, stance: "avoid" as const, claimIds: evidence.map((c) => c.id).reverse() };
+    if (next.outcome === "none") throw new Error("expected a position");
+    const same = { ...live, stance: "avoid" as const, claimIds: evidence.map((c) => c.id).reverse(), bestTier: next.bestTier, newestEvidence: next.newestEvidence };
     expect(planPublish(next, same, today)).toBe("extend");
     expect(planPublish(next, { ...same, claimIds: [evidence[0]!.id] }, today)).toBe("publish");
+    expect(planPublish(next, { ...same, newestEvidence: "2020-01-01" }, today)).toBe("publish");
   });
 
   it("supersedes on no evidence only once the live position has expired", () => {
@@ -180,7 +182,7 @@ describe("guidance text", () => {
 });
 
 describe("a live position whose evidence is gone", () => {
-  const live = { id: "p", stance: "do" as const, status: "settled" as const, claimIds: ["a", "b"], reviewBy: "2027-02-01" };
+  const live = { id: "p", stance: "do" as const, status: "settled" as const, claimIds: ["a", "b"], reviewBy: "2027-02-01", bestTier: 2 as const, newestEvidence: null };
   it("expires at once instead of waiting for its review date", () => {
     expect(planPublish({ outcome: "none" }, live, today, new Set(["a"]))).toBe("expire");
     expect(planPublish({ outcome: "none" }, live, today, new Set(["a", "b"]))).toBe("keep");

@@ -232,6 +232,13 @@ describe("other reports", () => {
 
 describe("Search Console limits", () => {
   // One page alone fills the row limit, so Google cut the rest of the window off.
+  it("says when a capped read makes the counts too low", async () => {
+    const many = { ...full, decisions: Array.from({ length: 2_000 }, () => full.decisions![0]!), watches: Array.from({ length: 500 }, () => full.watches![0]!) };
+    const missing = (await report("reply_quality", many)).gaps.map((g) => g.missing);
+    expect(missing).toEqual(expect.arrayContaining(["All thread decisions", "All recorded outcomes"]));
+    expect((await report("reply_quality")).gaps.map((g) => g.missing)).not.toContain("All thread decisions");
+  });
+
   const cut = { ...full, gscPages: [{ ...(full.gscPages[0] as object), rows: 5000 }, ...full.gscPages.slice(1)] };
 
   it("does not call a page dead when the window was cut off", async () => {

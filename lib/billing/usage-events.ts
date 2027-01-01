@@ -19,8 +19,11 @@ const MAX_BATCHES = 20;
  */
 export function usageBillingStart(env: Env): Date | null {
   if (env.POLAR_USAGE_BILLING_ENABLED !== "true" || !env.POLAR_ACCESS_TOKEN?.trim()) return null;
-  const start = new Date(env.POLAR_USAGE_BILLING_START?.trim() || NaN);
-  return Number.isFinite(start.getTime()) ? start : null;
+  // Strict, because Date reads "0" as the year 2000, which would bill everything held.
+  const value = env.POLAR_USAGE_BILLING_START?.trim() ?? "";
+  if (!/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?Z)?$/.test(value)) return null;
+  const start = new Date(value);
+  return Number.isFinite(start.getTime()) && start.toISOString().startsWith(value.slice(0, 10)) ? start : null;
 }
 
 /**

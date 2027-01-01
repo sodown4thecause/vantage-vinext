@@ -54,7 +54,7 @@ export type PostDetails = {
 };
 
 const GITHUB_KINDS: Record<string, GitHubKind> = { issues: "issue", discussions: "discussion", pull: "pull request" };
-const DEVTO_SECTIONS = new Set(["t", "search", "tags", "top", "latest", "api"]);
+export const DEVTO_SECTIONS = new Set(["t", "search", "tags", "top", "latest", "api"]);
 
 function decode(part: string): string {
   try { return decodeURIComponent(part); } catch { return part; }

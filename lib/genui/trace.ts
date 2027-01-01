@@ -22,7 +22,7 @@ const NUMBER = /(?<![\p{L}\p{N}_.])(?<!\p{L}-)([-\u2212])?([$\u20ac\u00a3])?(\d{
 /** A cell that opens with a figure, signed or approximate. */
 const LEADING_FIGURE = /^\s*(?:(?:about|around|roughly|approximately|approx\.?|nearly|almost|over|under|up to|at least)\s+)?[~\u2248\u00b1<>\u2264\u2265+\-\u2212]?\s*[$\u20ac\u00a3]?\d/i;
 /** Everything these tools return was written by other people. */
-const EXTERNAL_TOOLS = new Set(["inbox_threads", "expert_guidance"]);
+const EXTERNAL_TOOLS = new Set(["inbox_threads", "expert_guidance", "retrieve_workspace_knowledge"]);
 const SCALE: Record<string, number> = { k: 1e3, m: 1e6, b: 1e9 };
 
 const decimalsOf = (value: number) => {
@@ -42,13 +42,14 @@ export function claimsFromText(text: unknown, mode: "all" | "marked"): Claim[] {
   if (typeof text !== "string") return [];
   const claims: Claim[] = [];
   for (const match of text.slice(0, 4000).replace(NOISE, " ").matchAll(NUMBER)) {
-    const [, , money, whole, fraction = "", suffix = ""] = match;
+    const [, minus, money, whole, fraction = "", suffix = ""] = match;
     const scale = SCALE[suffix.toLowerCase()] ?? 1;
     const value = Number(whole.replace(/,/g, "") + fraction) * scale;
     const percent = /%|percent/.test(suffix);
     const year = !whole.includes(",") && !fraction && value >= 1900 && value <= 2100;
     if (mode === "marked" && !money && !percent && scale === 1 && (value < 100 || year)) continue;
-    claims.push({ value, step: scale * 10 ** -Math.max(0, fraction.length - 1), percent, anySign: true });
+    // "down 12%" may stand for -12, but a written minus must be in the source too.
+    claims.push({ value: minus ? -value : value, step: scale * 10 ** -Math.max(0, fraction.length - 1), percent, ...(minus ? {} : { anySign: true }) });
   }
   return claims;
 }

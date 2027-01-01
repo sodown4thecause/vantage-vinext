@@ -6,7 +6,8 @@ export function plainText(markdown: string): string {
     .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/^\s{0,3}(#{1,6}|>)\s+/gm, "")
-    .replace(/\*\*|__|`/g, "")
+    .replace(/\*\*|__|~~|`/g, "")
+    .replace(/(?<![\p{L}\p{N}*_])([*_])(?=\S)([^*_\n]+)(?<=\S)\1(?![\p{L}\p{N}*_])/gu, "$2")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -20,8 +21,9 @@ export function normalise(text: string): string {
     .trim();
 }
 
+/** A minus counts only where it cannot be a range or a hyphen: "-5%", not "3-5" or "GPT-5". */
 export function numbersIn(text: string): string[] {
-  return (text.match(/\d+(?:[.,]\d+)*/g) ?? []).map((value) => value.replace(/,/g, ""));
+  return (text.match(/(?:(?<![^\s(])[-\u2212])?\d+(?:[.,]\d+)*/g) ?? []).map((value) => value.replace(/,/g, "").replace("\u2212", "-"));
 }
 
 /** True when every number in the text also appears in the evidence. */
