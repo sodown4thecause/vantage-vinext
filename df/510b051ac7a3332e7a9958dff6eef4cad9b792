@@ -1,0 +1,32 @@
+test/usage-neon-store.test.ts
+  s_e4f1252c39f0e9::t_33a941bcd66a3e 1-37
+test/genui-library.test.ts
+  s_e4f1252c39f0e9::t_33a941bcd66a3e 45,110,149-151,174-177
+  s_e4f1252c39f0e9::t_1652ee5e160c4a 178-179
+lib/genui/analyze.ts
+  s_e4f1252c39f0e9::t_33a941bcd66a3e 48,51,55-57
+lib/genui/spec.ts
+  s_e4f1252c39f0e9::t_33a941bcd66a3e 45-47
+docs/onboarding-workspace.md
+  s_e4f1252c39f0e9::t_33a941bcd66a3e 10-11
+package.json
+  s_e4f1252c39f0e9::t_33a941bcd66a3e 64
+test/billing-checkout-safety.test.ts
+  s_e4f1252c39f0e9::t_33a941bcd66a3e 49,51-52,61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "df510b051ac7a3332e7a9958dff6eef4cad9b792",
+  "prompts": {},
+  "sessions": {
+    "s_e4f1252c39f0e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1878952-cc52-4320-be45-99b94399a5d2",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}
