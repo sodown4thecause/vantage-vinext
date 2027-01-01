@@ -265,7 +265,7 @@ describe("usage page", () => {
 
 describe("0024 migration", () => {
   const sql = readFileSync("drizzle/0024_provider_usage.sql", "utf8");
-  it("stays unapplied and holds no search text", () => {
+  it("holds no search text", () => {
     expect(sql).toContain('CREATE TABLE "provider_usage"');
     expect(sql).not.toMatch(/query|body|url/i);
   });

@@ -36,6 +36,7 @@ describe("migration journal", () => {
     }
     for (const migration of migrations) {
       expect(migration.sql.length).toBeGreaterThan(0);
+      expect(migration.sql.join("\n")).not.toContain("PINNED UNAPPLIED");
     }
 
     const journal = JSON.parse(
