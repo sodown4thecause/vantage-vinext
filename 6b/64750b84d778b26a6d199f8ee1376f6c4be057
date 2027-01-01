@@ -1,0 +1,81 @@
+lib/onboarding/store.ts
+  s_e4f1252c39f0e9::t_2a0a61d6abbe28 3
+test/advice-store.test.ts
+  s_e4f1252c39f0e9::t_f9fa6de2198715 66,69-70
+test/billing-schema.test.ts
+  s_e4f1252c39f0e9::t_f9fa6de2198715 19,23,26-27
+test/decision-calls.test.ts
+  s_e4f1252c39f0e9::t_f9fa6de2198715 174
+drizzle/0020_gsc_snapshots.sql
+  s_e4f1252c39f0e9::t_9fd3d8c79a43ce 1-34
+drizzle/0010_billing.sql
+  s_e4f1252c39f0e9::t_9fd3d8c79a43ce 1-62
+test/gate-calibration.test.ts
+  s_e4f1252c39f0e9::t_f9fa6de2198715 258
+lib/db/agent-auth-schema.ts
+  s_e4f1252c39f0e9::t_f9fa6de2198715 7
+test/learning-pairwise.test.ts
+  s_e4f1252c39f0e9::t_f9fa6de2198715 266
+test/00-db-migration.test.ts
+  s_e4f1252c39f0e9::t_f9fa6de2198715 28,30,59-69,129-138
+lib/db/advice-schema.ts
+  s_e4f1252c39f0e9::t_f9fa6de2198715 5
+lib/db/usage-schema.ts
+  s_e4f1252c39f0e9::t_f9fa6de2198715 5
+lib/billing/store.ts
+  s_e4f1252c39f0e9::t_2a0a61d6abbe28 8-9
+drizzle/0015_gate_thresholds.sql
+  s_e4f1252c39f0e9::t_9fd3d8c79a43ce 1-19
+drizzle/0021_expert_guidance.sql
+  s_e4f1252c39f0e9::t_9fd3d8c79a43ce 1-60
+drizzle/0023_agent_auth.sql
+  s_e4f1252c39f0e9::t_9fd3d8c79a43ce 1-130
+lib/db/onboarding-schema.ts
+  s_e4f1252c39f0e9::t_f9fa6de2198715 6
+neon.ts
+  s_e4f1252c39f0e9::t_f9fa6de2198715 4,7,9,12
+test/onboarding-store.test.ts
+  s_e4f1252c39f0e9::t_f9fa6de2198715 62,64-65
+drizzle/0017_exemplar_embeddings.sql
+  s_e4f1252c39f0e9::t_9fd3d8c79a43ce 1-6
+drizzle/0022_workspace_onboarding.sql
+  s_e4f1252c39f0e9::t_9fd3d8c79a43ce 1-32
+drizzle/0014_decision_calls.sql
+  s_e4f1252c39f0e9::t_9fd3d8c79a43ce 1-56
+drizzle/0019_experiments.sql
+  s_e4f1252c39f0e9::t_9fd3d8c79a43ce 1-107
+drizzle/0024_provider_usage.sql
+  s_e4f1252c39f0e9::t_9fd3d8c79a43ce 1-20
+lib/db/schema.ts
+  s_e4f1252c39f0e9::t_2a0a61d6abbe28 509,553,586,966,1106
+lib/billing/neon-store.ts
+  s_e4f1252c39f0e9::t_f9fa6de2198715 51
+drizzle/0016_learning_pairwise.sql
+  s_e4f1252c39f0e9::t_9fd3d8c79a43ce 1-16
+test/experiment-migrations.test.ts
+  s_e4f1252c39f0e9::t_f9fa6de2198715 6,24-25
+test/agent-auth-schema.test.ts
+  s_e4f1252c39f0e9::t_f9fa6de2198715 25,87-88
+test/exemplar-hybrid-retrieval.test.ts
+  s_e4f1252c39f0e9::t_f9fa6de2198715 212
+test/treg-usage.test.ts
+  s_e4f1252c39f0e9::t_f9fa6de2198715 267
+drizzle/meta/_journal.json
+  s_e4f1252c39f0e9::t_cf7317e40f2d98 102-178
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6b64750b84d778b26a6d199f8ee1376f6c4be057",
+  "prompts": {},
+  "sessions": {
+    "s_e4f1252c39f0e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1878952-cc52-4320-be45-99b94399a5d2",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}
