@@ -66,6 +66,11 @@ describe("experiment-runner function", () => {
       workspaceId: workspace, experimentId: "exp-1", day: "2027-01-02", tregToken: "secret-token",
     });
     for (const call of calls()) expect(call.values).toContain(workspace);
+    // Live spend since the last hourly guard is counted before anything is reserved.
+    const order = calls().map((call) => call.query);
+    const reserve = order.findIndex((query) => /set reserved = budget\.reserved/.test(query));
+    expect(order.findIndex((query) => /from usage_events/.test(query))).toBeGreaterThanOrEqual(0);
+    expect(order.findLastIndex((query) => /external = excluded\.external/.test(query))).toBeLessThan(reserve);
     expect(logged()).not.toContain(workspace);
     expect(logged()).not.toContain("secret-token");
   });
@@ -137,6 +142,7 @@ describe("write boundary", () => {
     const allowed = new Set(["experiments", "eval_results", "provider_budget_days"]);
     const written = [
       "lib/experiments/experiment-store.ts", "lib/experiments/runner.ts", "lib/experiments/budget-store.ts",
+      "lib/experiments/external-spend.ts",
       "functions/experimentrunner.ts", "functions/budgetguard.ts", "scripts/experiments/seed.ts",
       "lib/experiments/evaluators.ts", "lib/experiments/ports.ts",
     ].flatMap((file) =>

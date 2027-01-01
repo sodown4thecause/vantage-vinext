@@ -44,7 +44,13 @@ export function createNeonExperimentStore(sql: Sql, workspaceId: string): Experi
     },
     async claim({ experimentId, runKey, runDay }) {
       // "not exists" stops a re-delivered slot from picking the next experiment.
+      // A crashed run is closed as failed here, never resumed: its provider may have charged.
       const [row] = await sql`
+        with abandoned as (
+          update eval_results set status = 'failed', finished_at = now()
+           where workspace_id = ${workspaceId}::uuid and status = 'running'
+             and started_at < now() - interval '1 hour'
+        )
         insert into eval_results (workspace_id, experiment_id, run_key, run_day, status)
         select ${workspaceId}::uuid, ${experimentId}::uuid, ${runKey}, ${runDay}::date, 'running'
          where not exists (

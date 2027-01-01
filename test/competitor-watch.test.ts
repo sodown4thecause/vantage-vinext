@@ -66,6 +66,7 @@ let budgetLeft: number;
 let provider: ReturnType<typeof vi.fn>;
 let inFlight = 0;
 let peak: number;
+let readBarrier: (() => Promise<void>) | null = null;
 
 /** Answers each scrape with `answer(url, endpoint)`; a number is an HTTP error status. */
 function scrape(answer: (url: string, endpoint: string) => unknown) {
@@ -91,6 +92,7 @@ beforeEach(() => {
   reserved = 0;
   budgetLeft = 1000;
   inFlight = 0;
+  readBarrier = null;
   peak = 0;
   sql.mockReset();
   sql.mockImplementation(async (strings: TemplateStringsArray, ...values: unknown[]) => {
@@ -102,12 +104,17 @@ beforeEach(() => {
     }
     if (/update provider_budget_days/i.test(text)) return [];
     if (/insert into competitor_snapshots/i.test(text)) {
+      // Like the one-per-day unique index: the same content on the same day is stored once.
+      expect(text).toMatch(/on conflict do nothing\s+returning id/);
       const [, url, sha, content] = values as string[];
-      stored.set(url!, [...(stored.get(url!) ?? []), { sha: sha!, content: content! }]);
-      return [];
+      const list = stored.get(url!) ?? [];
+      if (list.some((row) => row.sha === sha)) return [];
+      stored.set(url!, [...list, { sha: sha!, content: content! }]);
+      return [{ id: `${url}:${sha}` }];
     }
     if (/from competitor_snapshots/i.test(text)) {
       const last = stored.get(values[1] as string)?.at(-1);
+      if (values[1] === WATCH_URLS[0]) await readBarrier?.();
       return last ? [last] : [];
     }
     throw new Error("unexpected query");
@@ -139,6 +146,23 @@ describe("competitor-watch function", () => {
     expect(snapshots()).toBe(before + 1);
     expect(await run()).toMatchObject({ changed: 0, unchanged: 24 });
     expect(snapshots()).toBe(before + 1);
+  });
+
+  it("reports one change when two deliveries read before either writes", async () => {
+    await run();
+    scrape((url) => ({ markdown: page(url === WATCH_URLS[0] ? "$49" : "$29") }));
+    let waiting = 0;
+    let open!: () => void;
+    const both = new Promise<void>((resolve) => { open = resolve; });
+    readBarrier = async () => {
+      if (++waiting === 2) open();
+      await both;
+    };
+    const before = snapshots();
+    const reports = await Promise.all([run(), run()]);
+    expect(waiting).toBe(2);
+    expect(snapshots()).toBe(before + 1);
+    expect(reports.map((report) => report.changed).sort()).toEqual([0, 1]);
   });
 
   it("falls back to firecrawl once and never overwrites with a failed page", async () => {

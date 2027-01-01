@@ -18,6 +18,8 @@ CREATE TABLE "gsc_query_snapshots" (
 --> statement-breakpoint
 ALTER TABLE "gsc_query_snapshots" ADD CONSTRAINT "gsc_query_snapshots_workspace_id_workspaces_id_fk" FOREIGN KEY ("workspace_id") REFERENCES "public"."workspaces"("id") ON DELETE cascade ON UPDATE no action;
 --> statement-breakpoint
+CREATE INDEX "gsc_query_snapshots_window_idx" ON "gsc_query_snapshots" USING btree ("workspace_id","site_url","day_end","day_start");
+--> statement-breakpoint
 CREATE TABLE "gsc_opportunities" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"workspace_id" uuid NOT NULL,

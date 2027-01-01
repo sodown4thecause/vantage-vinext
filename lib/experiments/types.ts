@@ -81,7 +81,7 @@ export type ExperimentSeed = {
 export type Experiment = ExperimentSeed & { id: string; status: ExperimentStatus };
 
 /** Counts, rates and hashes only. Never thread text, titles, URLs, handles or model output. */
-export type EvalDetails = Record<string, number | string | boolean | null | string[]>;
+export type EvalDetails = Record<string, number | boolean | null | string[]>;
 
 export type EvalOutcome =
   | {

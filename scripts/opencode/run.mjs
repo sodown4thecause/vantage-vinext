@@ -8,7 +8,8 @@
  * --auto is never passed: anything that would ask is refused.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -29,7 +30,10 @@ let dryRun = false;
 const words = [];
 for (let i = 0; i < rest.length; i++) {
   if (rest[i] === "--dry-run") dryRun = true;
-  else if (rest[i] === "--model") model = rest[++i] ?? fail(USAGE);
+  else if (rest[i] === "--model") {
+    model = rest[++i];
+    if (!model || model.startsWith("-")) fail(USAGE);
+  }
   else words.push(rest[i]);
 }
 
@@ -57,7 +61,8 @@ function resolveBin() {
   return fail("opencode not found on PATH. Set OPENCODE_BIN.", 1);
 }
 
-const [bin, ...prefix] = resolveBin();
+// A preview must work where OpenCode is not installed.
+const [bin, ...prefix] = dryRun ? [process.env.OPENCODE_BIN || "opencode"] : resolveBin();
 // --standalone: a private server that inherits this environment and ends with the run.
 const args = [...prefix, "run", "--standalone", "--agent", agent, "--title", `daily: ${name}`];
 if (model) args.push("--model", model);
@@ -73,13 +78,29 @@ if (dryRun) {
 const env = { ...process.env, TEST_DATABASE_URL: "" };
 delete env.PWD;
 
+/** The agent may edit all of docs/research/, so a refresh is checked against the one file it was given. */
+const research = join(root, "docs/research");
+const fingerprint = () => new Map(name !== "research-refresh" ? [] : readdirSync(research, { recursive: true, withFileTypes: true })
+  .filter((entry) => entry.isFile())
+  .map((entry) => join(entry.parentPath, entry.name))
+  .map((path) => [path, createHash("sha256").update(readFileSync(path)).digest("hex")]));
+const before = fingerprint();
+function strayEdits() {
+  const after = fingerprint();
+  const allowed = [join(root, words.join(" ")), join(research, "budget.md")];
+  return [...new Set([...before.keys(), ...after.keys()])]
+    .filter((path) => before.get(path) !== after.get(path) && !allowed.includes(path));
+}
+
 const child = spawn(bin, args, {
   cwd: root,
   env,
   stdio: ["ignore", "inherit", "inherit"],
   detached: process.platform !== "win32",
 });
-const timeoutMs = Number(process.env.OPENCODE_TIMEOUT_MS) || 20 * 60_000;
+const wanted = Number(process.env.OPENCODE_TIMEOUT_MS);
+// setTimeout fires at once above 2^31 - 1.
+const timeoutMs = wanted > 0 && wanted < 2 ** 31 ? wanted : 20 * 60_000;
 let timedOut = false;
 const killTree = () => {
   if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(child.pid), "/t", "/f"]);
@@ -94,5 +115,7 @@ child.on("error", (error) => fail(`Could not start opencode: ${error.message}`, 
 child.on("exit", (code) => {
   clearTimeout(timer);
   if (timedOut) fail(`opencode timed out after ${timeoutMs} ms`, 124);
+  const stray = strayEdits();
+  if (stray.length) fail(`research-refresh changed files it was not given:\n${stray.join("\n")}`, 3);
   process.exit(code ?? 1);
 });

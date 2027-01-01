@@ -14,7 +14,7 @@ describe("Neon budget store", () => {
     const statement = text(sql.mock.calls[0]);
     expect(statement).toContain("on conflict (workspace_id, provider, day) do update");
     expect(statement).toContain("stopped_at is null");
-    expect((sql.mock.calls[0] as unknown as Tagged).slice(1)).toContain(workspace);
+    expect((sql.mock.calls[0] as unknown as Tagged).slice(1)).toEqual([workspace, "anyapi", "2027-01-05", 0.6, 0.05]);
   });
 
   it("denies when no row comes back, and denies a first charge above the limit without a query", async () => {
@@ -30,5 +30,6 @@ describe("Neon budget store", () => {
     const sql = vi.fn(async () => []);
     await createNeonBudgetStore(sql as never, workspace).adjust("anyapi", "2027-01-05", -0.05);
     expect(text(sql.mock.calls[0])).toContain("greatest(0,");
+    expect((sql.mock.calls[0] as unknown as Tagged).slice(1)).toEqual([-0.05, workspace, "anyapi", "2027-01-05"]);
   });
 });

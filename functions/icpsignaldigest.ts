@@ -34,10 +34,11 @@ export default scheduled("icp-signal-digest", async ({ start, end }) => {
      order by 3 desc, 1, 2
   `) as { platform: string; source: string; threads: number; undecided: number }[];
   const chosen = (await sql`
-    select action, skip_reason as "skipReason", count(*)::int as count
-      from thread_decisions
-     where workspace_id = ${workspace}::uuid
-       and updated_at >= ${start}::timestamptz and updated_at < ${end}::timestamptz
+    select d.action, d.skip_reason as "skipReason", count(*)::int as count
+      from thread_decisions d
+      join threads t on t.workspace_id = d.workspace_id and t.id = d.thread_id
+     where d.workspace_id = ${workspace}::uuid and not t.mocked
+       and d.updated_at >= ${start}::timestamptz and d.updated_at < ${end}::timestamptz
      group by 1, 2
   `) as { action: string; skipReason: string | null; count: number }[];
   const [backlog] = await sql`

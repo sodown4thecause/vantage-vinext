@@ -39,6 +39,9 @@ describe("experiment registry", () => {
       { ...neon, config: { ...neon.config, charges: undefined } },
       { ...neon, config: { charges: [{ provider: "openai", units: 1 }] } },
       { ...neon, config: { charges: [{ provider: "neon_gateway", units: -1 }] } },
+      // Valid charges, but nothing the evaluator for this kind can run.
+      { ...neon, config: { charges: neon.config.charges } },
+      { ...neon, config: { ...neon.config, surprise: 1 } },
     ]) {
       expect(experimentSeedSchema.safeParse(bad).success).toBe(false);
     }
@@ -126,6 +129,7 @@ describe("experiments:seed", () => {
 
   it("adds file entries as proposed", async () => {
     const sql = vi.fn(async (_parts: TemplateStringsArray, ..._values: unknown[]) => [] as unknown[]);
+    sql.mockResolvedValue([{ slug: "extra-one" }]);
     const extra = { ...neonSeeds[0], slug: "extra-one" };
     await runSeed(["--file", "extra.json"], deps(sql, JSON.stringify([extra])));
     expect(sql).toHaveBeenCalledTimes(1);
@@ -133,6 +137,12 @@ describe("experiments:seed", () => {
     expect(values).toContain("extra-one");
     expect(values).toContain("proposed");
     expect(values).not.toContain("active");
+  });
+
+  it("names proposals whose slug is already used instead of dropping them quietly", async () => {
+    const sql = vi.fn(async (_parts: TemplateStringsArray, ...values: unknown[]) => (values.includes("new-one") ? [{ slug: "new-one" }] : []));
+    const file = JSON.stringify([{ ...neonSeeds[0], slug: "new-one" }, { ...neonSeeds[0], slug: "old-one" }]);
+    await expect(runSeed(["--file", "x.json"], deps(sql, file))).rejects.toThrow("slugs already used, not loaded: old-one");
   });
 
   it("writes nothing when a file entry is invalid or the workspace is not a UUID", async () => {

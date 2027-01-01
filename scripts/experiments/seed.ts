@@ -57,6 +57,7 @@ export async function runSeed(argv: string[], deps: Deps = {}): Promise<void> {
 
   const { sql, workspace } = connect(env, deps);
   let inserted = 0;
+  const present: string[] = [];
   for (const entry of entries) {
     const rows = await sql`
       insert into experiments
@@ -68,12 +69,16 @@ export async function runSeed(argv: string[], deps: Deps = {}): Promise<void> {
       returning slug
     `;
     inserted += rows.length;
+    if (!rows.length) present.push(entry.slug);
   }
-  log(`${summary}: inserted ${inserted}, already present ${entries.length - inserted}`);
+  log(`${summary}: inserted ${inserted}, already present ${present.length}`);
+  // A proposal that reuses a slug was not loaded, so say which.
+  if (flag >= 0 && present.length) throw new Error(`slugs already used, not loaded: ${present.join(", ")}`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  runSeed(process.argv.slice(2)).catch(() => {
+  runSeed(process.argv.slice(2)).catch((error: unknown) => {
+    if (error instanceof Error && error.message.startsWith("slugs already used")) console.error(error.message);
     // Driver errors can echo connection details.
     console.error("experiments:seed failed; check the arguments, file and database configuration");
     process.exitCode = 1;

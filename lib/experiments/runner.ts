@@ -1,4 +1,5 @@
 import { withBudget } from "./budget";
+import { z } from "zod";
 import { decideVerdict } from "./decision";
 import type { ExperimentStore, RunRecord } from "./experiment-store";
 import { chargesSchema } from "./registry";
@@ -20,6 +21,12 @@ export type RunSummary =
 
 const USD_PROVIDERS: readonly BudgetProvider[] = ["dataforseo", "anyapi", "neon_gateway", "cloudflare_gateway"];
 const EMPTY = { n: 0, baseline: null, variant: null, delta: null, verdict: null, criticalRegressions: 0 };
+
+/** Stored as is, so text is refused here: only numbers, flags, and lists of hashes or indexes. */
+const detailsSchema = z.record(
+  z.string().regex(/^[a-z][a-z0-9]{0,39}$/i),
+  z.union([z.number(), z.boolean(), z.null(), z.array(z.string().regex(/^(?:[a-f0-9]{12}|\d{1,4})$/))]),
+);
 
 /** Runs at most one experiment for a slot. Writes only the result row. */
 export async function runNext<Ports>(deps: RunnerDeps<Ports>): Promise<RunSummary> {
@@ -46,7 +53,8 @@ export async function runNext<Ports>(deps: RunnerDeps<Ports>): Promise<RunSummar
         details: { reason: budgeted.value.reason.slice(0, 80), units: used() },
       };
     } else {
-      const { n, baseline, variant, criticalRegressions, details } = budgeted.value;
+      const { n, baseline, variant, criticalRegressions } = budgeted.value;
+      const details = detailsSchema.parse(budgeted.value.details);
       record = {
         status: "done", n, baseline, variant, criticalRegressions, costUsd: costUsd(),
         delta: baseline === null || variant === null ? null : variant - baseline,

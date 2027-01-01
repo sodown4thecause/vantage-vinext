@@ -15,6 +15,11 @@ import { configureLocalNeonFetch } from "./helpers/neon-local";
  * entry point (one file or the whole suite) see a valid schema.
  */
 export default async function setup(): Promise<void> {
+  // /defect-hunt runs tests a model wrote: no database and no migrations, however it was started.
+  if (process.argv.some((arg) => /test[\\/]defects[\\/]/.test(arg))) {
+    for (const name of ["TEST_DATABASE_URL", "DATABASE_URL", "POSTGRES_URL"]) process.env[name] = "";
+    return;
+  }
   for (const file of [".env.local", ".env.test.local"]) {
     const full = path.join(process.cwd(), file);
     if (!fs.existsSync(full)) continue;

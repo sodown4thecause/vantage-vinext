@@ -100,7 +100,9 @@ beforeEach(() => {
     let own = snapshots;
     if (/workspace_id = \?/.test(text)) own = own.filter((s) => values.includes(s.workspace));
     if (/site_url = \?/.test(text)) own = own.filter((s) => values.includes(s.site));
-    if (/limit 1\s*$/.test(text)) return [...own].sort((a, b) => b.day_end.localeCompare(a.day_end)).slice(0, 1)
+    if (/limit 1\s*$/.test(text)) return [...own]
+      .filter((s) => !/day_end <= \?::date - \?::int/.test(text) || Date.parse(s.day_end) <= Date.parse(values[2] as string) - Number(values[3]) * 86_400_000)
+      .sort((a, b) => b.day_end.localeCompare(a.day_end) || (/day_start desc/.test(text) ? b.day_start.localeCompare(a.day_start) : a.day_start.localeCompare(b.day_start))).slice(0, 1)
       .map((s) => ({ start: s.day_start, end: s.day_end }));
     return own.filter((s) => values.includes(s.day_start) && values.includes(s.day_end))
       .map((s) => ({ ...s, end: s.day_end }));
@@ -130,6 +132,16 @@ describe("gsc-opportunities function", () => {
       if (/select distinct/i.test(text)) continue;
       expect(values.filter((v) => v === wsA || v === wsB)).toHaveLength(1);
     }
+  });
+
+  it("uses the newest window Search Console has finished", async () => {
+    snapshots = [
+      stored(wsA, "2027-01-01", "2027-01-28", 150, 6), stored(wsA, "2026-12-04", "2026-12-31", 150, 6),
+      // Still filling up on 1 February, and an older, longer window that ends the same day.
+      stored(wsA, "2027-01-04", "2027-01-31", 1, 6), stored(wsA, "2026-10-01", "2027-01-28", 900, 6),
+    ];
+    await job.fetch(delivery("gsc-opportunities"));
+    expect(inserted.flatMap((i) => i.rows.map((r) => [r.rule, r.evidence.clicks]))).toEqual([["striking_distance", 150]]);
   });
 
   it("carries on when one workspace fails and counts it", async () => {

@@ -22,7 +22,8 @@ export const ROUTINE_COUNTS: Record<RoutineSlug, readonly string[]> = {
 const TESTS_A_CHANGE: RoutineSlug = "blind-reply";
 
 const count = z.number().int().min(0).max(1_000_000_000);
-const metric = z.number().min(-1e12).max(1e12).nullable();
+/** Every routine metric is a share. */
+const metric = z.number().min(0).max(1).nullable();
 
 export const routineResultSchema = z.strictObject({
   schema: z.literal(ROUTINE_SCHEMA),
@@ -33,14 +34,16 @@ export const routineResultSchema = z.strictObject({
   baseline: metric,
   variant: metric,
   criticalRegressions: count,
-  counts: z.record(z.string(), z.number()),
+  counts: z.record(z.string(), count),
   /** The day the tested guidance was first used, so each candidate is judged alone. */
   candidate: z.iso.date().optional(),
   evidenceUrls: z.array(z.url({ protocol: /^https$/ }).max(2000)).max(10),
   note: z.string().max(500),
 }).superRefine((result, context) => {
   const fail = (message: string) => context.addIssue({ code: "custom", message });
-  if (Object.keys(result.counts).some((key) => !ROUTINE_COUNTS[result.routine].includes(key))) fail("unknown count");
+  const names = ROUTINE_COUNTS[result.routine];
+  if (Object.keys(result.counts).some((key) => !names.includes(key))) fail("unknown count");
+  if (names.some((name) => !(name in result.counts))) fail("missing count");
   if (result.routine !== TESTS_A_CHANGE ? result.candidate : result.status === "done" && !result.candidate) {
     fail("candidate");
   }

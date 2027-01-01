@@ -4,9 +4,14 @@ import {
   payloadSha256,
   type RoutineResult,
 } from "../lib/experiments/routine-results";
+import { ROUTINE_COUNTS } from "../lib/experiments/routine-results";
+import type { RoutineSlug } from "../lib/experiments/types";
 import { collectRoutines, type CollectorDeps } from "../scripts/experiments/collect-routines";
 
 const workspace = "dc559c97-64e4-47a1-8e65-80b4408131ca";
+
+const counts = (routine: RoutineSlug, some: Record<string, number> = {}) =>
+  ({ ...Object.fromEntries(ROUTINE_COUNTS[routine].map((name) => [name, 0])), ...some });
 
 const result: RoutineResult = {
   schema: "vantage-routine-result/1",
@@ -17,12 +22,12 @@ const result: RoutineResult = {
   baseline: 0.2,
   variant: 0.3,
   criticalRegressions: 0,
-  counts: { shown: 40, dropped: 12 },
+  counts: counts("problem-radar", { shown: 40, dropped: 12 }),
   evidenceUrls: ["https://example.invalid/private-evidence"],
   note: "PRIVATE-NOTE",
 };
 
-const blindReply: RoutineResult = { ...result, routine: "blind-reply", counts: { pairs: 5 }, candidate: "2027-01-04" };
+const blindReply: RoutineResult = { ...result, routine: "blind-reply", counts: counts("blind-reply", { pairs: 5 }), candidate: "2027-01-04" };
 
 const block = (value: unknown) =>
   "```json\n" + (typeof value === "string" ? value : JSON.stringify(value, null, 2)) + "\n```\n";
@@ -62,10 +67,22 @@ describe("extractRoutineResults", () => {
 
   it("accepts only the count names documented for that routine", () => {
     const reason = (value: unknown) => extractRoutineResults(block(value)).map((entry) => entry.ok);
-    for (const counts of [{ spez: 2 }, { evidence: 1 }, { items: 1 }, { candidateWins: 1 }]) {
-      expect(reason({ ...result, counts })).toEqual([false]);
+    for (const extra of [{ spez: 2 }, { evidence: 1 }, { items: 1 }, { candidateWins: 1 }]) {
+      expect(reason({ ...result, counts: { ...result.counts, ...extra } })).toEqual([false]);
     }
-    expect(reason({ ...result, counts: { reddit: 2 } })).toEqual([true]);
+    expect(reason({ ...result, counts: { ...result.counts, reddit: 2 } })).toEqual([true]);
+  });
+
+  it("needs every count, as whole numbers, and shares between 0 and 1", () => {
+    const ok = (value: unknown) => extractRoutineResults(block(value))[0]!.ok;
+    const { shown: _shown, ...missing } = result.counts;
+    expect(ok({ ...result, counts: missing })).toBe(false);
+    for (const shown of [-1, 1.5, 2_000_000_000]) expect(ok({ ...result, counts: { ...result.counts, shown } })).toBe(false);
+    for (const share of [-0.1, 1.1, 100]) {
+      expect(ok({ ...result, variant: share })).toBe(false);
+      expect(ok({ ...result, baseline: share })).toBe(false);
+    }
+    expect(ok({ ...result, baseline: 0, variant: 1 })).toBe(true);
   });
 
   it("needs a candidate date from the one routine that tests a change, and from no other", () => {
@@ -136,7 +153,7 @@ function setup(routines: Record<string, Node>) {
       acct: { dir: { memory: { dir: { routines: { dir: routines } } } } },
       linked: { link: true },
     } } } } } },
-    other: { dir: { r9: routineDir(block({ ...result, routine: "founder-review", counts: { shown: 5 } })) } },
+    other: { dir: { r9: routineDir(block({ ...result, routine: "founder-review", counts: counts("founder-review", { shown: 5 }) })) } },
   });
   const deps: CollectorDeps = {
     home: "/home",
@@ -175,12 +192,15 @@ describe("collect-routines", () => {
 
   it("honours --since-hours and repeatable --dir", async () => {
     const old = { ...result, runAt: "2026-12-20T08:00:00Z" };
-    const { deps, rows } = setup({ r1: routineDir(block(old)) });
+    const tooOld = { ...result, n: 41, runAt: "2026-12-10T08:00:00Z" };
+    const { deps, rows } = setup({ r1: routineDir(block(old) + block(tooOld)) });
     await collectRoutines(
       ["--since-hours", "300", "--dir", "/other", "--dir", "/home/.aside/u/acct/memory/routines"],
       deps,
     );
-    expect(rows.map((row) => row.routine)).toEqual(["founder-review", "problem-radar"]);
+    expect(rows.map((row) => [row.routine, row.runAt])).toEqual([
+      ["founder-review", result.runAt], ["problem-radar", old.runAt],
+    ]);
   });
 
   it("never connects on --dry-run and needs no configuration", async () => {
@@ -204,6 +224,37 @@ describe("collect-routines", () => {
     await collectRoutines([], deps);
     expect(files.read).toEqual([]);
     expect(rows).toEqual([]);
+  });
+
+  it("does not follow a linked memory or routines folder", async () => {
+    for (const memory of [
+      { dir: { routines: { dir: { r1: routineDir(block(result)) } } }, link: true },
+      { dir: { routines: { dir: { r1: routineDir(block(result)) }, link: true } } },
+    ]) {
+      const { deps, rows } = setup({});
+      const files = fakeFs({ home: { dir: { ".aside": { dir: { u: { dir: { acct: { dir: { memory } } } } } } } } });
+      await collectRoutines([], { ...deps, fs: files.fs });
+      expect(files.read).toEqual([]);
+      expect(rows).toEqual([]);
+    }
+  });
+
+  it("refuses to guess between two Aside accounts", async () => {
+    const { deps, rows } = setup({});
+    const account = (text: string): Node => ({ dir: { memory: { dir: { routines: { dir: { r1: routineDir(text) } } } } } });
+    const files = fakeFs({ home: { dir: { ".aside": { dir: { u: { dir: { a: account(block(result)), b: account(block(blindReply)) } } } } } } });
+    await expect(collectRoutines([], { ...deps, fs: files.fs })).rejects.toThrow("--dir");
+    expect(files.read).toEqual([]);
+    await collectRoutines(["--dir", "/home/.aside/u/a/memory/routines"], { ...deps, fs: files.fs });
+    expect(rows).toHaveLength(1);
+  });
+
+  it("fails on a file error that is not a missing file", async () => {
+    for (const call of ["readdir", "lstat", "readFile"] as const) {
+      const { deps } = setup({ r1: routineDir(block(result)) });
+      const denied = async () => { throw Object.assign(new Error("denied"), { code: "EACCES" }); };
+      await expect(collectRoutines([], { ...deps, fs: { ...deps.fs, [call]: denied } }), call).rejects.toThrow("denied");
+    }
   });
 
   it("refuses to write without a valid workspace and database", async () => {

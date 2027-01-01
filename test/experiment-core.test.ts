@@ -66,6 +66,11 @@ describe("promotion candidate", () => {
     expect(candidate(three.map((item) => ({ ...item, items: [] })))).toBe(false);
   });
 
+  it("starts again after an undecided run on new data, even on the day of a win", () => {
+    expect(candidate([...three, run(22, ids(90), { verdict: "inconclusive" })])).toBe(false);
+    expect(candidate([...three, run(22, ids(0), { verdict: "inconclusive" })])).toBe(true);
+  });
+
   it("counts one run a day", () => {
     expect(candidate([three[0]!, three[1]!, { ...three[2]!, runDay: three[1]!.runDay }])).toBe(false);
   });
@@ -88,8 +93,10 @@ describe("promotion candidate", () => {
 
 function fakeStore(deny: string[] = []) {
   const log: string[] = [];
+  const limits: number[] = [];
   const store: BudgetStore = {
-    async reserve(provider, _day, units) {
+    async reserve(provider, _day, units, limit) {
+      limits.push(limit);
       if (deny.includes(provider)) return false;
       log.push(`reserve ${provider} ${units}`);
       return true;
@@ -98,7 +105,7 @@ function fakeStore(deny: string[] = []) {
       log.push(`adjust ${provider} ${Number(delta.toFixed(6))}`);
     },
   };
-  return { store, log };
+  return { store, log, limits };
 }
 
 describe("daily budget", () => {
@@ -120,6 +127,30 @@ describe("daily budget", () => {
     expect(result).toEqual({ status: "skipped_budget", provider: "anyapi" });
     expect(work).not.toHaveBeenCalled();
     expect(log).toEqual(["reserve neon_gateway 0.2", "adjust neon_gateway -0.2"]);
+  });
+
+  it("releases what it held when a later reservation fails", async () => {
+    const { store, log } = fakeStore();
+    const reserve = store.reserve;
+    store.reserve = async (provider, ...rest) => {
+      if (provider === "anyapi") throw new Error("database down");
+      return reserve(provider, ...rest);
+    };
+    const work = vi.fn();
+    await expect(withBudget(store, "2027-01-05", [
+      { provider: "neon_gateway", units: 0.2 },
+      { provider: "anyapi", units: 0.05 },
+    ], work, {})).rejects.toThrow("database down");
+    expect(work).not.toHaveBeenCalled();
+    expect(log).toEqual(["reserve neon_gateway 0.2", "adjust neon_gateway -0.2"]);
+  });
+
+  it("reserves against the day's limit, lowered by the environment", async () => {
+    const { store, limits } = fakeStore();
+    const charges = [{ provider: "neon_gateway" as const, units: 0.2 }];
+    await withBudget(store, "2027-01-05", charges, async () => 1, {});
+    await withBudget(store, "2027-01-05", charges, async () => 1, { VANTAGE_BUDGET_NEON_GATEWAY: "3" });
+    expect(limits).toEqual([7, 3]);
   });
 
   it("settles to what was used", async () => {
@@ -172,6 +203,17 @@ describe("treg client", () => {
     expect(headers.get("X-Treg-Route-Max-Cost")).toBe("0.01");
     expect(headers.get("Idempotency-Key")).toBe("k1");
     expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("falls back to 30 seconds for a timeout it cannot use", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    for (const timeoutMs of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, 1_000]) {
+      await createTregClient({ token: "t", fetcher: async () => ok({}), timeoutMs })({
+        endpoint: "a.b", body: {}, maxCostUsd: 0.01, idempotencyKey: "k",
+      });
+    }
+    expect(timeout.mock.calls.flat()).toEqual([30_000, 30_000, 30_000, 30_000, 1_000]);
+    timeout.mockRestore();
   });
 
   it("uses the paid route only when asked", async () => {

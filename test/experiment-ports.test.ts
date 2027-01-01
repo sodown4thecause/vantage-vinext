@@ -33,6 +33,13 @@ function treg(body: unknown) {
   return { requests, fetcher };
 }
 
+const exemplarRow = {
+  id: "e1", community: "node", threadId: "t", permalink: "https://reddit.com/t", postedAt: new Date("2026-12-01"),
+  excerpt: "x", judgment: "no_reply", why: "w", tags: ["a"], consent: { consentToStore: true, useForLearning: true },
+  policyVersion: "p", skipReason: "already-answered", targetStage: "gate", status: "saved", split: "train",
+  createdAt: new Date("2026-12-02"),
+};
+
 describe("database reads", () => {
   it("only selects, always inside the workspace", async () => {
     const { sql, queries } = fakeSql();
@@ -63,13 +70,7 @@ describe("database reads", () => {
   });
 
   it("reads exemplars with their stored vectors", async () => {
-    const row = {
-      id: "e1", community: "node", threadId: "t", permalink: "https://reddit.com/t", postedAt: new Date("2026-12-01"),
-      excerpt: "x", judgment: "no_reply", why: "w", tags: ["a"], consent: { consentToStore: true, useForLearning: true },
-      policyVersion: "p", skipReason: "already-answered", targetStage: "gate", status: "saved", split: "train",
-      createdAt: new Date("2026-12-02"),
-    };
-    const { sql } = fakeSql((text) => (text.includes("embedding") ? [{ id: "e1", embedding: "[0.5,0.25]" }] : [row]));
+    const { sql } = fakeSql((text) => (text.includes("embedding") ? [{ id: "e1", embedding: "[0.5,0.25]" }] : [exemplarRow]));
     const { views, embeddings } = await createNeonPorts({ ...base, sql, meter: meter() }).trainExemplars();
     expect(views[0]).toMatchObject({ id: "e1", split: "train", skipReason: "already-answered", source: { community: "node" } });
     expect(embeddings).toEqual({ e1: [0.5, 0.25] });
@@ -78,9 +79,27 @@ describe("database reads", () => {
   it("works before the embedding column exists", async () => {
     const { sql } = fakeSql((text) => {
       if (text.includes("embedding")) throw Object.assign(new Error("column does not exist"), { code: "42703" });
-      return [];
+      return [exemplarRow];
     });
-    expect(await createNeonPorts({ ...base, sql, meter: meter() }).trainExemplars()).toEqual({ views: [], embeddings: {} });
+    const { views, embeddings } = await createNeonPorts({ ...base, sql, meter: meter() }).trainExemplars();
+    expect(views.map((view) => view.id)).toEqual(["e1"]);
+    expect(embeddings).toEqual({});
+  });
+
+  it("leaves out examples not offered for learning, and their vectors", async () => {
+    const rows = [exemplarRow, { ...exemplarRow, id: "e2", consent: { consentToStore: true, useForLearning: false } }, { ...exemplarRow, id: "e3", why: " " }];
+    const { sql } = fakeSql((text) => (text.includes("embedding") ? rows.map(({ id }) => ({ id, embedding: "[1]" })) : rows));
+    const { views, embeddings } = await createNeonPorts({ ...base, sql, meter: meter() }).trainExemplars();
+    expect(views.map((view) => view.id)).toEqual(["e1"]);
+    expect(Object.keys(embeddings)).toEqual(["e1"]);
+  });
+
+  it("splits the collector's community-less Reddit links by thread id", async () => {
+    const ids = Array.from({ length: 40 }, (_, i) => `xyz${i}`);
+    const { sql } = fakeSql(() => ids.map((id) => ({ source: "anyapi", url: `https://www.reddit.com/comments/${id}/`, title: id, excerpt: "" })));
+    const threads = await createNeonPorts({ ...base, sql, meter: meter() }).trainThreads(40);
+    expect(threads.map((thread) => thread.text.trim())).toEqual(ids.filter((id) => splitForThread("reddit", id) === "train"));
+    expect(threads.length).toBeLessThan(40);
   });
 
   it("returns only train threads and never Hacker News", async () => {

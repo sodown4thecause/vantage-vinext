@@ -66,6 +66,9 @@ const CONFIGS = {
     baselineShare: z.number().min(0).max(1).nullable(),
   }),
 };
+/** Whether an evaluator would accept this config, for checking proposals before they are stored. */
+export const isValidConfig = (kind: NeonExperimentKind, value: unknown): boolean => CONFIGS[kind].safeParse(value).success;
+
 type Config<K extends NeonExperimentKind> = z.infer<(typeof CONFIGS)[K]>;
 
 const noData = (reason: string): EvalOutcome => ({ status: "no_data", reason });

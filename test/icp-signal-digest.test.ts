@@ -61,6 +61,8 @@ describe("icp signal digest", () => {
       expect(text).toMatch(/workspace_id = \?/);
       expect(text).not.toMatch(/\b(insert|update|delete)\b/i);
     }
+    // Every aggregate leaves fixture threads out, decisions included.
+    for (const [strings] of sql.mock.calls) expect((strings as string[]).join("?")).toContain("not t.mocked");
     expect(sql.mock.calls[0]).toEqual(expect.arrayContaining(["2027-01-04T00:00:00.000Z", "2027-01-05T00:00:00.000Z"]));
   });
 

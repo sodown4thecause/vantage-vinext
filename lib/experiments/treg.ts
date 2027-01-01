@@ -16,6 +16,8 @@ export function createTregClient(options: {
   timeoutMs?: number;
 }): TregCall {
   const fetcher = options.fetcher ?? fetch;
+  const wait = options.timeoutMs;
+  const timeoutMs = wait && wait > 0 && wait <= 600_000 ? wait : 30_000;
   return async ({ endpoint, body, maxCostUsd, idempotencyKey, paid }) => {
     if (!Number.isFinite(maxCostUsd) || maxCostUsd <= 0) throw new Error("treg call needs a positive cost cap");
     const response = await fetcher(`https://treg.to/call/${endpoint}${paid ? "" : ":free"}`, {
@@ -28,7 +30,7 @@ export function createTregClient(options: {
         "Idempotency-Key": idempotencyKey,
       },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(options.timeoutMs ?? 30_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     // Status only: a provider body can echo credentials or personal data.
     if (!response.ok) throw new Error(`treg call failed (${response.status})`);

@@ -6,5 +6,5 @@ it("every documented result block is accepted", () => {
   const found = extractRoutineResults(readFileSync("docs/aside-routines.md", "utf8"));
   expect(found.every((f) => f.ok)).toBe(true);
   expect(found.map((f) => f.ok && f.value.routine).sort()).toEqual([...ROUTINE_SLUGS].sort());
-  for (const f of found) if (f.ok) expect(Object.keys(f.value.counts)).toEqual([...ROUTINE_COUNTS[f.value.routine]]);
+  for (const f of found) if (f.ok) expect(Object.keys(f.value.counts).sort()).toEqual([...ROUTINE_COUNTS[f.value.routine]].sort());
 });

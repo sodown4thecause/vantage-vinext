@@ -8,6 +8,9 @@ import {
 } from "@/lib/seo/gsc-opportunities";
 import { scheduled } from "./schedule";
 
+/** Search Console takes up to three days to finish a day's numbers. */
+const DATA_LAG_DAYS = 3;
+
 /**
  * Weekly Search Console rules. Each workspace only ever sees rows from the site
  * it connected. The report has counts only: no queries, pages, sites or ids.
@@ -64,7 +67,8 @@ async function runSite(sql: NeonQueryFunction<false, false>, workspace: string, 
     select day_start::text as "start", day_end::text as "end"
       from gsc_query_snapshots
      where workspace_id = ${workspace}::uuid and site_url = ${site}
-     order by day_end desc, day_start asc
+       and day_end <= ${day}::date - ${DATA_LAG_DAYS}::int
+     order by day_end desc, day_start desc
      limit 1
   `;
   if (!latest) return { thin: false, inserted: [] as { rule: GscRule }[] };

@@ -27,6 +27,7 @@ it("leaves the SDK defaults alone for existing callers", async () => {
   await decideChoiceDetailed({ state: {}, question, call: { suppressLog: true } });
   for (const call of [mocks.generateText.mock.calls[0]![0], mocks.decide.mock.calls[0]![0]]) {
     expect(call).not.toHaveProperty("maxRetries");
+    expect(call).not.toHaveProperty("maxOutputTokens");
     expect(call).not.toHaveProperty("abortSignal");
   }
 });

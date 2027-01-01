@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const script = join(root, "scripts/opencode/run.mjs");
@@ -14,6 +14,7 @@ writeFileSync(
   fake,
   `import { writeFileSync } from "node:fs";
 writeFileSync(process.env.FAKE_OUT, JSON.stringify({ argv: process.argv.slice(2), testDb: process.env.TEST_DATABASE_URL, pwd: process.env.PWD ?? null }));
+if (process.env.FAKE_EDIT) writeFileSync(process.env.FAKE_EDIT, "stray");
 if (process.env.FAKE_HANG) setInterval(() => {}, 1000);
 else process.exit(Number(process.env.FAKE_EXIT ?? 0));
 `,
@@ -53,10 +54,13 @@ describe("scripts/opencode/run.mjs", () => {
     expect(run(["plan-diff", "--model", "google/x"]).status).toBe(0);
     expect(call().argv).toContain("google/x");
     expect(run(["plan-diff", "--model"]).status).toBe(2);
+    expect(run(["plan-diff", "--model", "--dry-run"]).status).toBe(2);
+    expect(existsSync(seen)).toBe(false);
   });
 
   it("dry run prints the command and prompt and starts nothing", () => {
-    const result = run(["experiment-review", "2027-01-02", "--dry-run"]);
+    // PATH is empty too: a preview must not need OpenCode installed.
+    const result = run(["experiment-review", "2027-01-02", "--dry-run"], { OPENCODE_BIN: "", PATH: "", Path: "" });
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("experiment-reviewer");
     expect(result.stdout).toContain("2027-01-02");
@@ -66,6 +70,22 @@ describe("scripts/opencode/run.mjs", () => {
 
   it("passes the exit code through", () => {
     expect(run(["plan-diff"], { FAKE_EXIT: "7" }).status).toBe(7);
+  });
+
+  it("reports a refresh that changed a file it was not given", () => {
+    const stray = join(root, "docs/research/zz-stray-test.md");
+    try {
+      const result = run(["research-refresh", "docs/research/pricing.md"], { FAKE_EDIT: stray });
+      expect(result.status).toBe(3);
+      expect(result.stderr).toContain("zz-stray-test.md");
+    } finally {
+      rmSync(stray, { force: true });
+    }
+    expect(run(["research-refresh", "docs/research/pricing.md"]).status).toBe(0);
+  });
+
+  it.each(["-5", "Infinity", "99999999999"])("ignores an unusable timeout of %s", (value) => {
+    expect(run(["plan-diff"], { OPENCODE_TIMEOUT_MS: value }).status).toBe(0);
   });
 
   it("fails when opencode runs past the timeout", () => {
@@ -104,6 +124,23 @@ const agents = {
 } as Record<string, { writes?: string; shell: string[] }>;
 
 describe(".opencode", () => {
+  it("gives defect tests no database, so they cannot apply migrations", async () => {
+    const { default: setup } = await import("./global-setup");
+    const { argv } = process;
+    vi.stubEnv("TEST_DATABASE_URL", "postgres://fake.invalid/test");
+    vi.stubEnv("DATABASE_URL", "postgres://fake.invalid/test");
+    try {
+      for (const file of ["test/defects/x.test.ts", "test\\defects\\x.test.ts"]) {
+        process.argv = ["node", "vitest", "run", file];
+        await setup();
+        expect([process.env.TEST_DATABASE_URL, process.env.DATABASE_URL]).toEqual(["", ""]);
+      }
+    } finally {
+      process.argv = argv;
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("every command names an existing agent", () => {
     for (const command of ["research-refresh", "experiment-review", "plan-diff", "defect-hunt"]) {
       const agent = /^agent: (\S+)$/m.exec(frontmatter(`.opencode/commands/${command}.md`))?.[1];

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import reportJob from "../functions/experimentreport";
 import ingest from "../functions/routineingest";
-import { payloadSha256 } from "../lib/experiments/routine-results";
+import { payloadSha256, ROUTINE_COUNTS } from "../lib/experiments/routine-results";
 
 const sql = vi.hoisted(() => vi.fn());
 vi.mock("@neondatabase/serverless", () => ({ neon: () => sql }));
@@ -31,13 +31,14 @@ const payload = {
   baseline: 0.2,
   variant: 0.5,
   criticalRegressions: 0,
-  counts: { shown: 12 },
+  counts: { ...Object.fromEntries(ROUTINE_COUNTS["problem-radar"].map((name) => [name, 0])), shown: 12 },
   evidenceUrls: ["https://example.invalid/private-evidence"],
   note: "PRIVATE-NOTE",
 };
 const experiment = {
   id: "11111111-1111-4111-8111-111111111111",
   slug: "aside-problem-radar",
+  status: "active",
   rule: { direction: "higher", minN: 30, minDelta: 0.1 },
 };
 
@@ -108,6 +109,12 @@ describe("routine-ingest", () => {
     }
   });
 
+  it.each(["paused", "concluded"])("records nothing for a %s experiment", async (status) => {
+    inbox([payload], [{ ...experiment, status }]);
+    expect(await run()).toMatchObject({ ingested: 0, rejected: { inactive_experiment: 1 } });
+    expect(inserted()).toEqual([]);
+  });
+
   it.each(["no_data", "failed"])("keeps a %s run without a verdict", async (status) => {
     inbox([{ ...payload, status }]);
     await run();
@@ -117,10 +124,12 @@ describe("routine-ingest", () => {
     expect(values).not.toContain(0.5);
   });
 
+  const blindCounts = Object.fromEntries(ROUTINE_COUNTS["blind-reply"].map((key) => [key, 5]));
+
   it("rejects with a reason code and writes no result", async () => {
     inbox([
       { ...payload, verdict: "win" },
-      { ...payload, routine: "blind-reply", counts: {}, candidate: "2026-12-28" },
+      { ...payload, routine: "blind-reply", counts: blindCounts, candidate: "2026-12-28" },
       { ...payload, runAt: "2026-12-30T14:00:00Z" },
       { ...payload, runAt: "2026-12-15T00:00:00Z" },
     ]);
@@ -143,11 +152,11 @@ describe("routine-ingest", () => {
 
   it("keeps the candidate a routine tested and clears notes and links once a row is handled", async () => {
     inbox(
-      [{ ...payload, routine: "blind-reply", counts: { pairs: 5 }, candidate: "2026-12-28" }, { ...payload, extra: 1 }],
+      [{ ...payload, routine: "blind-reply", counts: blindCounts, candidate: "2026-12-28" }, { ...payload, extra: 1 }],
       [{ ...experiment, slug: "aside-blind-reply" }],
     );
     await run();
-    expect(inserted()[0]!.values).toContain(JSON.stringify({ pairs: 5, candidate: "2026-12-28" }));
+    expect(inserted()[0]!.values).toContain(JSON.stringify({ ...blindCounts, candidate: "2026-12-28" }));
     const updates = calls().filter((call) => /update routine_inbox/i.test(call.text));
     expect(updates).toHaveLength(2);
     for (const { text } of updates) expect(text).toMatch(/payload = '\{\}'::jsonb/);

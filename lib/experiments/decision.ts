@@ -60,9 +60,11 @@ export function promotionCandidate(history: readonly PromotionRun[], minN: numbe
       continue;
     }
     // Too small to decide anything, so its data can still count later.
-    if (!run.verdict || run.n < minN || !run.items?.length || run.runDay === lastDay) continue;
+    if (!run.verdict || run.n < minN || !run.items?.length) continue;
     const fresh = run.items.filter((item) => !seen.has(item)).length;
     if (fresh < run.items.length * NEW_ITEMS) continue;
+    // One win a day counts; an undecided run on new data still starts the count again.
+    if (run.verdict === "win" && run.runDay === lastDay) continue;
     for (const item of run.items) seen.add(item);
     lastDay = run.runDay;
     wins = run.verdict === "win" ? wins + 1 : 0;
