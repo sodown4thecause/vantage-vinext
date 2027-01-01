@@ -89,7 +89,12 @@ export function logChatStepError(event: ChatStepErrorEventLike = {}): void {
 /** Logs a failed chat request: the error's name and database code only, never its text. */
 export function logChatRequestError(error: unknown): void {
   const { errorName } = chatStepErrorMetadata({ error });
-  const code = (error as { cause?: { code?: unknown } } | null)?.cause?.code ?? (error as { code?: unknown } | null)?.code;
+  let code: unknown;
+  try {
+    code = (error as { cause?: { code?: unknown } } | null)?.cause?.code ?? (error as { code?: unknown } | null)?.code;
+  } catch {
+    // An error that cannot be read must not replace the 500 response.
+  }
   console.error("[chat] request failed", { service: CHAT_SERVICE_TAG, errorName, code: safeLabel(code, "none") });
 }
 

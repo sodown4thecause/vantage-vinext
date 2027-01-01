@@ -10,6 +10,7 @@ vi.mock("@ai-sdk/react", async (original) => {
 });
 
 import { WorkspaceChat } from "@/components/workspace-chat";
+import { logChatRequestError } from "@/lib/chat/stream-reliability";
 import { handleChatRequest } from "@/lib/chat/service";
 import { DEV_WORKSPACE_ID } from "@/lib/workspace/access";
 
@@ -31,4 +32,10 @@ it("logs why a chat request failed without the message or the error text", async
   expect(response.status).toBe(500);
   expect(log).toHaveBeenCalledWith("[chat] request failed", { service: "workspace-chat", errorName: "TypeError", code: "22P02" });
   expect(JSON.stringify(log.mock.calls)).not.toContain("SECRET");
+});
+
+it("still logs when the error cannot be read", () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  logChatRequestError({ name: "Odd", get cause() { throw new Error("SECRET"); } });
+  expect(log).toHaveBeenCalledWith("[chat] request failed", { service: "workspace-chat", errorName: "Odd", code: "none" });
 });
