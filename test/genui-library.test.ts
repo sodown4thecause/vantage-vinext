@@ -42,6 +42,7 @@ describe("catalog and registry", () => {
     for (const name of names) expect(prompt).toContain(`- ${name}: {`);
     expect(prompt).toContain("```spec");
     expect(prompt).not.toMatch(/\$state|setState|repeat|ApprovalCard|sample data|openui/i);
+    expect(prompt).not.toMatch(/"value":\d/);
     expect(names).not.toContain("ApprovalCard");
     expect(prompt.length).toBeLessThan(6000);
   });
@@ -106,6 +107,7 @@ describe("components", () => {
     const row = draw(program({ row: el("StatRow", {}, Object.keys(stats)), ...stats }));
     expect(row).toContain("label5.");
     expect(row).not.toContain("label6.");
+    expect(row).toContain(PARTIAL);
   });
 });
 
@@ -144,7 +146,9 @@ describe("malicious specs", () => {
     expect(html).toContain(PARTIAL);
     expect(html).not.toMatch(/Approve spend|45% raw|<button/);
     for (const type of ["Nope", "constructor", "toString"]) expect(draw(program({ root: el(type) })), type).toContain(FAILED);
-    draw('{"op":"add","path":"/elements/__proto__","value":{"type":"Text","props":{"text":"x"}}}');
+    const proto = '{"op":"add","path":"/root","value":"__proto__"}\n{"op":"add","path":"/elements/__proto__","value":{"type":"Text","props":{"text":"x"}}}';
+    expect(analyzeVisual(proto).spec).not.toBeNull();
+    expect(() => draw(proto)).not.toThrow();
     expect(({} as Record<string, unknown>).type).toBeUndefined();
   });
 
@@ -165,6 +169,12 @@ describe("malicious specs", () => {
     }));
     expect(html).toContain("Good");
     expect(html).not.toContain("stray");
+  });
+
+  it("says so when a component that takes no children is given some", () => {
+    const html = draw(program({ root: el("Stack", {}, ["t"]), t: el("Text", { text: "kept" }, ["lost"]), lost: el("Text", { text: "gone" }) }));
+    expect(html).toContain("kept");
+    expect(html).toContain(PARTIAL);
   });
 
   it("never links a javascript: URL", () => {

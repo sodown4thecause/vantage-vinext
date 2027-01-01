@@ -46,8 +46,10 @@ describe("checkout", () => {
   it("does not follow redirects or wait for ever", async () => {
     const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ url: "https://sandbox.polar.sh/c", amount: 1900, currency: "usd" }));
     vi.stubGlobal("fetch", fetchMock);
+    const timeout = vi.spyOn(AbortSignal, "timeout");
     await createPolarCheckout({ productId: MONTHLY, externalCustomerId: WORKSPACE, successUrl: "https://a.example", returnUrl: "https://a.example" } as never, env);
-    expect(fetchMock.mock.calls[0]![1]).toMatchObject({ redirect: "manual", signal: expect.any(AbortSignal) });
+    expect(fetchMock.mock.calls[0]![1]).toMatchObject({ redirect: "manual", signal: timeout.mock.results[0]!.value });
+    expect(timeout).toHaveBeenCalledWith(15_000);
   });
 
   it("matches a product id whatever its letter case", () => {
@@ -56,7 +58,7 @@ describe("checkout", () => {
 });
 
 describe("usage on Postgres", () => {
-  // The database lane cannot run this until migration 0010 is applied.
+  // test/usage-neon-store.test.ts runs the statement for real; this catches it without a database.
   it("names the requested columns on the CTE, because Postgres refuses an alias after VALUES there", async () => {
     await neonUsageStore.consume(WORKSPACE, [{ key: "scored_leads_per_day", units: 1 }], DEFAULT_LIMITS.free, new Date("2027-01-01T12:00:00Z"));
     expect(queries[0]).toMatch(/with req\(period, scored_leads, deep_searches, seo_credits, seo_questions\) as \(values \(/);

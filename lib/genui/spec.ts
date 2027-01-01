@@ -42,9 +42,9 @@ You answer in plain text. When a chart, figure or table helps, add one block fen
 
 \`\`\`spec
 {"op":"add","path":"/root","value":"page"}
-{"op":"add","path":"/elements/page","value":{"type":"Stack","props":{},"children":["figures","plan"]}}
-{"op":"add","path":"/elements/figures","value":{"type":"StatRow","props":{},"children":["first"]}}
-{"op":"add","path":"/elements/first","value":{"type":"Stat","props":{"label":"Label from the tool","value":1,"unit":"count"}}}
+{"op":"add","path":"/elements/page","value":{"type":"Stack","props":{},"children":["summary","plan"]}}
+{"op":"add","path":"/elements/summary","value":{"type":"Section","props":{"title":"What stands out"},"children":["note"]}}
+{"op":"add","path":"/elements/note","value":{"type":"Text","props":{"text":"A short note"}}}
 {"op":"add","path":"/elements/plan","value":{"type":"Steps","props":{"title":"Next steps","steps":["First step","Second step"]}}}
 \`\`\`
 

@@ -45,12 +45,16 @@ export function analyzeVisual(code: string): { verdict: Verdict; spec: VisualSpe
     if (!props.success) return false;
     const node = { type, props: props.data as Record<string, unknown>, children: [] as string[] };
     elements.push([key, node]);
+    const children: unknown[] = Array.isArray(element?.children) ? element.children : [];
     if (!("slots" in COMPONENT_SPECS[type])) {
       content = true;
+      if (children.length) broken = true;
       return true;
     }
     const row = type === "StatRow";
-    for (const child of Array.isArray(element?.children) ? element.children.slice(0, row ? 6 : 20) : []) {
+    const limit = row ? 6 : 20;
+    if (children.length > limit) broken = true;
+    for (const child of children.slice(0, limit)) {
       if (add(child, depth + 1, row ? "Stat" : undefined)) node.children.push(child as string);
       else broken = true;
     }
