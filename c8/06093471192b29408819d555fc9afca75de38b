@@ -1,0 +1,55 @@
+README.md
+  s_e4f1252c39f0e9::t_611d275bede466 1,3,5,7,9-34,38-48,50,52,54,56-60
+skills/vantage/SKILL.md
+  s_e4f1252c39f0e9::t_611d275bede466 51-52
+test/genui-chat.test.ts
+  s_e4f1252c39f0e9::t_611d275bede466 19-20,36,38,43,45,48,52-53
+components/genui/visual.tsx
+  s_e4f1252c39f0e9::t_611d275bede466 3,6-7,11,13-14,17-20
+lib/genui/library.tsx
+  s_e4f1252c39f0e9::t_611d275bede466 3-4,8,10-26
+lib/genui/spec.ts
+  s_e4f1252c39f0e9::t_611d275bede466 4-5,7-8,11-12,15-16,19-22,32,37,41,43-49,51,53-64,66-67
+test/questions-tools.test.ts
+  s_e4f1252c39f0e9::t_611d275bede466 67
+test/agent-auth-page.test.ts
+  s_e4f1252c39f0e9::t_611d275bede466 130-131
+test/genui-library.test.ts
+  s_e4f1252c39f0e9::t_611d275bede466 8-9,11,20-29,31-34,36-37,40,42-51,57-74,80,84-85,89,91-93,100-108,112-130,132-134,137-142,144,146-167,171-172,177-187,190,193-196,207-209,211-212,214-217,223-228,233-234,238-240
+app/device/capabilities/shared.ts
+  s_e4f1252c39f0e9::t_611d275bede466 1-16,28
+lib/genui/analyze.ts
+  s_e4f1252c39f0e9::t_611d275bede466 1-3,5,7,9-10,12-19,21-31,33-60
+lib/genui/segments.ts
+  s_e4f1252c39f0e9::t_611d275bede466 1,4-5,29
+test/billing-checkout-safety.test.ts
+  s_e4f1252c39f0e9::t_611d275bede466 1-65
+lib/billing/routes.ts
+  s_e4f1252c39f0e9::t_611d275bede466 91
+docs/onboarding-workspace.md
+  s_e4f1252c39f0e9::t_611d275bede466 10-12
+app/device/capabilities/page.tsx
+  s_e4f1252c39f0e9::t_611d275bede466 13,75
+lib/billing/neon-usage.ts
+  s_e4f1252c39f0e9::t_611d275bede466 102
+lib/billing/plans.ts
+  s_e4f1252c39f0e9::t_611d275bede466 172
+lib/billing/polar.ts
+  s_e4f1252c39f0e9::t_611d275bede466 23-24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c806093471192b29408819d555fc9afca75de38b",
+  "prompts": {},
+  "sessions": {
+    "s_e4f1252c39f0e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1878952-cc52-4320-be45-99b94399a5d2",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}
