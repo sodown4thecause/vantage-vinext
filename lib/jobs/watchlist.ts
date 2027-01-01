@@ -1,4 +1,4 @@
-import { queryTerms } from "@/lib/collectors/relevance";
+import { plainQuery, queryTerms } from "@/lib/collectors/relevance";
 import { eq } from "drizzle-orm";
 
 import type { ScanSource } from "@/lib/agents/types";
@@ -42,7 +42,10 @@ export const FIXTURE_COLLECTOR = "fixture-watchlist";
  */
 export const PAID_COLLECTORS = ["firecrawl-forum-sweep", "x", "reddit", "crawl4ai"] as const;
 /** Live sources the Client Zero workspace may run, behind the daily cap (`lib/jobs/spend-cap.ts`). */
-export const CAPPED_COLLECTORS = ["reddit", "x"] as const;
+export const CAPPED_COLLECTORS = ["reddit", "x", "firecrawl-forum-sweep"] as const;
+
+/** Forum search for live scans: HN, Stack Overflow, GitHub and dev.to, plus LinkedIn. */
+const LIVE_FORUM_PACKAGES = ["dev-forums", "linkedin-posts"];
 
 export function isClientZero(workspaceId: string | undefined, env: AdapterEnv): boolean {
   return Boolean(workspaceId) && env.CLIENT_ZERO_WORKSPACE_ID?.trim() === workspaceId;
@@ -51,12 +54,17 @@ export function isClientZero(workspaceId: string | undefined, env: AdapterEnv): 
 function liveSources(topics: string[], env: AdapterEnv): ScanSource[] {
   const has = (...keys: string[]) => keys.some(key => env[key]?.trim());
   return [
-    ...(has("ANYAPI_API_KEY", "FIRECRAWL_API_KEY")
-      // "snippet": page enrichment is not metered yet, so live scans skip it.
+    ...(has("TREG_TOKEN", "FIRECRAWL_API_KEY")
+      // "snippet": the providers' own search already returns the post, and extra page reads are not metered.
       ? [{ collector: "reddit", sourceId: "reddit", config: { queries: topics, limit: MAX_QUEUE_ITEMS, lookbackHours: LIVE_WINDOW_HOURS, content: "snippet", unmetered: false, openings: true } }]
       : []),
-    ...(has("ANYAPI_API_KEY", "FIRECRAWL_API_KEY")
+    ...(has("TREG_TOKEN", "ANYAPI_API_KEY", "FIRECRAWL_API_KEY")
       ? topics.map((query, index) => ({ collector: "x", sourceId: `x-${index + 1}`, config: { query, limit: MAX_QUEUE_ITEMS, openings: true } }))
+      : []),
+    // Last, so Reddit and X get the daily cap first. Search results only; the
+    // credit price is required because every call is reserved against the cap.
+    ...(has("TREG_TOKEN", "FIRECRAWL_API_KEY") && Number(env.FIRECRAWL_CREDIT_USD) > 0 && Number.isFinite(Number(env.FIRECRAWL_CREDIT_USD))
+      ? [{ collector: "firecrawl-forum-sweep", sourceId: "forums", config: { queries: topics.map(query => plainQuery(query) || query), packages: LIVE_FORUM_PACKAGES, limit: 10, lookbackHours: LIVE_WINDOW_HOURS } }]
       : []),
   ];
 }

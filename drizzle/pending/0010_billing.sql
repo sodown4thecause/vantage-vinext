@@ -14,6 +14,7 @@ CREATE TABLE "billing_subscriptions" (
 	"cancel_at_period_end" boolean DEFAULT false NOT NULL,
 	"current_period_end" timestamp with time zone,
 	"ended_at" timestamp with time zone,
+	"trial_end" timestamp with time zone,
 	"polar_modified_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL

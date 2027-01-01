@@ -3,7 +3,7 @@ import { createNeonBudgetStore } from "@/lib/experiments/budget-store";
 import { withBudget } from "@/lib/experiments/budget";
 import { WATCH_URLS } from "@/lib/experiments/competitors";
 import { diffLines, readPage, sha256 } from "@/lib/experiments/page-diff";
-import { createTregClient, type TregCall } from "@/lib/experiments/treg";
+import { createTregClient, INTERNAL_CUSTOMER, type TregCall } from "@/lib/treg/client";
 import type { BudgetStore } from "@/lib/experiments/types";
 import { scheduled } from "./schedule";
 
@@ -73,6 +73,8 @@ async function fetchPage(treg: TregCall, store: BudgetStore, day: string, page: 
           endpoint,
           body: body(page),
           maxCostUsd: 0.001,
+          customer: INTERNAL_CUSTOMER,
+          feature: "competitor_watch",
           idempotencyKey: `competitor-watch:${day}:${sha256(page).slice(0, 16)}:${endpoint}`,
         });
         return readPage(data);

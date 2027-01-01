@@ -8,6 +8,7 @@ One line per session. Amounts are what a provider reported unless marked "estima
 |---|---|
 | Firecrawl | 8,000 credits for Phase 1, then 500 a day |
 | treg free requests | 10,500 a month (338 a day) |
+| treg paid calls (Exa, Crawl4AI) | $1 a day (a starting value, not set by Liam) |
 | DataForSEO | $2 a day |
 | AnyAPI | $0.60 a day |
 | Neon AI Gateway | $7 a day |
@@ -48,3 +49,8 @@ The loop uses a small part of the budget on purpose. Founder labels are what's s
 ## Log
 
 - 2026-12-30 | all of docs/research | 597 credits | first evidence pass
+- 2026-12-31 | OpenUI and Agent Auth pages | 2 credits | read before choosing them; the new features made no paid calls
+- 2026-12-31 | choosing Reddit and search sources | $0.007 on Exa through treg, 6 free Crawl4AI pages, 2 Firecrawl credits | see [search-sources.md](../search-sources.md)
+- 2026-12-31 | treg and Polar guides for usage billing | about 3 Firecrawl credits | read before building [usage-billing.md](../usage-billing.md)
+- 2026-12-31 | checking every provider through treg, setup and our own code | $0.0525 DataForSEO (one ChatGPT and one Gemini answer), $0.007 Exa, $0.0004 AnyAPI, 4 Firecrawl credits, 1 Crawl4AI page | on our own keys; see [usage-billing.md](../usage-billing.md)
+- 2026-12-31 | Exa against Firecrawl, 12 searches each | $0.084 Exa, 24 Firecrawl credits | results in [search-sources.md](../search-sources.md)

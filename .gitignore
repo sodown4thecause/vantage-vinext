@@ -28,3 +28,4 @@ test-results/
 .promptfoo/
 eval/offline/.results/
 .neon
+.dev.vars*

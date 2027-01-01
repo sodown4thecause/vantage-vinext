@@ -25,6 +25,8 @@ Times are for the day after UTC midnight, which is 10:00 AEST.
 | `gscopportunities` | Monday 00:45 | 10:45 | Page ideas from each workspace's own Search Console data |
 | `experimentreport` | 00:50 | 10:50 | Yesterday's report: what ran, won, could be promoted, and cost |
 | `competitorwatch` | Monday 01:15 | 11:15 | Notes changes on competitor pricing and changelog pages |
+| `tregusage` | 03:10 | 13:10 | Checks each customer's paid calls against treg, and sends them to Polar when billing is on. Its own switch: [usage-billing.md](usage-billing.md) |
+| `expertguidance` | 02:20 | 12:20 | Researches three advice topics: Exa finds pages (Firecrawl if it fails), Firecrawl reads them. Its own switch: [expert-guidance.md](expert-guidance.md) |
 
 The experiment runner never runs the same slot twice. If Neon delivers `competitorwatch` again, it can check the pages again, inside the same daily limit, but it stores a change once. The Cloudflare Worker is still the only thing that starts scans.
 
@@ -60,7 +62,7 @@ Don't adopt a result from `exemplar-jaccard-vs-embedding` as it stands: the embe
 
 Use the staging branch. Never point staging at production data.
 
-1. **Rehearse the migrations on a throwaway Neon branch.** In order: `0014`, `0015`, `0016`, `0017`, `0019`, `0020` in `drizzle/pending/`. `0010` is billing and isn't needed. `0018` belongs to the separate Search Console branch. Then apply them to staging.
+1. **Rehearse the migrations on a throwaway Neon branch.** In order: `0014`, `0015`, `0016`, `0017`, `0019`, `0020` in `drizzle/pending/`. `0010` is billing and isn't needed. `0018` (Search Console connections) is in `drizzle/` and applies with the normal migrations. `0021` to `0023` are for expert guidance, onboarding and Agent Auth. Then apply them to staging.
 2. **Create a private env file** that git ignores, such as `.env.staging.local`, with:
    - `CLIENT_ZERO_WORKSPACE_ID`: the workspace UUID
    - `DATABASE_URL`: the staging branch, for the scripts below
@@ -134,7 +136,7 @@ Four commands in `.opencode/commands/`, each bound to a restricted agent in `.op
 
 | Command | Argument | May change | Shell |
 | --- | --- | --- | --- |
-| `research-refresh` | one file in `docs/research/` | that file and `docs/research/budget.md` (the agent can write anywhere in `docs/research/`); up to 50 Firecrawl credits | none |
+| `research-refresh` | one file in `docs/research/` | that file and `docs/research/budget.md` (the agent can write anywhere in `docs/research/`); up to 50 Firecrawl credits and 20 Exa searches ($0.14). Needs Exa's MCP server in OpenCode; without it, Firecrawl searches. treg's MCP is not allowed here, because its `call` tool can also post | none |
 | `experiment-review` | `YYYY-MM-DD`, default yesterday | `notes/experiment-review-<day>.md`, `notes/experiments-<day>.json` | the report script only |
 | `plan-diff` | none | nothing | none |
 | `defect-hunt` | a path or area | `test/defects/*.test.ts` | None |

@@ -190,14 +190,17 @@ Nothing below is created yet. This is the exact set a first `vantage-vinext-stag
 - `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `AUTH_SECRET`, `AUTH_EMAIL_FROM` — secret/var.
 - `NEXT_PUBLIC_APP_URL` — var (build-time).
 - `RESEND_API_KEY` — secret (sign-in OTP; must be set before any production sign-in).
-- `FIRECRAWL_API_KEY`, `FIRECRAWL_CREDIT_USD`, `ANYAPI_API_KEY`, `TINYFISH_API_KEY` — secrets/vars for collection.
+- `FIRECRAWL_API_KEY`, `FIRECRAWL_CREDIT_USD`, `ANYAPI_API_KEY` (X only), `TREG_TOKEN` (all five search providers; the other keys are then not needed), `TINYFISH_API_KEY` — secrets/vars for collection.
 - `POSTHOG_PROJECT_TOKEN` — secret; analytics is a no-op until it is set (no client is built). `POSTHOG_HOST` — var, defaults to `https://us.i.posthog.com`.
 - `ENABLE_PUBLIC_PING` — var, **must stay unset/false** outside test/staging (fail-closed 404).
 - `VANTAGE_BACKEND` (`memory` only for tests; unset in staging → fail-closed until Neon is wired).
+- `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` — Google Cloud OAuth web client for Search Console connect (secrets; not set on staging/production yet).
+- `GSC_TOKEN_ENCRYPTION_KEY` — base64 32-byte AES-256-GCM key encrypting stored Google refresh tokens at rest (secret; not set on staging/production yet). Rotating it requires reconnecting Search Console.
+- `GSC_OAUTH_REDIRECT_URI` — optional var overriding the callback URL derived from the request origin.
 
 **Neon**
 - Project + branch; `DATABASE_URL` above; `pgvector` extension enabled for `embedding vector(768)`.
-- Migrations `0000_init`, `0001_workspace_member_unique`, `0002_scan_runs` applied to the branch.
+- Migrations through `0013_learning_one_promoted` applied to the branch; `0018_google_search_console_connections` adds `google_search_console_connections` keyed by `(workspace_id, user_id)` (see `docs/google-search-console.md`).
 
 **Still needed for a *complete* parity deploy (not in `cloudflare.config.ts` yet)**
 - Workers AI `AI` binding (embeddings + rerank) — code reads `env.AI` but the binding is undeclared.

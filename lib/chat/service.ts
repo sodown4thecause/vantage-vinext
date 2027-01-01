@@ -12,9 +12,11 @@ import {
 import { z } from "zod";
 import { neonChatModel } from "@/lib/ai/neon-gateway";
 import type { SeoRouterDeps } from "@/lib/dataforseo/router";
+import { getOnboarding } from "@/lib/onboarding/store";
 import { authorizeWorkspace } from "@/lib/workspace/access";
+import type { AiCheckDeps } from "./ai-check";
 import type { SeoApprovalDeps } from "./approval";
-import { getApprovalStore, type ApprovalStore } from "./approval-store";
+import { approvalKind, getApprovalStore, type ApprovalStore } from "./approval-store";
 import { compactModelMessages } from "./compaction";
 import {
   collectToolApprovalResponses,
@@ -84,6 +86,8 @@ export type HandleChatRequestDeps = {
   retrieve?: RetrieveWorkspaceKnowledge;
   routerDeps?: SeoRouterDeps;
   approvalDeps?: SeoApprovalDeps;
+  aiCheckDeps?: AiCheckDeps;
+  getOnboarding?: typeof getOnboarding;
   stream?: ChatStream;
 };
 
@@ -184,7 +188,11 @@ export async function handleChatRequest(
       deps.approvalStore ??
       deps.approvalDeps?.approvalStore ??
       getApprovalStore();
-    const profile = await profileStore.get(workspace);
+    const [profile, onboarding] = await Promise.all([
+      profileStore.get(workspace),
+      // Holds the off-limits list, so a failed read must stop the chat.
+      (deps.getOnboarding ?? getOnboarding)(workspace),
+    ]);
     const postedMessages = messages as UIMessage[];
     const storedMessages = await messageStore.list(
       workspace,
@@ -252,7 +260,9 @@ export async function handleChatRequest(
       profileStore,
       approvalStore,
       retrieve: deps.retrieve,
+      profileConfirmed: Boolean(onboarding?.answers.confirmed),
       seoDeps: { ...approvalDeps, approvalStore, profileStore },
+      aiCheckDeps: deps.aiCheckDeps,
     });
     const toolApproval = createChatToolApproval({
       tools,
@@ -260,6 +270,7 @@ export async function handleChatRequest(
       profileStore,
       approvalStore,
       routerDeps: deps.routerDeps,
+      aiCheckDeps: deps.aiCheckDeps,
     });
     const toolsContext: Record<string, ChatToolContext> = Object.fromEntries(
       Object.keys(tools).map((name) => [name, toolContext]),
@@ -267,7 +278,9 @@ export async function handleChatRequest(
     const system = buildChatSystemPrompt({
       lane,
       profile,
+      offLimits: onboarding?.answers.offLimits,
       hasPendingApproval: pending !== null && !pendingAnswered,
+      ...(pending ? { pendingApprovalKind: approvalKind(pending.input) } : {}),
     });
     await persistUserMessageOnce();
     const stream = deps.stream ?? defaultChatStream(messageStore);

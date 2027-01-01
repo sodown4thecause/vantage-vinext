@@ -1,6 +1,6 @@
 ---
 name: vantage
-description: Work inside a Vantage workspace from a coding agent — read the product context, search the workspace's cited evidence, list saved artifacts, and draft grounded replies as text. Use when the user asks you to find evidence for a claim, research a prospect, or draft an outreach reply in their Vantage workspace. Vantage never posts, sends, votes, or spends; a human ships every step.
+description: Work inside a Vantage workspace from a coding agent — read the product context, search the workspace's cited evidence, list saved artifacts, read Google Search Console properties and performance, and draft grounded replies as text. Use when the user asks you to find evidence for a claim, research a prospect, review Search Console performance, or draft an outreach reply in their Vantage workspace. Vantage never posts, sends, votes, or spends; a human ships every step.
 ---
 
 # Vantage
@@ -48,6 +48,8 @@ rotated-away token revokes the whole grant. Respect `429` and `Retry-After`.
 | `list_saved_artifacts` | `vantage.read` | Saved drafts and analyses across the four lanes, newest first, metadata only. |
 | `search_evidence` | `vantage.read` | Hybrid lexical + vector search over the workspace's evidence, reranked, with citations — or an explicit refusal. |
 | `draft_reply` | `vantage.draft` | A grounded reply as text plus citations. Nothing is saved, sent or posted. |
+| `list_gsc_properties` | `vantage.read` | Google Search Console properties available to the workspace's connected Google account and the selected property. |
+| `gsc_performance` | `vantage.read` | Search Console clicks, impressions, CTR and average position for a property and date range, grouped by dimensions. |
 
 Every query is scoped to the token's workspace. No tool takes a workspace id,
 and one workspace's data never appears in another's responses.

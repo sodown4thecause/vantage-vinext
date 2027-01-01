@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import type { ReactNode } from "react";
 import { z } from "zod";
 
 import { WorkspaceAccessDenied } from "@/components/workspace-access-denied";
@@ -8,6 +9,7 @@ import { ANALYTICS_EVENTS, pageVisitedProperties } from "@/lib/analytics/events"
 import { storedMessagesToUIMessages } from "@/lib/chat/messages";
 import { getMessageStore } from "@/lib/chat/message-store";
 import { requestAnalytics } from "@/lib/analytics/posthog";
+import { loadSuggestedPrompts } from "@/lib/prompts/load";
 import { authorizeWorkspace } from "@/lib/workspace/access";
 import { WORKSPACE_LANES, type SavedArtifactLane } from "@/lib/workspace/lanes";
 import { workspaceIdParam } from "@/lib/workspace/query";
@@ -18,9 +20,12 @@ export type PlaceholderLane = Exclude<SavedArtifactLane, "gtm">;
 export async function WorkspaceLanePage({
   lane,
   searchParams,
+  renderBefore,
 }: {
   lane: PlaceholderLane;
   searchParams: Promise<{ workspaceId?: string | string[] }>;
+  /** Optional lane-specific content rendered above the lane chat. */
+  renderBefore?: (workspaceId: string) => ReactNode;
 }) {
   const params = await searchParams;
   const requested = workspaceIdParam(params.workspaceId)?.trim();
@@ -53,12 +58,18 @@ export async function WorkspaceLanePage({
     await getMessageStore().list(workspaceId),
   );
 
+  const initialPrompts = await loadSuggestedPrompts(workspaceId, lane);
+
   return (
     <WorkspaceFrame workspaceId={workspaceId} active={lane}>
+      {renderBefore ? (
+        <div className="mb-4">{renderBefore(workspaceId)}</div>
+      ) : null}
       <WorkspaceChat
         workspaceId={workspaceId}
         lane={lane}
         initialMessages={initialMessages}
+        initialPrompts={initialPrompts}
       />
     </WorkspaceFrame>
   );

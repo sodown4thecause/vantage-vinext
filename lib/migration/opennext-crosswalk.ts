@@ -55,7 +55,8 @@ const targetSchema = z.strictObject({
   })),
   // Real vinext table shape (lib/db/schema.ts `billing_subscriptions`, added in #83),
   // minus derived columns. workspaceId is derived from the owner's workspace.
-  billingSubscriptions: z.array(subscriptionSchema.extend({ workspaceId: uuid })),
+  // The old export has no trial end; the next Polar webhook fills it in.
+  billingSubscriptions: z.array(subscriptionSchema.extend({ workspaceId: uuid, trialEnd: instant.nullable() })),
   entitlements: z.array(z.strictObject({
     workspaceId: uuid, userId: id, effectivePlan: z.enum(["free", "pro"]),
     asOf: instant, subscriptionIds: z.array(id), operatorGranted: z.boolean(),
@@ -253,7 +254,7 @@ export function dryRunOpenNextMigration(
     billingSubscriptions: source.subscriptions.map((subscription) => {
       const workspace = source.workspaces.find((row) => row.ownerUserId === subscription.userId);
       if (!workspace) fail("orphan subscription");
-      return { ...subscription, workspaceId: workspace.id };
+      return { ...subscription, workspaceId: workspace.id, trialEnd: null };
     }),
     entitlements: source.workspaces.map((workspace) => entitlementFor(workspace, source.subscriptions, options.asOf)),
     members: source.workspaces.map((workspace) => ({

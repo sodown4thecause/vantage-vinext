@@ -2,7 +2,7 @@ import {
   AGENT_ACCESS_TOKEN_TTL_SECONDS,
   AGENT_AUTHORIZATION_CODE_TTL_SECONDS,
   AGENT_REFRESH_TOKEN_TTL_SECONDS,
-  AGENT_SCOPES,
+  DEFAULT_AGENT_SCOPES,
   parseScopes,
   type AgentScope,
 } from "@/lib/agent/config";
@@ -132,7 +132,7 @@ export async function validateAuthorizeRequest(
 
   // Strict here, unlike registration: an agent that asks for a scope we do not
   // have should learn that now, not silently receive less than it requested.
-  let scopes: AgentScope[] = [...AGENT_SCOPES];
+  let scopes: AgentScope[] = [...DEFAULT_AGENT_SCOPES];
   if (request.scope) {
     const asked = new Set(request.scope.split(/\s+/).filter(Boolean));
     const granted = parseScopes(request.scope);

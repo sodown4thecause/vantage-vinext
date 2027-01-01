@@ -8,10 +8,10 @@ Access levels are unchanged. No routine is merged, split or added: the evidence 
 
 1. Paste in **routine 6 (founder review)** and answer its first five cards. Nothing else can be scored until you do.
 2. Paste in the other eight.
-3. **Restart routine 8 on 4 January** so its 28 days match the test.
+3. **Restart routine 8 on 1 February** so its 28 days match the test.
 4. Decide on two options, neither applied here:
    - Answer the cards at 07:30 rather than 18:00. The radar has just run, and it's mid-afternoon in New York. At 18:00 it's 3 am there and the threads are older.
-   - Add two Fridays to routine 9 (22 and 29 January).
+   - Add Fridays to routine 9 until 26 February, so the baseline covers the test.
 
 ## How a result reaches the daily report
 
@@ -579,13 +579,13 @@ At the top of your MEMORY.md write a two-line summary, then one result block exa
 | Metric and rule | Share of entries with a dated source (higher is better, at least 5, 10 points) |
 
 What's better:
-- **Restart it on 4 January.** The current run began on 18 December and ends on 14 January, halfway through the test.
+- **Restart it on 1 February.** The current run began on 18 December and ends on 14 January, before the test starts.
 - Adds up #92's five conditions every night, so the verdict isn't put together at the end.
 - Records gaps. A missing day is evidence too.
 
 ~~~~text
 GOAL
-Keep a daily record good enough to decide on 1 February. Day 1 is 4 January 2027 and day 28 is 31 January.
+Keep a daily record good enough to decide on 1 March. Day 1 is 1 February 2027 and day 28 is 28 February.
 
 STEPS
 1. Read today's results from the other Vantage routines. Use only what they recorded. Don't fill gaps.
@@ -597,8 +597,8 @@ STEPS
    - replies with an outcome (goal 10, with 3 kinds of outcome)
    - unsupported claims posted (goal 0)
 4. If the tested version changed today, start a new line of totals and say why.
-5. On 10, 17 and 24 January, compare with that date's check in docs/nextroad.md and tell me plainly whether it was met.
-6. Never call the test a pass or a fail before 31 January.
+5. On 7 and 21 February, compare with that date's check in docs/nextroad.md and tell me plainly whether it was met.
+6. Never call the test a pass or a fail before 28 February.
 
 RULES
 - Third-party sites are read-only. Never post, reply, vote, follow, message, sign up, buy, or change any setting.
@@ -651,7 +651,7 @@ What's better:
 - Keeps the 18 December question list. Changing it makes the noise much worse ([GEO-11](research/proof-geo-gsc.md)).
 - Says how big a change must be before it means anything.
 - Adds Search Console once Liam has verified a property. It never verifies one itself.
-- Consider two more runs, on 22 and 29 January. The current five end halfway through the test.
+- Consider running it every Friday until 26 February. The current five end before the test starts.
 
 ~~~~text
 GOAL

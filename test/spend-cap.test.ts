@@ -10,7 +10,7 @@ import { resolveWatchlist } from "@/lib/jobs/watchlist";
 import { describeWithDb } from "./helpers/db";
 
 const ID = "00000000-0000-4000-8000-000000000085";
-const ENV = { CLIENT_ZERO_WORKSPACE_ID: ID, ANYAPI_API_KEY: "aa_test", NODE_ENV: "production" };
+const ENV = { CLIENT_ZERO_WORKSPACE_ID: ID, ANYAPI_API_KEY: "aa_test", TREG_TOKEN: "treg_test", NODE_ENV: "production" };
 const ROW = { product: "vantage", audience: "devs", competitors: [], topics: ["mcp server"] };
 const NOW = new Date("2026-12-24T12:00:00Z");
 
@@ -53,6 +53,9 @@ describe("capped live scans", () => {
   it("gives live sources to the Client Zero workspace only", () => {
     const mine = resolveWatchlist(ROW, ENV, ID);
     expect(mine.ok && mine.watchlist.sources.map(s => s.collector)).toEqual(["reddit", "x"]);
+    // AnyAPI pays for X only.
+    const xOnly = resolveWatchlist(ROW, { ...ENV, TREG_TOKEN: "" }, ID);
+    expect(xOnly.ok && xOnly.watchlist.sources.map(s => s.collector)).toEqual(["x"]);
     expect(resolveWatchlist(ROW, ENV, crypto.randomUUID())).toEqual({ ok: false, problems: ["no_approved_source"] });
   });
 
@@ -88,7 +91,7 @@ describeWithDb("daily cap in Neon", () => {
     await cap.gate(call, async () => ({ value: 1, costUsd: 0.0004 }));
     await expect(cap.gate(call, async () => ({ value: 2 }))).rejects.toThrow("daily cap reached");
     const rows = await getDb().select().from(usageEvents).where(eq(usageEvents.workspaceId, workspaceId));
-    expect(rows.map(r => r.kind).sort()).toEqual(["scan_call", "scan_call_denied"]);
+    expect(rows.map(r => r.kind).sort()).toEqual(["scan_budget", "scan_call", "scan_call_denied"]);
     expect(rows.find(r => r.kind === "scan_call")?.meta).toMatchObject({ costUsd: 0.0004 });
   });
 });

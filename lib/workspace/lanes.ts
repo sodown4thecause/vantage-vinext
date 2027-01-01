@@ -13,16 +13,19 @@ export const LANE_LABELS: Record<SavedArtifactLane, string> = {
 };
 
 export type WorkspaceLaneEntry = {
-  key: SavedArtifactLane;
+  /** The inbox and usage are pages in the nav, not lanes that save artifacts. */
+  key: SavedArtifactLane | "inbox" | "usage";
   label: string;
   path: string;
 };
 
 export const WORKSPACE_LANES: readonly WorkspaceLaneEntry[] = [
   { key: "gtm", label: LANE_LABELS.gtm, path: "/workspace" },
+  { key: "inbox", label: "Inbox", path: "/workspace/inbox" },
   { key: "seo", label: LANE_LABELS.seo, path: "/workspace/seo" },
   { key: "geo", label: LANE_LABELS.geo, path: "/workspace/geo" },
   { key: "content", label: LANE_LABELS.content, path: "/workspace/content" },
+  { key: "usage", label: "Usage", path: "/workspace/usage" },
 ];
 
 export type WorkspaceLane = WorkspaceLaneEntry["key"];

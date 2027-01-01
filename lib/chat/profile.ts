@@ -42,9 +42,21 @@ function cleanList(values: string[] | undefined): string[] | undefined {
   return out.length > 0 ? out : undefined;
 }
 
+/**
+ * Names of the fields the chat asked to set that hold something else. An empty
+ * list the user confirmed during onboarding is an answer too.
+ */
+export function keptFields(saved: WorkspaceProfile, patch: WorkspaceProfilePatch): string[] {
+  return (Object.keys(patch) as (keyof WorkspaceProfilePatch)[])
+    .filter((key) => JSON.stringify(saved[key]) !== JSON.stringify(patch[key]));
+}
+
+/** Blank values are dropped, so they keep what is stored. With `clearLists` an empty list is a choice. */
 export function cleanProfilePatch(
   patch: WorkspaceProfilePatch,
+  options: { clearLists?: boolean } = {},
 ): WorkspaceProfilePatch {
+  const lists = (values: string[] | undefined) => cleanList(values) ?? (options.clearLists && values ? [] : undefined);
   const cleaned: WorkspaceProfilePatch = {};
 
   const product = cleanString(patch.product);
@@ -56,11 +68,11 @@ export function cleanProfilePatch(
   const market = cleanString(patch.market);
   if (market !== undefined) cleaned.market = market;
 
-  const competitors = cleanList(patch.competitors);
+  const competitors = lists(patch.competitors);
   if (competitors !== undefined) cleaned.competitors = competitors;
-  const communities = cleanList(patch.communities);
+  const communities = lists(patch.communities);
   if (communities !== undefined) cleaned.communities = communities;
-  const topics = cleanList(patch.topics);
+  const topics = lists(patch.topics);
   if (topics !== undefined) cleaned.topics = topics;
 
   return cleaned;

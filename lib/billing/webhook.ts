@@ -143,6 +143,7 @@ function toSubscription(data: Record<string, unknown>): PolarSubscriptionLike {
     cancel_at_period_end: typeof data.cancel_at_period_end === "boolean" ? data.cancel_at_period_end : null,
     current_period_end: typeof data.current_period_end === "string" || data.current_period_end instanceof Date ? data.current_period_end : null,
     ended_at: typeof data.ended_at === "string" || data.ended_at instanceof Date ? data.ended_at : null,
+    trial_end: typeof data.trial_end === "string" || data.trial_end instanceof Date ? data.trial_end : null,
     modified_at: typeof data.modified_at === "string" || data.modified_at instanceof Date ? data.modified_at : null,
     created_at: typeof data.created_at === "string" || data.created_at instanceof Date ? data.created_at : null,
     customer: customer

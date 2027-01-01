@@ -7,18 +7,23 @@ import type {
   CollectorDeps,
   CollectorResult,
 } from "@/lib/collectors/types";
-import { anyapiRedditSearch, hasAnyapiKey } from "@/lib/anyapi/client";
 import { crawl4aiMarkdown, hasCrawl4aiConfig } from "@/lib/crawl4ai/client";
+import { readRedditThread, searchRedditPages } from "@/lib/crawl4ai/reddit";
 import { alexandriaRedditSearch } from "@/lib/firecrawl/alexandria";
 import { hasFirecrawlApiKey } from "@/lib/firecrawl/search";
 import { isPaidCallDenied } from "@/lib/providers/paid-call";
 import { tinyfishApiKey, tinyfishFetch, tinyfishSearch } from "@/lib/tinyfish/client";
+import { hasTregToken } from "@/lib/treg/client";
 
 const MAX_QUERIES = 5;
 const MAX_LIMIT = 20;
 const DEFAULT_LIMIT = 10;
 const DEFAULT_LOOKBACK_HOURS = 168;
 const MAX_RECENCY_MINUTES = 43_200;
+/** One paid page each, so one search cannot use up the day's calls. */
+const MAX_THREADS_PER_SEARCH = 5;
+/** Reddit refusing this many threads in a row will refuse the rest. */
+const MAX_REFUSALS = 2;
 
 type ContentMode = "auto" | "crawl4ai" | "tinyfish" | "snippet";
 const CONTENT_MODES: readonly ContentMode[] = ["auto", "crawl4ai", "tinyfish", "snippet"];
@@ -30,7 +35,7 @@ type Candidate = {
   query: string;
   author?: string;
   postedAt?: string;
-  provider: "anyapi" | "firecrawl_alexandria" | "tinyfish";
+  provider: "crawl4ai" | "firecrawl_alexandria" | "tinyfish";
   /** Full post text when discovery already returned it; no enrichment needed. */
   body?: string;
 };
@@ -92,25 +97,24 @@ function candidate(
   };
 }
 
-/** AnyAPI and Alexandria rows differ only in the name of the timestamp. */
-function redditRow(
-  row: object, createdUtc: unknown, query: string, provider: Candidate["provider"],
-): Candidate | undefined {
-  const { id: rawId, title, selftext, author } = row as Record<string, unknown>;
+function alexandriaRow(row: Record<string, unknown>, query: string): Candidate | undefined {
+  const { id: rawId, title, selftext, author, created_utc: createdUtc } = row;
   const id = typeof rawId === "string" ? rawId.replace(/^t3_/, "").toLowerCase() : "";
   if (!/^[a-z0-9]+$/.test(id)) return;
   const text = (value: unknown) => typeof value === "string" ? value.trim() : "";
-  return candidate(id, text(title), text(selftext), epochIso(createdUtc), query, provider, text(author) || undefined);
+  return candidate(id, text(title), text(selftext), epochIso(createdUtc), query, "firecrawl_alexandria", text(author) || undefined);
 }
 
 /**
- * One query down the provider ladder: AnyAPI -> Firecrawl Alexandria ->
- * TinyFish search. Only configured providers are tried; a failure moves to the
+ * One query down the provider ladder: Crawl4AI through treg -> Firecrawl
+ * Alexandria -> TinyFish search. AnyAPI is for X only. Only configured providers are tried; a failure moves to the
  * next one and is recorded. A denied paid call is terminal.
  */
 async function discover(
   query: string, limit: number, recencyMinutes: number, ctx: CollectorContext, deps: CollectorDeps, failures: string[],
-  offTopic: Set<string>,
+  known: ReadonlyMap<string, unknown>,
+  /** Threads already paid for in this run. Null when the read failed. */
+  opened: Map<string, Candidate | null>,
 ): Promise<Candidate[]> {
   const env = deps.env ?? process.env;
   const shared = {
@@ -121,29 +125,44 @@ async function discover(
     ...(deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}),
   };
   const ladder: Array<[string, () => Promise<Candidate[]>]> = [];
-  if (hasAnyapiKey(env)) {
-    ladder.push(["anyapi", async () => {
-      const rows = await anyapiRedditSearch(redditQuery(query), {
-        ...shared,
-        timeframe: recencyMinutes <= 1_440 ? "day" : recencyMinutes <= 10_080 ? "week" : "month",
-      });
-      return rows.flatMap(row => {
-        const found = redditRow(row, row.createdUtc, query, "anyapi");
-        if (!found) return [];
-        if (mentionsQuery(query, `${found.title} ${found.body ?? ""}`)) return [found];
-        offTopic.add(found.url);
-        return [];
-      });
+  const timeframe = recencyMinutes <= 1_440 ? "day" : recencyMinutes <= 10_080 ? "week" : "month";
+  if (hasTregToken(env)) {
+    ladder.push(["crawl4ai", async () => {
+      const links = (await searchRedditPages(redditQuery(query), timeframe, shared))
+        .filter(link => !known.has(`https://www.reddit.com/comments/${link.id}/`));
+      // Reddit matches loosely, so the titles that name the topic are read first.
+      const onTopic = (link: { title: string }) => Number(mentionsQuery(query, link.title));
+      links.sort((a, b) => onTopic(b) - onTopic(a));
+      const read: Candidate[] = [];
+      let refusals = 0;
+      for (const link of links.slice(0, Math.min(limit, MAX_THREADS_PER_SEARCH))) {
+        const before = opened.get(link.id);
+        if (before === null) continue;
+        if (before) {
+          read.push({ ...before, query });
+          continue;
+        }
+        opened.set(link.id, null);
+        try {
+          const thread = await readRedditThread(link.url, shared);
+          const found = candidate(link.id, thread.title, thread.body, thread.postedAt, query, "crawl4ai", thread.author);
+          opened.set(link.id, found);
+          read.push(found);
+          refusals = 0;
+        } catch (error) {
+          if (isTerminal(error, ctx.signal)) throw error;
+          failures.push(`crawl4ai: ${link.url}: ${errorMessage(error)}`);
+          if (++refusals === MAX_REFUSALS) break;
+        }
+      }
+      if (links.length && !read.length) throw new Error("No Reddit thread could be read");
+      return read;
     }]);
   }
   if (hasFirecrawlApiKey(env)) {
     ladder.push(["alexandria", async () => {
-      const rows = await alexandriaRedditSearch(plainQuery(query),
-        recencyMinutes <= 1_440 ? "day" : recencyMinutes <= 10_080 ? "week" : "month", shared);
-      return rows.flatMap(row => {
-        const found = redditRow(row, row.created_utc, query, "firecrawl_alexandria");
-        return found ? [found] : [];
-      });
+      const rows = await alexandriaRedditSearch(plainQuery(query), timeframe, shared);
+      return rows.flatMap(row => alexandriaRow(row, query) ?? []);
     }]);
   }
   // TinyFish search is not metered, so capped live scans turn it off.
@@ -212,9 +231,10 @@ export const redditCollector: Collector = {
 
     const byUrl = new Map<string, Candidate>();
     const rejected = new Set<string>();
+    const opened = new Map<string, Candidate | null>();
     for (const query of queries) {
       if (byUrl.size >= limit) break;
-      for (const found of await discover(query, limit, recencyMinutes, ctx, deps, failures, rejected)) {
+      for (const found of await discover(query, limit, recencyMinutes, ctx, deps, failures, byUrl, opened)) {
         if (byUrl.size >= limit) break;
         // Before the cap, so promotion cannot take the places of later topics.
         // Every provider is asked for plain words, so hold each result to the full topic.

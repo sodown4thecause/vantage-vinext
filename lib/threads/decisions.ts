@@ -55,6 +55,23 @@ export function buildEditDiff(before: string, after: string): string {
   return out.join("\n");
 }
 
+/** What a choice writes. Only an edit touches the saved reply, so changing your mind never loses it. */
+export async function decisionFields(input: DecisionInput, savedReply: string | null, modelRoute: string) {
+  return {
+    runId: input.runId,
+    action: input.action,
+    skipReason: input.action === "skip" ? input.skipReason : null,
+    policyVersion: ABSTENTION_GATE_VERSION,
+    exemplarIds: [] as string[],
+    receiptIds: [] as string[],
+    modelRoute,
+    updatedAt: new Date(),
+    ...(input.action === "edit"
+      ? { replyText: input.replyText, draftHash: await sha256Hex(input.replyText), editDiff: buildEditDiff(savedReply ?? "", input.replyText) }
+      : {}),
+  };
+}
+
 /** One row per thread, holding the latest choice. False when this workspace has no such pick. */
 export async function saveDecision(workspaceId: string, input: DecisionInput): Promise<boolean> {
   const [pick] = await getDb()
@@ -77,20 +94,7 @@ export async function saveDecision(workspaceId: string, input: DecisionInput): P
       eq(threadDecisions.workspaceId, workspaceId),
       eq(threadDecisions.threadId, input.threadId),
     ));
-  const replyText = input.action === "edit" ? input.replyText : null;
-  const choice = {
-    runId: input.runId,
-    action: input.action,
-    skipReason: input.action === "skip" ? input.skipReason : null,
-    replyText,
-    draftHash: replyText ? await sha256Hex(replyText) : null,
-    policyVersion: ABSTENTION_GATE_VERSION,
-    exemplarIds: [] as string[],
-    receiptIds: [] as string[],
-    modelRoute: pick.model,
-    editDiff: input.action === "edit" ? buildEditDiff(existing?.replyText ?? "", input.replyText) : null,
-    updatedAt: new Date(),
-  };
+  const choice = await decisionFields(input, existing?.replyText ?? null, pick.model);
   await getDb()
     .insert(threadDecisions)
     .values({ workspaceId, threadId: input.threadId, ...choice })

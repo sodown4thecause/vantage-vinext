@@ -1,4 +1,5 @@
 import type { CostContext } from "@/lib/costs/meter";
+import type { AdapterEnv } from "@/lib/env";
 import { estimateSearchCredits, firecrawlSearch, firecrawlTbs, type FirecrawlSearchHit } from "@/lib/firecrawl/search";
 import { DEFAULT_FORUM_PACKAGES, type ForumPackage } from "@/lib/firecrawl/forum-packages";
 import { isPaidCallDenied, type PaidCallGate } from "@/lib/providers/paid-call";
@@ -66,7 +67,7 @@ export function estimateForumSweepCredits(config: ForumSweepConfig): number {
  */
 export async function firecrawlForumSweep(config: ForumSweepConfig, opts: {
   context?: CostContext; signal?: AbortSignal; gate?: PaidCallGate;
-  apiKey?: string; creditUsd?: number;
+  apiKey?: string; creditUsd?: number; env?: AdapterEnv;
   fetchImpl?: (input: string, init?: RequestInit) => Promise<Response>;
 } = {}): Promise<ForumSweepResult> {
   opts.signal?.throwIfAborted();
@@ -85,6 +86,7 @@ export async function firecrawlForumSweep(config: ForumSweepConfig, opts: {
         limit, tbs, includeDomains: search.includeDomains,
         context: opts.context, signal: opts.signal, gate: opts.gate,
         ...(opts.apiKey !== undefined ? { apiKey: opts.apiKey } : {}),
+        ...(opts.env ? { env: opts.env } : {}),
         ...(opts.creditUsd !== undefined ? { creditUsd: opts.creditUsd } : {}),
         ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}),
       });

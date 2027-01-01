@@ -31,6 +31,7 @@ export async function runSeed(argv: string[], deps: Deps = {}): Promise<void> {
     const raw = argv[baselineFlag + 1];
     const share = Number(raw);
     if (!raw || !(share >= 0 && share <= 1)) throw new Error("--citation-baseline needs a share from 0 to 1");
+    if (argv.includes("--dry-run")) return log(`dry run: citation baseline would be ${share}`);
     const { sql, workspace } = connect(env, deps);
     const rows = await sql`
       update experiments

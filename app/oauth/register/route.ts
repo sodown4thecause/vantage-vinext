@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import {
   AGENT_MAX_REDIRECT_URIS,
-  AGENT_SCOPES,
+  DEFAULT_AGENT_SCOPES,
   agentRegistrationEnabled,
   parseScopes,
 } from "@/lib/agent/config";
@@ -70,7 +70,7 @@ export async function POST(req: Request) {
 
   const name = parsed.data.client_name ?? "MCP client";
   const requested = parseScopes(parsed.data.scope);
-  const scopes = requested.length > 0 ? requested : [...AGENT_SCOPES];
+  const scopes = requested.length > 0 ? requested : [...DEFAULT_AGENT_SCOPES];
   const clientId = crypto.randomUUID();
   const store = drizzleAgentStore();
 

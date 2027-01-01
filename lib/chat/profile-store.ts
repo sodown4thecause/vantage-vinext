@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql, type SQL } from "drizzle-orm";
 
 import { getDb, hasDatabaseUrl } from "@/lib/db/client";
 import { workspaceContext } from "@/lib/db/schema";
@@ -9,11 +9,18 @@ import {
   type WorkspaceProfilePatch,
 } from "./profile";
 
+type MergeOptions = {
+  clearLists?: boolean;
+  /** Only fill empty fields, decided by the write itself so two chats cannot race. */
+  fillOnly?: boolean;
+};
+
 export interface ProfileStore {
   get(workspaceId: string): Promise<WorkspaceProfile | null>;
   merge(
     workspaceId: string,
     patch: WorkspaceProfilePatch,
+    options?: MergeOptions,
   ): Promise<WorkspaceProfile>;
   reset?(): void;
 }
@@ -52,9 +59,13 @@ export const memoryProfileStore: ProfileStore = {
   async merge(
     workspaceId: string,
     patch: WorkspaceProfilePatch,
+    options?: MergeOptions,
   ): Promise<WorkspaceProfile> {
     const current = memoryProfiles.get(workspaceId) ?? emptyProfile();
-    const cleaned = cleanProfilePatch(patch);
+    const cleaned = cleanProfilePatch(patch, options);
+    if (options?.fillOnly) {
+      for (const key of Object.keys(cleaned) as (keyof WorkspaceProfilePatch)[]) if (current[key]?.length) delete cleaned[key];
+    }
     const next: WorkspaceProfile = {
       ...current,
       ...cleaned,
@@ -92,6 +103,17 @@ function rowToProfile(
   };
 }
 
+/** Keeps what the row already holds, per column. `excluded` is the value being offered. */
+function fillEmpty(patch: WorkspaceProfilePatch): Record<string, SQL> {
+  return Object.fromEntries((Object.keys(patch) as (keyof WorkspaceProfilePatch)[]).map((key) => {
+    const held = workspaceContext[key];
+    const offered = sql.raw(`excluded."${held.name}"`);
+    return [key, Array.isArray(patch[key])
+      ? sql`case when cardinality(${held}) > 0 then ${held} else ${offered} end`
+      : sql`coalesce(nullif(${held}, ''), ${offered})`];
+  }));
+}
+
 const neonProfileStore: ProfileStore = {
   async get(workspaceId: string): Promise<WorkspaceProfile | null> {
     const [row] = await getDb()
@@ -104,8 +126,9 @@ const neonProfileStore: ProfileStore = {
   async merge(
     workspaceId: string,
     patch: WorkspaceProfilePatch,
+    options?: MergeOptions,
   ): Promise<WorkspaceProfile> {
-    const cleaned = cleanProfilePatch(patch);
+    const cleaned = cleanProfilePatch(patch, options);
     const updatedAt = new Date();
     const fields = { ...cleaned, updatedAt };
     const [row] = await getDb()
@@ -113,7 +136,7 @@ const neonProfileStore: ProfileStore = {
       .values({ workspaceId, ...fields })
       .onConflictDoUpdate({
         target: workspaceContext.workspaceId,
-        set: fields,
+        set: options?.fillOnly ? { ...fillEmpty(cleaned), updatedAt } : fields,
       })
       .returning();
     if (!row) throw new Error("profile merge returned no row");

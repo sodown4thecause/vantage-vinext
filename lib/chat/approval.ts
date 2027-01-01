@@ -18,10 +18,12 @@ import {
   type DataForSeoBudgetReservation,
   type RecordDataForSeoUsageInput,
 } from "@/lib/dataforseo/usage";
+import { claimApproval, reuseApproval } from "./approval-gate";
 import {
   getApprovalStore,
   type ApprovalStore,
   type ChatApproval,
+  type SeoApprovalInput,
 } from "./approval-store";
 import { seoDefaults } from "./profile";
 import { getProfileStore, type ProfileStore } from "./profile-store";
@@ -32,12 +34,7 @@ const BUDGET_STOPPED_MESSAGE =
   "SEO research stopped because the DataForSEO budget check failed before the next capability. No further DataForSEO request was made and completed results were not saved.";
 const EXECUTION_FAILED_MESSAGE =
   "SEO research failed while running the approved plan. The approval was marked failed; no results are available.";
-const NOT_PENDING_MESSAGE = "This SEO research approval is no longer pending.";
-const ALREADY_PENDING_MESSAGE =
-  "An SEO research approval is already pending. Reply approve or deny to the pending request.";
 const PLANNING_FAILED_MESSAGE = "Could not plan SEO research.";
-const NO_MATCHING_APPROVAL_MESSAGE =
-  "No pending SEO research approval matches this request in this workspace.";
 
 export type SeoApprovalDeps = {
   approvalStore?: ApprovalStore;
@@ -76,7 +73,7 @@ export type PrepareSeoResearchApprovalInput = {
 };
 
 export type PrepareSeoResearchApprovalResult =
-  | { status: "user-approval"; approval: ChatApproval; reason: string }
+  | { status: "user-approval"; approval: ChatApproval<SeoApprovalInput>; reason: string }
   | { status: "denied"; reason: string };
 
 export type ExecuteSeoResearchApprovalInput = {
@@ -102,7 +99,7 @@ function cleanArg(value: string | undefined): string | undefined {
 
 /** Plain-text approval request reason shown to the user before any spend. */
 export function seoApprovalReason(
-  approval: Pick<ChatApproval, "input" | "estimateUsd">,
+  approval: Pick<ChatApproval<SeoApprovalInput>, "input" | "estimateUsd">,
 ): string {
   const plan = approval.input.plan;
   const capabilities = plan.capabilities;
@@ -124,27 +121,14 @@ export async function prepareSeoResearchApproval(
   const approvalStore = deps.approvalStore ?? getApprovalStore();
   const profileStore = deps.profileStore ?? getProfileStore();
   try {
-    // Revalidation replays the same tool call id; reuse the stored plan/row.
-    const existing = await approvalStore.findByToolCall(
-      input.workspaceId,
-      input.toolCallId,
-    );
-    if (existing) {
-      if (existing.status !== "pending") {
-        return { status: "denied", reason: NOT_PENDING_MESSAGE };
-      }
+    const reused = await reuseApproval(approvalStore, { ...input, kind: "seo" });
+    if (reused?.status === "denied") return reused;
+    if (reused) {
       return {
         status: "user-approval",
-        approval: existing,
-        reason: seoApprovalReason(existing),
+        approval: reused.approval,
+        reason: seoApprovalReason(reused.approval),
       };
-    }
-    if (input.approvalReplay) {
-      return { status: "denied", reason: NO_MATCHING_APPROVAL_MESSAGE };
-    }
-    const pending = await approvalStore.findPending(input.workspaceId);
-    if (pending) {
-      return { status: "denied", reason: ALREADY_PENDING_MESSAGE };
     }
     const explicitSite = cleanArg(input.args.site);
     const explicitMarket = cleanArg(input.args.market);
@@ -178,12 +162,12 @@ export async function prepareSeoResearchApproval(
       }
       return { status: "denied", reason: PLANNING_FAILED_MESSAGE };
     }
-    const approval = await approvalStore.create(input.workspaceId, {
+    const approval = (await approvalStore.create(input.workspaceId, {
       messageId: input.messageId,
       toolCallId: input.toolCallId,
       input: { request, plan },
       estimateUsd: plan.estimateUsd,
-    });
+    })) as ChatApproval<SeoApprovalInput>;
     return {
       status: "user-approval",
       approval,
@@ -210,35 +194,11 @@ export async function executeSeoResearchApproval(
 ): Promise<ExecuteSeoResearchApprovalResult> {
   const deps = input.deps ?? {};
   const approvalStore = deps.approvalStore ?? getApprovalStore();
-  let row: ChatApproval | null;
-  try {
-    row = await approvalStore.findByToolCall(
-      input.workspaceId,
-      input.toolCallId,
-    );
-  } catch {
-    return { status: "rejected", message: "Could not load the SEO research approval." };
+  const claimed = await claimApproval(approvalStore, { ...input, kind: "seo" });
+  if ("rejected" in claimed) {
+    return { status: "rejected", message: claimed.rejected };
   }
-  if (!row) {
-    return {
-      status: "rejected",
-      message: "No SEO research approval matches this request.",
-    };
-  }
-  if (row.status !== "pending") {
-    return { status: "rejected", message: NOT_PENDING_MESSAGE };
-  }
-  let approval: ChatApproval;
-  try {
-    // Only one request can move the durable row out of pending.
-    approval = await approvalStore.decide(
-      input.workspaceId,
-      row.id,
-      "approve",
-    );
-  } catch {
-    return { status: "rejected", message: NOT_PENDING_MESSAGE };
-  }
+  const { approval } = claimed;
 
   const nowDeps = deps.now ? { now: deps.now } : undefined;
   const assertBudget =
@@ -248,7 +208,7 @@ export async function executeSeoResearchApproval(
   const runCapability =
     deps.runCapability ??
     ((capabilityInput: DataForSeoCapabilityInput) =>
-      runDataForSeoCapability(capabilityInput, nowDeps));
+      runDataForSeoCapability(capabilityInput, { ...nowDeps, workspaceId: input.workspaceId }));
   const persistObservations =
     deps.persistObservations ??
     ((workspaceId: string, observations: DataForSeoObservation[]) =>

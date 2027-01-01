@@ -176,7 +176,8 @@ describe("recordDataForSeoUsage", () => {
       costUsd: 0.05,
     });
 
-    expect(query).toHaveBeenCalledTimes(1);
+    expect(query).toHaveBeenCalledTimes(2);
+    expect(query.mock.calls[1]![0]).toMatch(/insert into "provider_usage"/);
     const [sql, params] = query.mock.calls[0]!;
     expect(sql).toMatch(/insert into "usage_events"/);
     expect(params).toEqual(
@@ -193,6 +194,12 @@ describe("recordDataForSeoUsage", () => {
     );
   });
 
+  it("counts an unknown cost against the cap without billing the customer for it", async () => {
+    await recordDataForSeoUsage(WS, { capability: "ai_answer_chatgpt", estimateUsd: 0.05, costUsd: 0.05, estimated: true });
+    expect(query.mock.calls.map(([sql]) => String(sql)).some((sql) => sql.includes("provider_usage"))).toBe(false);
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
   it("settles the reserved estimate to the actual cost before inserting the usage event", async () => {
     await recordDataForSeoUsage(
       WS,
@@ -204,7 +211,8 @@ describe("recordDataForSeoUsage", () => {
       },
     );
 
-    expect(query).toHaveBeenCalledTimes(2);
+    expect(query).toHaveBeenCalledTimes(3);
+    expect(query.mock.calls[2]![0]).toMatch(/insert into "provider_usage"/);
     const [updateSql, updateParams] = query.mock.calls[0]!;
     expect(updateSql).toMatch(/update "usage_events"/i);
     expect(updateSql).toContain("committedUsd");

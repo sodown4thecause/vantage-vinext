@@ -1,6 +1,8 @@
 import { and, desc, eq } from "drizzle-orm";
 
+import type { AiCheckQuestion } from "@/lib/ai-checks/answers";
 import type {
+  AiEngine,
   SeoResearchPlan,
   SeoResearchRequest,
 } from "@/lib/dataforseo/types";
@@ -16,12 +18,32 @@ export type ChatApprovalStatus =
   | "failed";
 export type ChatApprovalDecision = "approve" | "deny";
 
-export type ChatApproval = {
+/** Rows with no `kind` predate the union and are SEO research. */
+export type SeoApprovalInput = {
+  kind?: "seo";
+  request: SeoResearchRequest;
+  plan: SeoResearchPlan;
+};
+export type AiCheckApprovalInput = {
+  kind: "ai_check";
+  engines: AiEngine[];
+  questions: AiCheckQuestion[];
+  product: string;
+  ownDomain: string | null;
+  country: string | null;
+};
+export type ChatApprovalInput = SeoApprovalInput | AiCheckApprovalInput;
+export type ChatApprovalKind = "seo" | "ai_check";
+
+export const approvalKind = (input: ChatApprovalInput): ChatApprovalKind =>
+  input.kind ?? "seo";
+
+export type ChatApproval<I extends ChatApprovalInput = ChatApprovalInput> = {
   id: string;
   workspaceId: string;
   messageId: string;
   toolCallId: string;
-  input: { request: SeoResearchRequest; plan: SeoResearchPlan };
+  input: I;
   estimateUsd: number;
   status: ChatApprovalStatus;
   createdAt: string;
@@ -32,7 +54,7 @@ export type ChatApproval = {
 export type ChatApprovalCreateInput = {
   messageId: string;
   toolCallId: string;
-  input: { request: SeoResearchRequest; plan: SeoResearchPlan };
+  input: ChatApprovalInput;
   estimateUsd: number;
 };
 
@@ -61,17 +83,7 @@ export interface ApprovalStore {
 }
 
 function copyApproval(approval: ChatApproval): ChatApproval {
-  const copy: ChatApproval = {
-    ...approval,
-    input: {
-      request: { ...approval.input.request },
-      plan: {
-        ...approval.input.plan,
-        capabilities: [...approval.input.plan.capabilities],
-      },
-    },
-  };
-  return copy;
+  return { ...approval, input: structuredClone(approval.input) };
 }
 
 const memoryApprovals = new Map<string, ChatApproval[]>();
@@ -99,13 +111,7 @@ export const memoryApprovalStore: ApprovalStore = {
       workspaceId,
       messageId: input.messageId,
       toolCallId: input.toolCallId,
-      input: {
-        request: { ...input.input.request },
-        plan: {
-          ...input.input.plan,
-          capabilities: [...input.input.plan.capabilities],
-        },
-      },
+      input: structuredClone(input.input),
       estimateUsd: input.estimateUsd,
       status: "pending",
       createdAt: new Date().toISOString(),

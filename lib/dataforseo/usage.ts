@@ -1,10 +1,14 @@
 import { sql } from "drizzle-orm";
 
+import { recordProviderUsage, toMicro } from "@/lib/billing/provider-usage";
 import type { AdapterEnv } from "@/lib/env";
 import { getDb } from "@/lib/db/client";
 import { usageEvents } from "@/lib/db/schema";
+import { hasTregToken } from "@/lib/treg/client";
 
-import type { SeoCapabilityId } from "./types";
+import type { AiEngine, SeoCapabilityId } from "./types";
+
+type UsageCapability = SeoCapabilityId | `ai_answer_${AiEngine}`;
 
 export const DATAFORSEO_USAGE_KIND = "dataforseo.usage";
 const DATAFORSEO_BUDGET_KIND = "dataforseo.budget";
@@ -18,7 +22,7 @@ export type DataForSeoUsageEvent = {
   kind: typeof DATAFORSEO_USAGE_KIND;
   meta: {
     provider: "dataforseo";
-    capability: SeoCapabilityId;
+    capability: UsageCapability;
     estimateUsd: number;
     costUsd: number;
   };
@@ -38,9 +42,11 @@ export type DataForSeoUsageDeps = {
 };
 
 export type RecordDataForSeoUsageInput = {
-  capability: SeoCapabilityId;
+  capability: UsageCapability;
   estimateUsd: number;
   costUsd: number;
+  /** The real cost is unknown: count it against the cap, but do not bill it. */
+  estimated?: boolean;
   /** Reservation id returned by assertDataForSeoBudget, when reserving in Postgres. */
   reservationId?: string;
 };
@@ -204,9 +210,17 @@ export async function recordDataForSeoUsage(
     `);
   }
 
+  const id = crypto.randomUUID();
   await getDb().insert(usageEvents).values({
+    id,
     workspaceId,
     kind: event.kind,
     meta: event.meta,
+  });
+  // A call through treg is already in the usage ledger, under treg's id.
+  if (input.estimated || hasTregToken(deps.env ?? process.env)) return;
+  await recordProviderUsage({
+    id: `event:${id}`, workspaceId, via: "direct", provider: "dataforseo", feature: input.capability,
+    costMicro: toMicro(input.costUsd), chargedMicro: null,
   });
 }

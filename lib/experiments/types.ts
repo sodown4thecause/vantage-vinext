@@ -6,6 +6,7 @@
 export const BUDGET_PROVIDERS = [
   "firecrawl",
   "treg_free",
+  "treg_paid",
   "dataforseo",
   "anyapi",
   "neon_gateway",

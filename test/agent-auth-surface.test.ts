@@ -77,7 +77,7 @@ describe("Agent auth discovery surfaces (Slice 9: /auth.md + RFC 9728 + RFC 8414
     };
     expect(prm.resource).toBe("https://staging.contextfor.dev/");
     expect(prm.authorization_servers).toEqual(["https://staging.contextfor.dev"]);
-    expect(prm.scopes_supported).toEqual(["vantage.read", "vantage.draft"]);
+    expect(prm.scopes_supported).toEqual(["vantage.read", "vantage.draft", "vantage.search_console"]);
 
     const asRes = await getAs();
     expect(asRes.status).toBe(200);

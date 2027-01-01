@@ -18,6 +18,7 @@ const NOTICE =
 const UNITS: Record<BudgetProvider, string> = {
   firecrawl: "credits",
   treg_free: "requests",
+  treg_paid: "USD",
   dataforseo: "USD",
   anyapi: "USD",
   neon_gateway: "USD",

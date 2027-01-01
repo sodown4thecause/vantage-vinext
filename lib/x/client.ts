@@ -75,7 +75,7 @@ export async function fetchXPosts(opts?: XOptions): Promise<XPost[]> {
 }
 
 /**
- * X provider ladder: AnyAPI `twitter.search` (when ANYAPI_API_KEY is set) ->
+ * X provider ladder: AnyAPI `twitter.search` (through treg, or directly when only ANYAPI_API_KEY is set) ->
  * Firecrawl Alexandria X search (backup) -> fixture (explicit demo/test opt-in
  * only). Frequency comes from incremental cursors over a small query basket,
  * not bigger polls; every acquisition stays meterable through the gate seam.
@@ -126,7 +126,7 @@ export async function fetchXPostsWithMeta(opts: XOptions = {}): Promise<{
     if (env.VANTAGE_DEMO_FIXTURES === "true" && env.NODE_ENV !== "production") {
       return { posts: (fixture.posts as XPost[]).slice(0, limit), meta: { provider: "fixture" }, cursor: null };
     }
-    throw new Error("X access pending: set ANYAPI_API_KEY or FIRECRAWL_API_KEY");
+    throw new Error("X access pending: set TREG_TOKEN, ANYAPI_API_KEY or FIRECRAWL_API_KEY");
   }
 
   const { posts, cursor } = acquired;

@@ -9,6 +9,7 @@ const LIVE_PROVIDERS: Record<string, BudgetProvider> = {
   cloudflare_gateway: "cloudflare_gateway",
   firecrawl: "firecrawl",
   anyapi: "anyapi",
+  treg: "treg_paid",
   dataforseo: "dataforseo",
 };
 
