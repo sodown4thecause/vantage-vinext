@@ -47,6 +47,7 @@ export function analyzeVisual(code: string): { verdict: Verdict; spec: VisualSpe
     const node = { type, props: props.data as Record<string, unknown>, children: [] as string[] };
     elements.push([key, node]);
     const children: unknown[] = Array.isArray(element?.children) ? element.children : [];
+    if (element?.children != null && !Array.isArray(element.children)) broken = true;
     if (!("slots" in COMPONENT_SPECS[type])) {
       content = true;
       if (children.length) broken = true;

@@ -181,6 +181,7 @@ describe("malicious specs", () => {
     const html = draw(program({ root: el("Stack", {}, ["t"]), t: el("Text", { text: "kept" }, ["lost"]), lost: el("Text", { text: "gone" }) }));
     expect(html).toContain("kept");
     expect(html).toContain(PARTIAL);
+    expect(draw(page(el("Text", { text: "kept" }, "not a list")))).toContain(PARTIAL);
   });
 
   it("never links a javascript: URL", () => {
