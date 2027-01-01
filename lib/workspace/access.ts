@@ -1,4 +1,7 @@
 import { getSessionUser } from "@/lib/auth/session";
+import { memoryBackend } from "./backend";
+
+export { memoryBackend };
 
 /**
  * Workspace authorization, shared by every workspace route and page.
@@ -18,11 +21,6 @@ export const DEV_WORKSPACE_ID = "00000000-0000-4000-8000-000000000001";
 export type WorkspaceAuthorization =
   | { ok: true; userId: string; workspaceId: string }
   | { ok: false; status: 401 | 403 };
-
-/** True only when the in-memory adapters are explicitly selected. */
-export function memoryBackend(): boolean {
-  return process.env.VANTAGE_BACKEND === "memory";
-}
 
 export async function requestFromHeaders(): Promise<Request | null> {
   try {
