@@ -1,0 +1,31 @@
+test/opencode-commands.test.ts
+  s_e4f1252c39f0e9::t_c0983ad4f839cc 122,132,157-158
+.opencode/commands/defect-hunt.md
+  s_e4f1252c39f0e9::t_c0983ad4f839cc 12,15
+lib/experiments/external-spend.ts
+  s_e4f1252c39f0e9::t_c0983ad4f839cc 33
+test/experiment-migrations.test.ts
+  s_e4f1252c39f0e9::t_c0983ad4f839cc 42
+.opencode/agents/defect-hunter.md
+  s_e4f1252c39f0e9::t_c0983ad4f839cc 2,25
+test/experiment-functions-a.test.ts
+  s_e4f1252c39f0e9::t_c0983ad4f839cc 126-132
+docs/automations.md
+  s_e4f1252c39f0e9::t_c0983ad4f839cc 140,165
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "94d331e5c6a8cd07dd1a1689c44cc9b9bb799637",
+  "prompts": {},
+  "sessions": {
+    "s_e4f1252c39f0e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1878952-cc52-4320-be45-99b94399a5d2",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}
