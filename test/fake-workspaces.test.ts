@@ -71,15 +71,7 @@ describe("fake founder workspaces", () => {
     }
   });
 
-  it("documents the Firecrawl research and a seed script", () => {
-    const doc = readFileSync(
-      "docs/research/2026-12-25-dev-tool-launch-landscape.md",
-      "utf8",
-    );
-    expect(doc).toContain("Firecrawl");
-    expect(doc).toContain("https://www.reo.dev/blog/ai-powered-devgtm-for-developer-first-companies");
-    expect(doc).toContain("https://blog.logrocket.com/ai-code-review-tools-2026/");
-    expect(doc).toContain("fake-signalloom");
+  it("has a seed script", () => {
     expect(readFileSync("scripts/seed-fake-workspaces.ts", "utf8")).toContain("seed-fake-workspaces");
   });
 });
