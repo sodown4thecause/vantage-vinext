@@ -1,0 +1,70 @@
+lib/integrations/google-search-console/api.ts
+  s_e4f1252c39f0e9::t_9a64e218780f79 197-198,217-219,268-269
+lib/chat/service.ts
+  s_e4f1252c39f0e9::t_a8f52c202f7029 193
+components/inbox/inbox.tsx
+  s_e4f1252c39f0e9::t_9a64e218780f79 360-361
+test/gsc-service.test.ts
+  s_e4f1252c39f0e9::t_a8f52c202f7029 109-119
+test/questions-report.test.ts
+  s_e4f1252c39f0e9::t_a8f52c202f7029 239-240
+lib/treg/client.ts
+  s_e4f1252c39f0e9::t_9a64e218780f79 28,103,116,213
+lib/questions/report.ts
+  s_e4f1252c39f0e9::t_9a64e218780f79 368,477,505-508
+lib/inbox/platform.ts
+  s_e4f1252c39f0e9::t_9a64e218780f79 18-19
+lib/rag/ingest.ts
+  s_e4f1252c39f0e9::t_9a64e218780f79 122-126
+test/advice-run.test.ts
+  s_e4f1252c39f0e9::t_a8f52c202f7029 210-219
+  s_e4f1252c39f0e9::t_9a64e218780f79 22,39
+lib/dataforseo/client.ts
+  s_e4f1252c39f0e9::t_9a64e218780f79 362-369,385,459-460,467-468
+test/chat-tools.test.ts
+  s_e4f1252c39f0e9::t_9a64e218780f79 188
+test/onboarding-service.test.ts
+  s_e4f1252c39f0e9::t_9a64e218780f79 119,121,124
+test/billing-webhook.test.ts
+  s_e4f1252c39f0e9::t_a8f52c202f7029 148
+test/chat-route.test.ts
+  s_e4f1252c39f0e9::t_a8f52c202f7029 571-579
+test/inbox-platform.test.ts
+  s_e4f1252c39f0e9::t_a8f52c202f7029 11-12
+lib/onboarding/service.ts
+  s_e4f1252c39f0e9::t_9a64e218780f79 5,16,165,167
+test/reddit-crawl4ai.test.ts
+  s_e4f1252c39f0e9::t_a8f52c202f7029 103-110
+test/ai-check-answers.test.ts
+  s_e4f1252c39f0e9::t_a8f52c202f7029 184-190
+test/agent-auth-flow.test.ts
+  s_e4f1252c39f0e9::t_9a64e218780f79 360,363
+test/agent-auth-schema.test.ts
+  s_e4f1252c39f0e9::t_9a64e218780f79 81
+test/treg-usage.test.ts
+  s_e4f1252c39f0e9::t_a8f52c202f7029 56-66
+lib/collectors/reddit.ts
+  s_e4f1252c39f0e9::t_9a64e218780f79 116-117,132,139-144,147-149,233,236
+lib/advice/run.ts
+  s_e4f1252c39f0e9::t_9a64e218780f79 159-160,178-181,184,215
+lib/billing/store.ts
+  s_e4f1252c39f0e9::t_9a64e218780f79 126
+test/rag-ingest.test.ts
+  s_e4f1252c39f0e9::t_55d45e6a976994 13,53-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "424e9e7970b3c8ff325ba392a3430f328f5e5f30",
+  "prompts": {},
+  "sessions": {
+    "s_e4f1252c39f0e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1878952-cc52-4320-be45-99b94399a5d2",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}
