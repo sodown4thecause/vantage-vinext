@@ -181,6 +181,13 @@ describe("askAiEngine", () => {
     expect(answer.costUsd).toBe(0.03);
   });
 
+  it("keeps the reported cost when the whole request fails", async () => {
+    for (const body of [{ status_code: 40200, cost: 0.02 }, { status_code: 20000, cost: 0.02, tasks: [] }]) {
+      await expect(askAiEngine({ engine: "gemini", prompt: "Q?", country: null }, { env, fetchImpl: async () => new Response(JSON.stringify(body)) }))
+        .rejects.toMatchObject({ sent: true, costUsd: 0.02 });
+    }
+  });
+
   it("marks missing credentials as never sent", async () => {
     let called = 0;
     await expect(askAiEngine({ engine: "gemini", prompt: "Q?", country: null }, {

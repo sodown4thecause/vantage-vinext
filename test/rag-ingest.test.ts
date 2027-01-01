@@ -10,7 +10,7 @@ vi.mock("@/lib/db/client", () => ({
   hasDatabaseUrl: () => true,
 }));
 
-import { ingestEvidence, listMemoryEvidence, resetMemoryEvidence, retireEvidence, type EvidenceChunk, type EvidenceDocument } from "@/lib/rag/ingest";
+import { retireDocuments, ingestEvidence, listMemoryEvidence, resetMemoryEvidence, retireEvidence, type EvidenceChunk, type EvidenceDocument } from "@/lib/rag/ingest";
 
 const WS = "11111111-1111-4111-8111-111111111111";
 const OTHER = "22222222-2222-4222-8222-222222222222";
@@ -48,6 +48,13 @@ describe("ingestEvidence", () => {
     await ingestEvidence(WS, [doc], { ai: null });
     await ingestEvidence(WS, [{ ...doc, externalId: "", body: "No id." }], { ai: null });
     expect(live(WS).map((row) => row.body).sort()).toEqual(["Acme finds threads.", "No id."]);
+  });
+
+  it("retires only the documents it is given", async () => {
+    vi.stubEnv("VANTAGE_BACKEND", "memory");
+    await ingestEvidence(WS, [{ ...doc, externalId: "old" }, { ...doc, externalId: "new" }], { ai: null });
+    await retireDocuments(WS, doc.source, ["old"]);
+    expect(live(WS).map((row) => row.externalId)).toEqual(["new"]);
   });
 
   it("is idempotent and retires older snapshots of the same source and id, one workspace only", async () => {

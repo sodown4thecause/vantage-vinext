@@ -8,6 +8,8 @@ describe("platform from the URL host", () => {
     ["https://old.reddit.com/r/SaaS/comments/abc1/x/", "reddit"],
     ["https://x.com/dev/status/1", "x"],
     ["https://twitter.com/dev/status/1", "x"],
+    ["https://m.twitter.com/dev/status/1", "x"],
+    ["https://m.reddit.com/r/a/comments/abc1/", "reddit"],
     ["https://news.ycombinator.com/item?id=9", "hn"],
     ["https://www.linkedin.com/posts/jane-doe_hi-activity-1-ab", "linkedin"],
     ["https://uk.linkedin.com/posts/jane-doe_hi-activity-1-ab", "linkedin"],

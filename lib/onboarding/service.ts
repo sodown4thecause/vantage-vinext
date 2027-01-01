@@ -2,7 +2,7 @@
 import { isProfileComplete, type WorkspaceProfile } from "@/lib/chat/profile";
 import { getProfileStore, type ProfileStore } from "@/lib/chat/profile-store";
 import { getGscService, type GscService } from "@/lib/integrations/google-search-console/service";
-import { ingestEvidence, retireEvidence, type IngestDoc } from "@/lib/rag/ingest";
+import { ingestEvidence, retireDocuments, retireEvidence, type IngestDoc } from "@/lib/rag/ingest";
 import { applyAnswer, initialState, OnboardingError } from "./flow";
 import { researchCompany, ResearchError } from "./research";
 import { getOnboardingStore, toState, type OnboardingStore } from "./store";
@@ -13,6 +13,7 @@ export type OnboardingDeps = {
   profiles?: ProfileStore;
   ingest?: typeof ingestEvidence;
   retire?: typeof retireEvidence;
+  retireDocuments?: typeof retireDocuments;
   gsc?: Pick<GscService, "getSummary">;
   research?: typeof researchCompany;
   now?: () => Date;
@@ -161,9 +162,9 @@ export async function runResearch(workspaceId: string, deps: OnboardingDeps = {}
       await quietly(() => (deps.ingest ?? ingestEvidence)(workspaceId, pages.map((page) => ({
         source: "website", externalId: page.url, url: page.url, title: page.title || page.url, body: page.markdown,
       }))));
-      // Changed while those pages were being saved: they belong to the old site.
+      // Changed while those pages were being saved: these belong to the old site. Another run may have saved the new one's.
       if ((await store.get(workspaceId))?.answers.website !== website) {
-        await quietly(() => (deps.retire ?? retireEvidence)(workspaceId, "website"));
+        await quietly(() => (deps.retireDocuments ?? retireDocuments)(workspaceId, "website", pages.map((page) => page.url)));
       }
     }
     await store.finishResearch(workspaceId, now, "ready", draft);

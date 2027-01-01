@@ -568,4 +568,13 @@ describe("off-limits list", () => {
     });
     expect(calls[0].system).toContain("Revenue figures");
   });
+
+  it("stops the chat when the list cannot be read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { handleChatRequest } = await import("@/lib/chat/service");
+    const { calls, stream } = createStreamSpy();
+    const response = await handleChatRequest(post(validBody()), { stream, getOnboarding: async () => { throw new Error("down"); } }).catch(() => null);
+    expect(response?.ok ?? false).toBe(false);
+    expect(calls).toHaveLength(0);
+  });
 });

@@ -236,6 +236,8 @@ describe("Search Console limits", () => {
     const many = { ...full, decisions: Array.from({ length: 2_000 }, () => full.decisions![0]!), watches: Array.from({ length: 500 }, () => full.watches![0]!) };
     const missing = (await report("reply_quality", many)).gaps.map((g) => g.missing);
     expect(missing).toEqual(expect.arrayContaining(["All thread decisions", "All recorded outcomes"]));
+    const picks = { ...full, latency: Array.from({ length: 2_000 }, () => full.latency![0]!) };
+    expect((await report("listening_latency", picks)).gaps.map((g) => g.missing)).toContain("All picked threads");
     expect((await report("reply_quality")).gaps.map((g) => g.missing)).not.toContain("All thread decisions");
   });
 

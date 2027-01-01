@@ -156,6 +156,8 @@ async function checkTopic(
     if (disputed) counts.disputed += 1;
     const stored = await deps.store.claims(topic.key);
     const gone = new Set<string>();
+    /** Pages that lost a claim count as read only once the claim is removed, so a failure is retried. */
+    const cleared: Record<string, string> = {};
     const reads = await Promise.allSettled(pages.map(async ({ url }) => {
       meter.spend("firecrawl", 1);
       const page = await deps.scrape(url);
@@ -173,10 +175,13 @@ async function checkTopic(
         // A stored claim stands only while its quote is still on the page.
         const text = normalise(page.text);
         for (const claim of stored) {
-          if (claim.url === source.url && !text.includes(claim.quote)) gone.add(claim.id);
+          if (claim.url === source.url && !text.includes(claim.quote)) {
+            gone.add(claim.id);
+            cleared[url] = hash;
+          }
         }
       }
-      seen[url] = hash;
+      if (!(url in cleared)) seen[url] = hash;
     }));
     if (pages.length && reads.every((read) => read.status === "rejected")) throw new Error("No page could be read");
 
@@ -207,6 +212,7 @@ async function checkTopic(
     }
     // Last, so a failed run never leaves a live position citing a deleted claim.
     for (const id of gone) await deps.store.removeClaim(id);
+    Object.assign(seen, cleared);
   } finally {
     await deps.store.recordCheck(topic.key, Object.fromEntries(Object.entries(seen).slice(-SEEN_LIMIT)));
   }

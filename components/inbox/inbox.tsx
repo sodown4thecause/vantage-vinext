@@ -357,7 +357,8 @@ export function Inbox({ workspaceId }: { workspaceId: string }) {
       onChoose={(choice) => void choose(choice)}
       onDraft={(text) => selected && setDrafts((all) => ({ ...all, [selected.threadId]: text }))}
       onCopy={() => {
-        navigator.clipboard.writeText(draft).then(
+        // Missing on pages that are not served securely.
+        (navigator.clipboard?.writeText(draft) ?? Promise.reject()).then(
           () => setNotice("Reply copied."),
           () => setNotice("Could not copy. Select the text and copy it."),
         );

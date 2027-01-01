@@ -359,6 +359,14 @@ export class DataForSeoRequestError extends Error {
   }
 }
 
+/** What DataForSEO says it charged: the request total, or its tasks added up. */
+function reportedCost(payload: unknown): number | undefined {
+  if (!isRecord(payload)) return undefined;
+  const costs = (Array.isArray(payload.tasks) ? payload.tasks : [])
+    .flatMap((task) => (isRecord(task) ? nonNegativeNumber(task.cost) ?? [] : []));
+  return nonNegativeNumber(payload.cost) ?? (costs.length ? costs.reduce((sum, cost) => sum + cost, 0) : undefined);
+}
+
 /** One authenticated live POST, with the shared credential, timeout and status checks. */
 export async function postDataForSeo(
   endpoint: string,
@@ -374,7 +382,7 @@ export async function postDataForSeo(
   const password = env.DATAFORSEO_PASSWORD;
   const send = providerFetch({
     provider: "dataforseo", feature, workspaceId: deps.workspaceId, env, fetchImpl: deps.fetchImpl,
-    costOf: (payload) => isRecord(payload) ? nonNegativeNumber(payload.cost) : undefined,
+    costOf: reportedCost,
   });
   if (!send.viaTreg && (!username?.trim() || !password?.trim())) {
     throw new DataForSeoRequestError(
@@ -448,12 +456,16 @@ export async function postDataForSeo(
   ) {
     throw new DataForSeoRequestError(
       `DataForSEO request failed with status ${payload.status_code}`,
+      true,
+      reportedCost(payload),
     );
   }
   const tasks = payload.tasks;
   if (!Array.isArray(tasks) || tasks.length === 0) {
     throw new DataForSeoRequestError(
       "DataForSEO response could not be parsed: missing tasks",
+      true,
+      reportedCost(payload),
     );
   }
   return { payload, tasks };

@@ -190,6 +190,7 @@ export async function handleChatRequest(
       getApprovalStore();
     const [profile, onboarding] = await Promise.all([
       profileStore.get(workspace),
+      // Holds the off-limits list, so a failed read must stop the chat.
       (deps.getOnboarding ?? getOnboarding)(workspace),
     ]);
     const postedMessages = messages as UIMessage[];

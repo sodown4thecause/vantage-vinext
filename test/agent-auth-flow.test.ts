@@ -357,8 +357,10 @@ describe("registration rules", () => {
 
   it("refuses non-Ed25519 host keys and autonomous mode", async () => {
     const rsaHost = await (await newAgentClient(handler)).register(["search_evidence"], { host_public_key: { kty: "RSA", n: "x", e: "AQAB" } });
+    expect(rsaHost.status).toBe(400);
     expect(rsaHost.body.error).toBe("unsupported_algorithm");
     const autonomous = await (await newAgentClient(handler)).register(["search_evidence"], {}, { mode: "autonomous" });
+    expect(autonomous.status).toBe(400);
     expect(autonomous.body.error).toBe("unsupported_mode");
     expect((await newKey()).jwk.crv).toBe("Ed25519");
   });

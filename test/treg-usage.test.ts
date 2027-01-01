@@ -53,6 +53,17 @@ describe("treg calls name the customer", () => {
     expect(await outcome(() => undefined)).toBeUndefined();
   });
 
+  it("stops waiting when the caller gives up", async () => {
+    const caller = new AbortController();
+    const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) => {
+      caller.abort(new Error("caller left"));
+      init?.signal?.throwIfAborted();
+      return reply({});
+    });
+    await expect(tregPaidCall(call, { env, internal: true, fetchImpl, signal: caller.signal, record: async () => { throw new Error("must not get here"); } })).rejects.toThrow("caller left");
+    expect((fetchImpl.mock.calls[0]![1]!.signal as AbortSignal).aborted).toBe(true);
+  });
+
   it("refuses a call that names neither a customer nor internal work", async () => {
     const fetchImpl = vi.fn();
     await expect(tregPaidCall(call, { env, fetchImpl })).rejects.toThrow("needs a customer");

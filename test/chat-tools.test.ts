@@ -185,7 +185,7 @@ describe("save_workspace_profile tool", () => {
     });
   });
 
-  it("preserves existing product when only audience is sent", async () => {
+  it("fills the market and keeps the saved profile when the rest is blank", async () => {
     await memoryProfileStore.merge(WS_A, {
       product: "Tracker",
       audience: "Ops leads",

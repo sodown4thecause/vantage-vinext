@@ -78,7 +78,7 @@ describe("Agent Auth tables", () => {
     }
     for (const key of config.foreignKeys) {
       const ref = key.reference();
-      expect(migration).toContain(
+      expect(migration.split("\n").filter((line) => line.startsWith(`ALTER TABLE "${config.name}" `)).join("\n")).toContain(
         `FOREIGN KEY ("${ref.columns[0]!.name}") REFERENCES "public"."${getTableConfig(ref.foreignTable).name}"("id") ON DELETE cascade`,
       );
     }

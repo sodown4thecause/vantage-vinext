@@ -15,8 +15,8 @@ export const PLATFORM_LABELS: Record<Platform, string> = {
  * The inbox query runs the same strings in Postgres, so keep them valid in both.
  */
 export const PLATFORM_HOSTS: Record<Exclude<Platform, "other">, string> = {
-  reddit: "^((www|old|new|np|sh)\\.)?reddit\\.com$",
-  x: "^((www|mobile)\\.)?(x|twitter)\\.com$",
+  reddit: "^([a-z0-9-]+\\.)?reddit\\.com$",
+  x: "^((www|mobile|m)\\.)?(x|twitter)\\.com$",
   hn: "^news\\.ycombinator\\.com$",
   linkedin: "^((www|[a-z][a-z])\\.)?linkedin\\.com$",
   github: "^(www\\.)?github\\.com$",

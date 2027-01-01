@@ -145,6 +145,7 @@ describe("POST /api/webhooks/polar", () => {
     expect(stored?.status).toBe("active");
     expect(stored?.workspaceId).toBe(WORKSPACE_ID);
     expect(stored?.trialEnd).toEqual(new Date("2026-12-30T00:00:00.000Z"));
+    expect(stored?.trialEnd).not.toBe((await memoryBillingStore.getSubscription("sub_1"))?.trialEnd);
     expect(effectivePlan("free", stored ? [stored] : [], NOW)).toBe("pro");
   });
 

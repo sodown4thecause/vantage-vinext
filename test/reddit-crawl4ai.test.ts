@@ -100,6 +100,14 @@ describe("reddit collector, Crawl4AI search through treg", () => {
     expect(urls.filter(url => url.includes("/comments/"))).toHaveLength(1);
   });
 
+  it("pays once for a thread the first topic turned down, and still offers it to the next", async () => {
+    const { urls, fetchImpl } = web({ search: listing(row("abc1", "Postgres backups")), threads: { abc1: thread("Postgres backups", "x") } });
+    const result = await redditCollector.run(
+      { ...ctx, config: { ...ctx.config, query: undefined, queries: ["mcp server", "postgres backups"], openings: true } }, { env: TREG, fetchImpl });
+    expect(urls.filter(url => url.includes("/comments/"))).toHaveLength(1);
+    expect(result.conversations).toHaveLength(1);
+  });
+
   it("treats an empty result page as empty, and an unreadable one as a failure", async () => {
     const empty = await redditCollector.run(ctx, { env: TREG, fetchImpl: web({ search: listing() }).fetchImpl });
     expect(empty.conversations).toEqual([]);

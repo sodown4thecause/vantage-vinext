@@ -365,6 +365,7 @@ const sourceUrlKey = (value: unknown) => str(value).replace(/^https?:\/\/(www\.)
 
 const MAX_DECISIONS = 2_000;
 const MAX_WATCHES = 500;
+const MAX_PICKS = 2_000;
 
 function decisions(ctx: Context) {
   return rows(ctx.sql`
@@ -473,7 +474,7 @@ async function listeningLatency(ctx: Context): Promise<Body> {
       left join thread_decisions d on d.thread_id = t.id and d.workspace_id = t.workspace_id
      where t.workspace_id = ${ctx.workspaceId}::uuid and t.mocked = false
      order by p.picked_at desc
-     limit 2000`);
+     limit ${MAX_PICKS}`);
   if (!found.length) return { gaps: [RUN_SCAN] };
   const minutes = (from: unknown, to: unknown) => {
     const value = Math.round((time(to) - time(from)) / 60_000);
@@ -501,7 +502,10 @@ async function listeningLatency(ctx: Context): Promise<Body> {
       { title: "When threads were posted (UTC)", columns: ["Window", "Threads", "Median minutes to pick"], rows: buckets },
       ...(skips.length ? [{ title: "Skip reasons", columns: ["Reason", "Skips"], rows: tally(skips.map((r) => str(r.skipReason) || "none given")) }] : []),
     ],
-    gaps: decided.length ? [] : [gap("Decisions on picked threads", "Use, edit or skip picked threads.", "record_outcomes")],
+    gaps: [
+      ...(decided.length ? [] : [gap("Decisions on picked threads", "Use, edit or skip picked threads.", "record_outcomes")]),
+      ...(found.length >= MAX_PICKS ? [gap("All picked threads", `These times cover the newest ${MAX_PICKS} picks only.`, "none")] : []),
+    ],
     asOf: latestOf(found.map((r) => r.pickedAt)),
   };
 }

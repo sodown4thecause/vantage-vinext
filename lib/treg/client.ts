@@ -25,6 +25,7 @@ export type TregRequest = {
   paid?: boolean;
   /** The provider's own price. treg reports none when it used our key. */
   costOf?: (data: unknown) => number | undefined;
+  signal?: AbortSignal;
 };
 export type TregCall = (request: TregRequest) => Promise<{ data: unknown; costUsd: number; /** False when neither treg nor the provider gave a price. */ priced: boolean }>;
 
@@ -99,7 +100,7 @@ export function createTregClient(options: {
 }): TregCall {
   const wait = options.timeoutMs;
   const timeoutMs = wait && wait > 0 && wait <= 600_000 ? wait : 30_000;
-  return async ({ endpoint, body, maxCostUsd, idempotencyKey, customer, feature, paid, costOf }) => {
+  return async ({ endpoint, body, maxCostUsd, idempotencyKey, customer, feature, paid, costOf, signal }) => {
     if (!Number.isFinite(maxCostUsd) || maxCostUsd <= 0) throw new Error("treg call needs a positive cost cap");
     const { ok, status, readable, data, costUsd, priced } = await sendToTreg({
       token: options.token,
@@ -112,7 +113,7 @@ export function createTregClient(options: {
           "Idempotency-Key": idempotencyKey,
         },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.any([AbortSignal.timeout(timeoutMs), ...(signal ? [signal] : [])]),
       },
       customer, feature, provider: endpoint.split(".")[0]!, costOf, fetcher: options.fetcher ?? fetch, record: options.record,
     });
@@ -209,7 +210,7 @@ export async function tregPaidCall(call: {
   }, async () => {
     const { data, costUsd, priced } = await send({
       endpoint: call.endpoint, body: call.body, maxCostUsd: call.maxUsd, idempotencyKey: crypto.randomUUID(), paid: true,
-      customer, feature: call.action, costOf: call.costOf,
+      customer, feature: call.action, costOf: call.costOf, signal: opts.signal,
     });
     opts.signal?.throwIfAborted();
     return { value: data, recorded: true, ...(priced ? { costUsd } : {}) };

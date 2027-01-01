@@ -19,7 +19,7 @@ function memoryStore(seed: { claims?: Claim[]; live?: LivePosition; states?: Top
   const events: string[] = [];
   const store: AdviceStore = {
     async states() {
-      return seed.states ?? Object.entries(seen).map(([key, value]) => ({ topic: key, checkedAt: day, seen: value, reviewBy: null }));
+      return seed.states ?? Object.entries(seen).map(([key, value]) => ({ topic: key, checkedAt: day, seen: value, reviewBy: live?.reviewBy ?? null }));
     },
     async claims() { return [...claims.values()]; },
     async save(_topic, page, claim) {
@@ -36,7 +36,7 @@ function memoryStore(seed: { claims?: Claim[]; live?: LivePosition; states?: Top
       live = { id: "new", stance: position.stance, status: position.status, claimIds: position.claimIds, reviewBy: position.reviewBy,
         bestTier: position.bestTier, newestEvidence: position.newestEvidence };
     },
-    async extend(_id, reviewBy) { events.push(`extend ${reviewBy}`); },
+    async extend(_id, reviewBy) { if (live) live = { ...live, reviewBy }; events.push(`extend ${reviewBy}`); },
     async expire() { events.push("expire"); live = null; },
     async recordCheck(key, hashes) { events.push("check"); seen[key] = hashes; },
   };
@@ -205,6 +205,16 @@ describe("guidance run", () => {
     t.generate.mockResolvedValue('{"answers":false}');
     await runGuidance(t.deps);
     expect(t.store.claims.size).toBe(0);
+  });
+
+  it("reads a page again next time when its lost claim could not be removed", async () => {
+    const store = memoryStore({ claims: [claim("a", "ahrefs.com", "do", { url: "https://ahrefs.com/a" })] });
+    vi.spyOn(store.store, "removeClaim").mockRejectedValueOnce(new Error("database down"));
+    const t = web({ "https://ahrefs.com/a": {} }, store);
+    t.generate.mockResolvedValue('{"answers":false}');
+    expect(await runGuidance(t.deps)).toMatchObject({ failed: 1 });
+    expect(store.claims.size).toBe(1);
+    expect((await store.store.states())[0]!.seen).toEqual({});
   });
 
   it("keeps a claim when the run fails before the position is replaced", async () => {

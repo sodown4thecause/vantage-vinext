@@ -119,6 +119,11 @@ async function expire(
 export const retireEvidence = (workspaceId: string, source: string, keepIds: readonly string[] = []) =>
   expire(workspaceId, source, { keepIds });
 
+/** Expires only the listed documents of a source. */
+export async function retireDocuments(workspaceId: string, source: string, ids: readonly string[]): Promise<void> {
+  for (const externalId of ids) await expire(workspaceId, source, { externalId });
+}
+
 /** Chunks, embeds and saves documents. Does not touch older versions. */
 export async function writeEvidence(workspaceId: string, documents: EvidenceDocument[], deps: IngestDeps = {}): Promise<void> {
   if (documents.length === 0) return;

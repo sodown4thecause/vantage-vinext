@@ -123,6 +123,7 @@ function cloneSubscription(subscription: BillingSubscription): BillingSubscripti
       ? new Date(subscription.currentPeriodEnd)
       : null,
     endedAt: subscription.endedAt ? new Date(subscription.endedAt) : null,
+    trialEnd: subscription.trialEnd ? new Date(subscription.trialEnd) : null,
     polarModifiedAt: subscription.polarModifiedAt
       ? new Date(subscription.polarModifiedAt)
       : null,

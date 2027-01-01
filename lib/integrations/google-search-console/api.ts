@@ -194,6 +194,8 @@ async function googleApiError(
   return new GscApiError(message, response.status, code);
 }
 
+const isObject = <T,>(body: T | null): body is T => body !== null && typeof body === "object" && !Array.isArray(body);
+
 /** GET https://www.googleapis.com/webmasters/v3/sites */
 export async function listGscSites(
   accessToken: string,
@@ -212,7 +214,9 @@ export async function listGscSites(
   const body = (await response.json().catch(() => null)) as {
     siteEntry?: Array<{ siteUrl?: unknown; permissionLevel?: unknown }>;
   } | null;
-  const entries = Array.isArray(body?.siteEntry) ? body.siteEntry : [];
+  // Google leaves the list out when it is empty, but an unreadable answer is not an empty one.
+  if (!isObject(body)) throw new GscApiError("Google returned an unreadable answer.", 502, "sites_list_failed");
+  const entries = Array.isArray(body.siteEntry) ? body.siteEntry : [];
   return entries
     .filter(
       (entry): entry is { siteUrl: string; permissionLevel: string } =>
@@ -261,7 +265,8 @@ export async function queryGscSearchAnalytics(input: {
   const body = (await response.json().catch(() => null)) as {
     rows?: Array<Record<string, unknown>>;
   } | null;
-  const rows = Array.isArray(body?.rows) ? body.rows : [];
+  if (!isObject(body)) throw new GscApiError("Google returned an unreadable answer.", 502, "search_analytics_failed");
+  const rows = Array.isArray(body.rows) ? body.rows : [];
   return rows.map((row) => ({
     keys: Array.isArray(row.keys) ? row.keys.map((key) => String(key)) : [],
     clicks: typeof row.clicks === "number" ? row.clicks : 0,

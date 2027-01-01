@@ -113,6 +113,8 @@ function alexandriaRow(row: Record<string, unknown>, query: string): Candidate |
 async function discover(
   query: string, limit: number, recencyMinutes: number, ctx: CollectorContext, deps: CollectorDeps, failures: string[],
   known: ReadonlyMap<string, unknown>,
+  /** Threads already paid for in this run. Null when the read failed. */
+  opened: Map<string, Candidate | null>,
 ): Promise<Candidate[]> {
   const env = deps.env ?? process.env;
   const shared = {
@@ -127,16 +129,24 @@ async function discover(
   if (hasTregToken(env)) {
     ladder.push(["crawl4ai", async () => {
       const links = (await searchRedditPages(redditQuery(query), timeframe, shared))
-        .filter(link => !known.has(`https://www.reddit.com/comments/${link.id}/`));
+        .filter(link => !known.has(`https://www.reddit.com/comments/${link.id}/`) && opened.get(link.id) !== null);
       // Reddit matches loosely, so the titles that name the topic are read first.
       const onTopic = (link: { title: string }) => Number(mentionsQuery(query, link.title));
       links.sort((a, b) => onTopic(b) - onTopic(a));
       const read: Candidate[] = [];
       let refusals = 0;
       for (const link of links.slice(0, Math.min(limit, MAX_THREADS_PER_SEARCH))) {
+        const before = opened.get(link.id);
+        if (before) {
+          read.push({ ...before, query });
+          continue;
+        }
+        opened.set(link.id, null);
         try {
           const thread = await readRedditThread(link.url, shared);
-          read.push(candidate(link.id, thread.title, thread.body, thread.postedAt, query, "crawl4ai", thread.author));
+          const found = candidate(link.id, thread.title, thread.body, thread.postedAt, query, "crawl4ai", thread.author);
+          opened.set(link.id, found);
+          read.push(found);
           refusals = 0;
         } catch (error) {
           if (isTerminal(error, ctx.signal)) throw error;
@@ -220,9 +230,10 @@ export const redditCollector: Collector = {
 
     const byUrl = new Map<string, Candidate>();
     const rejected = new Set<string>();
+    const opened = new Map<string, Candidate | null>();
     for (const query of queries) {
       if (byUrl.size >= limit) break;
-      for (const found of await discover(query, limit, recencyMinutes, ctx, deps, failures, byUrl)) {
+      for (const found of await discover(query, limit, recencyMinutes, ctx, deps, failures, byUrl, opened)) {
         if (byUrl.size >= limit) break;
         // Before the cap, so promotion cannot take the places of later topics.
         // Every provider is asked for plain words, so hold each result to the full topic.

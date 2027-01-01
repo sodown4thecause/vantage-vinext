@@ -106,6 +106,17 @@ async function seedConnection(
   }
 }
 
+it("treats an unreadable Google answer as a failure, not as no data", async () => {
+  const { listGscSites, queryGscSearchAnalytics } = await import("@/lib/integrations/google-search-console/api");
+  const broken = (async () => new Response("<html>", { status: 200 })) as typeof fetch;
+  const empty = (async () => jsonResponse(200, {})) as typeof fetch;
+  const query = { accessToken: "t", siteUrl: "sc-domain:a.dev", startDate: "2026-12-01", endDate: "2026-12-28", dimensions: ["page"] };
+  await expect(listGscSites("t", broken)).rejects.toThrow("unreadable");
+  await expect(queryGscSearchAnalytics({ ...query, fetchImpl: broken })).rejects.toThrow("unreadable");
+  expect(await listGscSites("t", empty)).toEqual([]);
+  expect(await queryGscSearchAnalytics({ ...query, fetchImpl: empty })).toEqual([]);
+});
+
 beforeEach(() => {
   resetMemoryGscConnections();
 });
