@@ -1,0 +1,101 @@
+functions/experimentreport.ts
+  s_e4f1252c39f0e9::t_d8fe96a38eeb19 55
+test/experiment-functions-c.test.ts
+  s_e4f1252c39f0e9::t_9b5ad413e8b370 127-128,132,155,159
+  s_e4f1252c39f0e9::t_b2c24557008018 4,34,41,112-117
+lib/experiments/runner.ts
+  s_e4f1252c39f0e9::t_d8fe96a38eeb19 2,25-30,56-57
+drizzle/pending/0019_experiments.sql
+  s_e4f1252c39f0e9::t_d8fe96a38eeb19 109-110
+functions/gscopportunities.ts
+  s_e4f1252c39f0e9::t_d8fe96a38eeb19 11-13,70-71
+lib/db/schema.ts
+  s_e4f1252c39f0e9::t_d8fe96a38eeb19 713-714,737
+lib/experiments/evaluators.ts
+  s_e4f1252c39f0e9::t_d8fe96a38eeb19 69-71
+lib/experiments/registry.ts
+  s_e4f1252c39f0e9::t_d8fe96a38eeb19 2,34-35
+scripts/experiments/collect-routines.ts
+  s_e4f1252c39f0e9::t_d8fe96a38eeb19 60-75,84-85,95-96,125-136,178
+functions/routineingest.ts
+  s_e4f1252c39f0e9::t_d8fe96a38eeb19 40,60-61
+test/opencode-commands.test.ts
+  s_e4f1252c39f0e9::t_ba3fb652c8db6a 6,17,57-58,62-63,75-90,127-141
+  s_e4f1252c39f0e9::t_ad2f128ce78570 142-143
+functions/icpsignaldigest.ts
+  s_e4f1252c39f0e9::t_d8fe96a38eeb19 37-41
+lib/experiments/treg.ts
+  s_e4f1252c39f0e9::t_d8fe96a38eeb19 19-20,33
+lib/experiments/ports.ts
+  s_e4f1252c39f0e9::t_d8fe96a38eeb19 10,113,115-116,173-175,187,192
+lib/experiments/budget.ts
+  s_e4f1252c39f0e9::t_d8fe96a38eeb19 69-76
+functions/budgetguard.ts
+  s_e4f1252c39f0e9::t_d8fe96a38eeb19 2,16
+scripts/opencode/run.mjs
+  s_e4f1252c39f0e9::t_d8fe96a38eeb19 11-12,33-36,64-65,81-94,101-103,118-119
+lib/experiments/experiment-store.ts
+  s_e4f1252c39f0e9::t_d8fe96a38eeb19 47,49-53
+lib/experiments/types.ts
+  s_e4f1252c39f0e9::t_d8fe96a38eeb19 84
+scripts/experiments/seed.ts
+  s_e4f1252c39f0e9::t_d8fe96a38eeb19 60,72,74-76,80-81
+lib/seo/gsc-opportunities.ts
+  s_e4f1252c39f0e9::t_d8fe96a38eeb19 36
+functions/experimentrunner.ts
+  s_e4f1252c39f0e9::t_d8fe96a38eeb19 5,21
+lib/experiments/decision.ts
+  s_e4f1252c39f0e9::t_d8fe96a38eeb19 63,66-67
+test/global-setup.ts
+  s_e4f1252c39f0e9::t_ba3fb652c8db6a 18-22
+lib/experiments/routine-results.ts
+  s_e4f1252c39f0e9::t_d8fe96a38eeb19 25-26,37,44-46
+lib/experiments/external-spend.ts
+  s_e4f1252c39f0e9::t_d8fe96a38eeb19 1-69
+functions/competitorwatch.ts
+  s_e4f1252c39f0e9::t_d8fe96a38eeb19 109-110,118-119,121-124
+drizzle/pending/0020_gsc_snapshots.sql
+  s_e4f1252c39f0e9::t_d8fe96a38eeb19 21-22
+test/aside-routines-doc.test.ts
+  s_e4f1252c39f0e9::t_95f147b3b995dd 9
+test/competitor-watch.test.ts
+  s_e4f1252c39f0e9::t_0af7a9f8616e0c 69,95,107-108,110-113,117,151-167
+test/experiment-budget-store.test.ts
+  s_e4f1252c39f0e9::t_94e71f9c1a0253 17,33
+test/experiment-core.test.ts
+  s_e4f1252c39f0e9::t_3d916b6154d1e6 69-73,96,98-99,108,132-155,208-218
+test/experiment-functions-a.test.ts
+  s_e4f1252c39f0e9::t_e64368d402338b 69-73,145
+test/experiment-migrations.test.ts
+  s_e4f1252c39f0e9::t_204a5e6bf6e97e 35,40-44
+test/experiment-ports.test.ts
+  s_e4f1252c39f0e9::t_164e045de2c8c1 36-42,73,82,84-102
+test/experiment-registry.test.ts
+  s_e4f1252c39f0e9::t_361ee8d9747d15 42-44,132,142-147
+test/experiment-routines.test.ts
+  s_e4f1252c39f0e9::t_b4907883d4b0bf 7-8,13-15,25,30,70-83,85,156,195-196,201-203,229-259
+test/experiment-runner.test.ts
+  s_e4f1252c39f0e9::t_0ebd9f83c6fc99 106-113,157-173
+test/gsc-opportunities.test.ts
+  s_e4f1252c39f0e9::t_591147fe194377 103-105,137-146
+test/icp-signal-digest.test.ts
+  s_e4f1252c39f0e9::t_40dd5015bc4667 64-65
+test/model-call-limits.test.ts
+  s_e4f1252c39f0e9::t_84ad9ffaa6666c 30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f5907270ac31f7f0f75454ac24f8543b4de2f2aa",
+  "prompts": {},
+  "sessions": {
+    "s_e4f1252c39f0e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1878952-cc52-4320-be45-99b94399a5d2",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}
