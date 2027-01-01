@@ -86,6 +86,18 @@ export function logChatStepError(event: ChatStepErrorEventLike = {}): void {
   console.error("[chat] model stream step failed", chatStepErrorMetadata(event));
 }
 
+/** Logs a failed chat request: the error's name and database code only, never its text. */
+export function logChatRequestError(error: unknown): void {
+  const { errorName } = chatStepErrorMetadata({ error });
+  let code: unknown;
+  try {
+    code = (error as { cause?: { code?: unknown } } | null)?.cause?.code ?? (error as { code?: unknown } | null)?.code;
+  } catch {
+    // An error that cannot be read must not replace the 500 response.
+  }
+  console.error("[chat] request failed", { service: CHAT_SERVICE_TAG, errorName, code: safeLabel(code, "none") });
+}
+
 export function chatTokenUsageMetadata(
   totals: Partial<TokenUsageTotals> | undefined,
 ): ChatTokenUsageMetadata {

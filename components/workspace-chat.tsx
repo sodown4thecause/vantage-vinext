@@ -153,6 +153,8 @@ export function WorkspaceChat({
   const { messages, sendMessage, addToolApprovalResponse, status, error, stop } =
     useChat({
       messages: initialMessages,
+      // Stored as the row id, which is a uuid column. The default id is not one.
+      generateId: () => crypto.randomUUID(),
       transport: new DefaultChatTransport({
         api: "/api/workspace/chat",
         body: { workspaceId, lane },
