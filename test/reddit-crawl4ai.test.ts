@@ -100,6 +100,18 @@ describe("reddit collector, Crawl4AI search through treg", () => {
     expect(urls.filter(url => url.includes("/comments/"))).toHaveLength(1);
   });
 
+  it("still asks the next provider when every thread found already failed", async () => {
+    const { fetchImpl } = web({ search: listing(row("abc1", "MCP server")) });
+    let searches = 0;
+    const both = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/crawl4ai.web.scrape")) return fetchImpl(url, init);
+      searches += 1;
+      return new Response(JSON.stringify({ success: true, data: { alexandria: [{ provider: "scrapecreators", capability: "reddit/search-posts", creditsCost: 1, data: { posts: [] } }] } }));
+    });
+    await redditCollector.run({ ...ctx, config: { ...ctx.config, query: undefined, queries: ["mcp server", "mcp"] } }, { env: TREG, fetchImpl: both });
+    expect(searches).toBe(2);
+  });
+
   it("pays once for a thread the first topic turned down, and still offers it to the next", async () => {
     const { urls, fetchImpl } = web({ search: listing(row("abc1", "Postgres backups")), threads: { abc1: thread("Postgres backups", "x") } });
     const result = await redditCollector.run(

@@ -573,8 +573,8 @@ describe("off-limits list", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { handleChatRequest } = await import("@/lib/chat/service");
     const { calls, stream } = createStreamSpy();
-    const response = await handleChatRequest(post(validBody()), { stream, getOnboarding: async () => { throw new Error("down"); } }).catch(() => null);
-    expect(response?.ok ?? false).toBe(false);
+    const response = await handleChatRequest(post(validBody()), { stream, getOnboarding: async () => { throw new Error("down"); } });
+    expect(response.status).toBe(500);
     expect(calls).toHaveLength(0);
   });
 });

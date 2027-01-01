@@ -129,7 +129,7 @@ async function discover(
   if (hasTregToken(env)) {
     ladder.push(["crawl4ai", async () => {
       const links = (await searchRedditPages(redditQuery(query), timeframe, shared))
-        .filter(link => !known.has(`https://www.reddit.com/comments/${link.id}/`) && opened.get(link.id) !== null);
+        .filter(link => !known.has(`https://www.reddit.com/comments/${link.id}/`));
       // Reddit matches loosely, so the titles that name the topic are read first.
       const onTopic = (link: { title: string }) => Number(mentionsQuery(query, link.title));
       links.sort((a, b) => onTopic(b) - onTopic(a));
@@ -137,6 +137,7 @@ async function discover(
       let refusals = 0;
       for (const link of links.slice(0, Math.min(limit, MAX_THREADS_PER_SEARCH))) {
         const before = opened.get(link.id);
+        if (before === null) continue;
         if (before) {
           read.push({ ...before, query });
           continue;
