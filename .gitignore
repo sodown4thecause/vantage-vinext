@@ -37,6 +37,7 @@ eval/offline/.results/
 !/AGENTS.md
 !/content/**/*.md
 !/skills/**/*.md
-!/.agents/**/*.md
-!/.opencode/**/*.md
+!/.agents/skills/**/*.md
+!/.opencode/agents/*.md
+!/.opencode/commands/*.md
 /docs/research/
