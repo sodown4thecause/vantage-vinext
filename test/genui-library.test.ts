@@ -171,6 +171,12 @@ describe("malicious specs", () => {
     expect(html).not.toContain("stray");
   });
 
+  it("still draws an element where it fits after a StatRow refused it", () => {
+    const html = draw(program({ root: el("Stack", {}, ["row", "s"]), row: el("StatRow", {}, ["t"]), s: el("Section", { title: "Notes" }, ["t"]), t: el("Text", { text: "kept" }) }));
+    expect(html.match(/kept/g)).toHaveLength(1);
+    expect(html).toContain(PARTIAL);
+  });
+
   it("says so when a component that takes no children is given some", () => {
     const html = draw(program({ root: el("Stack", {}, ["t"]), t: el("Text", { text: "kept" }, ["lost"]), lost: el("Text", { text: "gone" }) }));
     expect(html).toContain("kept");

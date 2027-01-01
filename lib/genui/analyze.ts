@@ -37,12 +37,13 @@ export function analyzeVisual(code: string): { verdict: Verdict; spec: VisualSpe
   /** Adds an element and its children; false when it cannot be drawn. */
   const add = (key: unknown, depth: number, only?: ComponentName): boolean => {
     if (typeof key !== "string" || seen.has(key) || depth > MAX_DEPTH) return false;
-    seen.add(key);
     const element = written.get(key) as { type?: unknown; props?: unknown; children?: unknown } | null | undefined;
     const type = element?.type;
     if (!isName(type) || (only && type !== only)) return false;
     const props = COMPONENT_SPECS[type].props.safeParse(element?.props ?? {});
     if (!props.success) return false;
+    // Only a drawn element is used up; one refused here may still fit elsewhere.
+    seen.add(key);
     const node = { type, props: props.data as Record<string, unknown>, children: [] as string[] };
     elements.push([key, node]);
     const children: unknown[] = Array.isArray(element?.children) ? element.children : [];
