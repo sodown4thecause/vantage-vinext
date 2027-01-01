@@ -29,3 +29,15 @@ test-results/
 eval/offline/.results/
 .neon
 .dev.vars*
+
+# Markdown stays local unless the product, the tools or the README need it.
+# Files already in git keep being tracked. Research is private: never add it back.
+*.md
+!/README.md
+!/AGENTS.md
+!/content/**/*.md
+!/skills/**/*.md
+!/.agents/skills/**/*.md
+!/.opencode/agents/*.md
+!/.opencode/commands/*.md
+/docs/research/

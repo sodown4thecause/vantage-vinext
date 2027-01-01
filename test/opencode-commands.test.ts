@@ -1,13 +1,20 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it, vi } from "vitest";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const script = join(root, "scripts/opencode/run.mjs");
 const dir = mkdtempSync(join(tmpdir(), "oc-run-"));
+// The runner works on the checkout it sits in. docs/research/ is private and not in git, so it runs in a copy.
+const checkout = join(dir, "checkout");
+const script = join(checkout, "scripts/opencode/run.mjs");
+const research = join(checkout, "docs/research");
+cpSync(join(root, "scripts/opencode/run.mjs"), script);
+cpSync(join(root, ".opencode/commands"), join(checkout, ".opencode/commands"), { recursive: true });
+mkdirSync(research, { recursive: true });
+writeFileSync(join(research, "pricing.md"), "# Pricing\n");
 const fake = join(dir, "fake-opencode.mjs");
 const seen = join(dir, "seen.json");
 writeFileSync(
@@ -73,15 +80,23 @@ describe("scripts/opencode/run.mjs", () => {
   });
 
   it("reports a refresh that changed a file it was not given", () => {
-    const stray = join(root, "docs/research/zz-stray-test.md");
-    try {
-      const result = run(["research-refresh", "docs/research/pricing.md"], { FAKE_EDIT: stray });
-      expect(result.status).toBe(3);
-      expect(result.stderr).toContain("zz-stray-test.md");
-    } finally {
-      rmSync(stray, { force: true });
-    }
+    const result = run(["research-refresh", "docs/research/pricing.md"], { FAKE_EDIT: join(research, "zz-stray-test.md") });
+    expect(result.status).toBe(3);
+    expect(result.stderr).toContain("zz-stray-test.md");
     expect(run(["research-refresh", "docs/research/pricing.md"]).status).toBe(0);
+  });
+
+  it.each(["research-refresh", "plan-diff"])("%s stops before a paid run when the private research is missing", (name) => {
+    renameSync(research, `${research}-away`);
+    try {
+      const result = run([name]);
+      expect(result.status).toBe(2);
+      expect(result.stderr).toContain("docs/research");
+      expect(existsSync(seen)).toBe(false);
+      expect(run([name, "--dry-run"]).status).toBe(0);
+    } finally {
+      renameSync(`${research}-away`, research);
+    }
   });
 
   it.each(["-5", "Infinity", "99999999999"])("ignores an unusable timeout of %s", (value) => {

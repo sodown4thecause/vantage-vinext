@@ -9,7 +9,7 @@
  */
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -61,6 +61,12 @@ function resolveBin() {
   return fail("opencode not found on PATH. Set OPENCODE_BIN.", 1);
 }
 
+const research = join(root, "docs/research");
+// The research is private and not in git, so a fresh checkout does not have it.
+if (!dryRun && ["research-refresh", "plan-diff"].includes(name) && !statSync(research, { throwIfNoEntry: false })?.isDirectory()) {
+  fail(`${name} needs the private docs/research/ folder. Copy it into this checkout first.`);
+}
+
 // A preview must work where OpenCode is not installed.
 const [bin, ...prefix] = dryRun ? [process.env.OPENCODE_BIN || "opencode"] : resolveBin();
 // --standalone: a private server that inherits this environment and ends with the run.
@@ -79,7 +85,6 @@ const env = { ...process.env, TEST_DATABASE_URL: "" };
 delete env.PWD;
 
 /** The agent may edit all of docs/research/, so a refresh is checked against the one file it was given. */
-const research = join(root, "docs/research");
 const fingerprint = () => new Map(name !== "research-refresh" ? [] : readdirSync(research, { recursive: true, withFileTypes: true })
   .filter((entry) => entry.isFile())
   .map((entry) => join(entry.parentPath, entry.name))
