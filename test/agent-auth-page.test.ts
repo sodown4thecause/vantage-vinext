@@ -127,6 +127,8 @@ describe("approval page", () => {
     const wrong = await redirectOf(actions.decideAgent(form({ ...fields, user_code: "AAAA-AAAA" })));
     expect(wrong).toContain("result=invalid_user_code");
     expect(await render({ ...params, result: "invalid_user_code" })).toContain("That code does not match");
+    for (const result of ["constructor", "made_up"]) expect(await render({ ...params, result }), result).not.toContain('role="status"');
+    expect(await render({ ...params, result: "failed" })).toContain("That did not work");
 
     expect(await redirectOf(actions.decideAgent(form({ ...fields, user_code: code })))).toBe("/device/capabilities?result=approved");
     const listed = await render();

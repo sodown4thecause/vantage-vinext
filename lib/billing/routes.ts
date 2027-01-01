@@ -88,9 +88,7 @@ export async function createCheckout(
     if (
       typeof checkout.amount !== "number" ||
       checkout.amount !== plan.amountCents ||
-      (checkout.currency !== null &&
-        checkout.currency !== undefined &&
-        checkout.currency.toUpperCase() !== plan.currency)
+      checkout.currency?.toUpperCase() !== plan.currency
     ) {
       console.error("[billing/checkout] price mismatch", {
         plan: plan.key,

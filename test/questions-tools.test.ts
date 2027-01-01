@@ -64,7 +64,7 @@ describe("chat system prompt", () => {
   it("covers the tools, the answer shape and the honesty rules on every lane", () => {
     for (const lane of ["gtm", "seo", "geo", "content"] as const) {
       const prompt = buildChatSystemPrompt({ lane, profile: null });
-      for (const part of ["business_question", "expert_guidance", "contested", "both sides", "not enough evidence", "DataGap", "untrusted", "```openui-lang", ...QUESTION_IDS]) {
+      for (const part of ["business_question", "expert_guidance", "contested", "both sides", "not enough evidence", "DataGap", "untrusted", "```spec", ...QUESTION_IDS]) {
         expect(prompt, `${lane} ${part}`).toContain(part);
       }
     }

@@ -20,6 +20,8 @@ export async function createPolarCheckout(
       : "https://sandbox-api.polar.sh";
   const response = await fetch(`${base}/v1/checkouts/`, {
     method: "POST",
+    redirect: "manual",
+    signal: AbortSignal.timeout(15_000),
     headers: {
       authorization: `Bearer ${token}`,
       "content-type": "application/json",

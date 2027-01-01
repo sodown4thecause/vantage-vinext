@@ -10,7 +10,7 @@ import {
 import { getAuth } from "@/lib/auth/server";
 
 import { decideAgent, revokeAgent } from "./actions";
-import { approvalPath, requestHeaders } from "./shared";
+import { approvalPath, messageFor, requestHeaders } from "./shared";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Connected agents", robots: { index: false } };
@@ -22,17 +22,6 @@ const CAPABILITY_COPY: Record<string, string> = {
   gsc_performance: "Read your Google Search Console clicks, impressions and positions.",
   search_evidence: "Search the evidence saved in your workspace.",
   draft_reply: "Write a reply as text, using an AI model. Nothing is sent or posted.",
-};
-
-const MESSAGES: Record<string, string> = {
-  approved: "Agent connected.",
-  denied: "Request cancelled. The agent has no access.",
-  revoked: "Agent removed. It can no longer use your workspace.",
-  invalid_user_code: "That code does not match. Check the code your agent is showing.",
-  fresh_session_required: "Sign in again, then approve.",
-  approval_expired: "This request expired. Ask your agent to request approval again.",
-  agent_limit_reached: "You have too many connected agents. Remove one first.",
-  capability_request_owner_mismatch: "This device belongs to another account.",
 };
 
 const BUTTON =
@@ -83,7 +72,7 @@ export default async function DeviceCapabilitiesPage({
   const connected = agents.filter((a) => a.status !== "revoked" && a.status !== "rejected");
   const fresh =
     Date.now() - new Date(session.session.createdAt).getTime() < AGENT_AUTH_LIMITS.freshSessionSeconds * 1000;
-  const message = MESSAGES[one("result")] ?? (one("result") ? "That did not work. Try again." : "");
+  const message = messageFor(one("result"));
 
   return (
     <Shell>

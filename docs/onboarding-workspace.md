@@ -7,9 +7,9 @@ between the parts. Shared types: `lib/onboarding/types.ts`,
 ## Decisions
 
 - **Reddit and X stay on.** They are the core of the product.
-- **OpenUI draws chat answers; json-render keeps approvals, receipts and post
-  cards.** The model writes OpenUI Lang from our own component list only. It gets
-  no tool provider and no approval component, so it can never fake an approval.
+- **json-render draws everything: chat answers, approvals, receipts and post
+  cards.** Chat answers use their own component list with no actions, no state
+  and no approval component, so the model can never fake an approval.
 - **Numbers must be traceable.** A figure in a visual that is not in that answer's
   tool results is marked "Estimate, not from your data".
 - **Expert guidance is separate from workspace evidence.** It is public research,
