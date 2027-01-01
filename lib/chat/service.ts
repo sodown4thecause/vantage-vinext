@@ -36,6 +36,7 @@ import {
 } from "./tools";
 import {
   buildChatStreamReliabilityOptions,
+  logChatRequestError,
   logChatStepError,
   logChatTokenUsage,
   type ChatStepErrorEventLike,
@@ -293,7 +294,8 @@ export async function handleChatRequest(
       toolsContext,
       toolApproval,
     });
-  } catch {
+  } catch (error) {
+    logChatRequestError(error);
     return Response.json({ error: "request_failed" }, { status: 500 });
   }
 }
