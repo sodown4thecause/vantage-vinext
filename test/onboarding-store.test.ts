@@ -59,11 +59,10 @@ describe("onboarding store on Postgres", () => {
 });
 
 describe("onboarding migration", () => {
-  const sql = readFileSync("drizzle/pending/0022_workspace_onboarding.sql", "utf8");
+  const sql = readFileSync("drizzle/0022_workspace_onboarding.sql", "utf8");
 
-  it("is pinned unapplied and matches the Drizzle tables column for column", () => {
-    expect(sql).toContain("PINNED UNAPPLIED");
-    expect(readFileSync("drizzle/meta/_journal.json", "utf8")).not.toContain("0022");
+  it("is in the journal and matches the Drizzle tables column for column", () => {
+    expect(readFileSync("drizzle/meta/_journal.json", "utf8")).toContain("0022_workspace_onboarding");
     for (const table of [workspaceOnboarding, aiAnswerChecks]) {
       const name = getTableName(table);
       const start = sql.indexOf(`CREATE TABLE "${name}" (`);

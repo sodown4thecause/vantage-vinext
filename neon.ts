@@ -1,15 +1,15 @@
 import { defineConfig } from "@neon/config/v1";
 import { BUDGET_PROVIDERS } from "./lib/experiments/types";
 
-// Learning-loop schedules depend on pending migrations 0014-0015; enable them
+// Learning-loop schedules depend on migrations 0014-0015; enable them
 // only after those tables/views exist on the target branch.
 const learningSchedules = process.env.VANTAGE_LEARNING_SCHEDULES === "on";
-// Experiment-loop schedules depend on pending migrations 0019-0020.
+// Experiment-loop schedules depend on migrations 0019-0020.
 const experimentSchedules = process.env.VANTAGE_EXPERIMENT_SCHEDULES === "on";
-// The expert guidance schedule depends on pending migrations 0019 and 0021.
+// The expert guidance schedule depends on migrations 0019 and 0021.
 const guidanceSchedule = process.env.VANTAGE_GUIDANCE_SCHEDULE === "on";
 
-// The usage check and usage billing depend on pending migrations 0010 and 0024.
+// The usage check and usage billing depend on migrations 0010 and 0024.
 const usageSchedule = process.env.VANTAGE_USAGE_SCHEDULE === "on";
 
 const workspaceEnv = {

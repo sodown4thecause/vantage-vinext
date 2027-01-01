@@ -263,8 +263,7 @@ describe("pairwise pre-screen (#198)", () => {
   });
 
   it("ships the pinned learning_pairwise migration", () => {
-    const migration = readFileSync("drizzle/pending/0016_learning_pairwise.sql", "utf8");
-    expect(migration).toContain("PINNED UNAPPLIED");
+    const migration = readFileSync("drizzle/0016_learning_pairwise.sql", "utf8");
     expect(migration).toContain('CREATE TABLE "learning_pairwise"');
     for (const column of ["workspace_id", "run_id", "community", "thread_id", "threshold", "result"]) {
       expect(migration).toContain(`"${column}"`);

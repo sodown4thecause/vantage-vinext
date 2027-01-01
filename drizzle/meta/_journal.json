@@ -99,6 +99,83 @@
       "when": 1798532746212,
       "tag": "0018_google_search_console_connections",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798790400000,
+      "tag": "0010_billing",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1798790460000,
+      "tag": "0014_decision_calls",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798790520000,
+      "tag": "0015_gate_thresholds",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798790580000,
+      "tag": "0016_learning_pairwise",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798790640000,
+      "tag": "0017_exemplar_embeddings",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798790700000,
+      "tag": "0019_experiments",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798790760000,
+      "tag": "0020_gsc_snapshots",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798790820000,
+      "tag": "0021_expert_guidance",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798790880000,
+      "tag": "0022_workspace_onboarding",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798790940000,
+      "tag": "0023_agent_auth",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798791000000,
+      "tag": "0024_provider_usage",
+      "breakpoints": true
     }
   ]
 }

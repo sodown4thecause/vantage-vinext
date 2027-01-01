@@ -22,7 +22,7 @@ const ours: Record<string, PgTable> = { ...tables };
 const allTables: Record<string, PgTable> = { ...tables, user: schema.user };
 const SQL_TYPES: Record<string, string> = { string: "text", date: "timestamp with time zone", number: "integer" };
 
-const migration = readFileSync("drizzle/pending/0023_agent_auth.sql", "utf8").replace(/\r\n/g, "\n");
+const migration = readFileSync("drizzle/0023_agent_auth.sql", "utf8").replace(/\r\n/g, "\n");
 
 describe("Agent Auth tables", () => {
   it("covers every model the plugin declares, plus only our replay store", () => {
@@ -84,8 +84,8 @@ describe("Agent Auth tables", () => {
     }
   });
 
-  it("stays out of the migration journal", () => {
-    expect(readFileSync("drizzle/meta/_journal.json", "utf8")).not.toContain("agent_auth");
+  it("is in the migration journal", () => {
+    expect(readFileSync("drizzle/meta/_journal.json", "utf8")).toContain("0023_agent_auth");
   });
 
   it("is registered with the real drizzle adapter under the plugin's model names", async () => {

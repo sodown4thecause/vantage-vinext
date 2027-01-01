@@ -506,8 +506,7 @@ export const threadDecisions = pgTable(
 );
 
 /* -------------------------------------------------------------------------- */
-/* Learning loop #195: decision-model call log. Pending migration at          */
-/* drizzle/pending/0014_decision_calls.sql.                                   */
+/* Learning loop #195: decision-model call log (drizzle/0014).              */
 /* -------------------------------------------------------------------------- */
 export const decisionCalls = pgTable(
   "decision_calls",
@@ -551,8 +550,7 @@ export const decisionCalls = pgTable(
 );
 
 /* -------------------------------------------------------------------------- */
-/* Learning loop #196: calibrated gate thresholds. Pending migration at       */
-/* drizzle/pending/0015_gate_thresholds.sql.                                  */
+/* Learning loop #196: calibrated gate thresholds (drizzle/0015).           */
 /* -------------------------------------------------------------------------- */
 export const gateThresholds = pgTable(
   "gate_thresholds",
@@ -585,7 +583,7 @@ export const gateThresholds = pgTable(
 );
 
 /* -------------------------------------------------------------------------- */
-/* Experiment loop. Pending migrations drizzle/pending/0019 and 0020.         */
+/* Experiment loop (drizzle/0019 and 0020).                                 */
 /* -------------------------------------------------------------------------- */
 const tenantId = () =>
   uuid("workspace_id")
@@ -965,8 +963,7 @@ export const learningEvalScores = pgTable(
 );
 
 /* -------------------------------------------------------------------------- */
-/* Learning loop #198: pairwise model pre-screen. Pending migration at        */
-/* drizzle/pending/0016_learning_pairwise.sql.                                */
+/* Learning loop #198: pairwise model pre-screen (drizzle/0016).            */
 /* -------------------------------------------------------------------------- */
 export const learningPairwise = pgTable(
   "learning_pairwise",
@@ -1106,8 +1103,7 @@ export const workspaceChatApprovals = pgTable(
 );
 
 /* -------------------------------------------------------------------------- */
-/* Billing and plan metering (issue #83). Migration pinned UNAPPLIED at       */
-/* drizzle/pending/0009_billing.sql until Liam approves it.                   */
+/* Billing and plan metering, issue #83 (drizzle/0010).                     */
 /* -------------------------------------------------------------------------- */
 
 export const billingSubscriptions = pgTable(

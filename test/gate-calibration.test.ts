@@ -255,8 +255,7 @@ describe("gate calibration (#196)", () => {
   });
 
   it("ships the pinned gate_thresholds migration", () => {
-    const migration = readFileSync("drizzle/pending/0015_gate_thresholds.sql", "utf8");
-    expect(migration).toContain("PINNED UNAPPLIED");
+    const migration = readFileSync("drizzle/0015_gate_thresholds.sql", "utf8");
     expect(migration).toContain('CREATE TABLE "gate_thresholds"');
     for (const column of ["workspace_id", "model_id", "platform", "question", "threshold", "sample_size", "brier", "active"]) {
       expect(migration).toContain(`"${column}"`);

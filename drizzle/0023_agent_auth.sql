@@ -1,8 +1,4 @@
 -- Agent Auth: hosts, agents, capability grants, approval requests and used token ids.
--- PINNED UNAPPLIED: deliberately NOT listed in drizzle/meta/_journal.json, so
--- no migrator (including test/global-setup.ts) will apply it. Liam applies it
--- after explicit approval; then move it to drizzle/ and add the journal entry.
--- Apply it BEFORE setting AGENT_AUTH_ENABLED=on.
 CREATE TABLE "agent_host" (
 	"id" text PRIMARY KEY NOT NULL,
 	"name" text,

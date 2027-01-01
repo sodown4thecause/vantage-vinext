@@ -3,7 +3,7 @@ import { boolean, check, index, integer, jsonb, pgTable, text, timestamp, uuid }
 import type { OnboardingAnswers, OnboardingStep, ResearchDraft, ResearchStatus } from "@/lib/onboarding/types";
 import { workspaces } from "./schema";
 
-/** Onboarding chat progress (drizzle/pending/0022_workspace_onboarding.sql). Confirmed facts live in workspace_context. */
+/** Onboarding chat progress (drizzle/0022_workspace_onboarding.sql). Confirmed facts live in workspace_context. */
 export const workspaceOnboarding = pgTable("workspace_onboarding", {
   workspaceId: uuid("workspace_id").primaryKey().references(() => workspaces.id, { onDelete: "cascade" }),
   step: text("step").$type<OnboardingStep>().notNull().default("website"),

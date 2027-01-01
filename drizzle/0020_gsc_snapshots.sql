@@ -1,7 +1,4 @@
 -- Experiment loop: Search Console query snapshots and opportunities.
--- PINNED UNAPPLIED: deliberately NOT listed in drizzle/meta/_journal.json, so
--- no migrator (including test/global-setup.ts) will apply it. Liam applies it
--- after explicit approval; then move it to drizzle/ and add the journal entry.
 CREATE TABLE "gsc_query_snapshots" (
 	"workspace_id" uuid NOT NULL,
 	"site_url" text NOT NULL,

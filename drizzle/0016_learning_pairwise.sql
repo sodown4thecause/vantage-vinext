@@ -1,7 +1,4 @@
 -- Learning loop #198: pairwise model pre-screen before blind human eval.
--- PINNED UNAPPLIED: deliberately NOT listed in drizzle/meta/_journal.json, so
--- no migrator (including test/global-setup.ts) will apply it. Liam applies it
--- after explicit approval; then move it to drizzle/ and add the journal entry.
 CREATE TABLE "learning_pairwise" (
 	"workspace_id" uuid NOT NULL,
 	"run_id" uuid NOT NULL,
