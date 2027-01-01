@@ -30,7 +30,7 @@ export async function recordExternalSpend(sql: NeonQueryFunction<false, false>, 
   `;
   // Firecrawl is budgeted in credits; the ledger holds USD at this rate.
   const configured = Number(process.env.FIRECRAWL_CREDIT_USD);
-  const creditUsd = configured > 0 ? configured : 0.01;
+  const creditUsd = Number.isFinite(configured) && configured > 0 ? configured : 0.01;
   const external = new Map<BudgetProvider, number>();
   let unknownProviderRows = 0;
   let unknownProviderUsd = 0;

@@ -123,6 +123,13 @@ describe("budget-guard function", () => {
     expect(logged()).not.toContain(workspace);
   });
 
+  it("still counts Firecrawl use when the credit price is not a real number", async () => {
+    vi.stubEnv("FIRECRAWL_CREDIT_USD", "Infinity");
+    sql.mockImplementation(async (parts: string[]) =>
+      /from usage_events/.test(parts.join("?")) ? [{ provider: "firecrawl", calls: 1, costUsd: 0.05 }] : [{ stopped: false }]);
+    expect(await (await guard.fetch(delivery("budget-guard", at))).json()).toMatchObject({ external: { firecrawl: 5 } });
+  });
+
   it("reports which providers are stopped", async () => {
     sql.mockImplementation(async (parts: string[], ...values: unknown[]) =>
       /insert into/.test(parts.join("?")) ? [{ stopped: values[1] === "anyapi" }] : []);

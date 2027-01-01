@@ -39,7 +39,7 @@ describe("experiment migrations", () => {
 
   it("indexes the latest-window lookup and allows one identical snapshot a day", () => {
     expect(read("0020_gsc_snapshots.sql")).toContain('"gsc_query_snapshots" USING btree ("workspace_id","site_url","day_end","day_start")');
-    expect(read("0019_experiments.sql")).toMatch(/UNIQUE INDEX "competitor_snapshots_day_uidx".*"workspace_id","url","content_sha256"/);
+    expect(read("0019_experiments.sql")).toMatch(/UNIQUE INDEX "competitor_snapshots_day_uidx".*"workspace_id","url","content_sha256",\(\("fetched_at" at time zone 'utc'\)::date\)\)/);
   });
 
   it("enforces the keys the runner and ingest rely on", () => {
