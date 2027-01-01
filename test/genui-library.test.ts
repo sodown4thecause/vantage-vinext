@@ -231,7 +231,9 @@ describe("prose and segments", () => {
     for (const tag of ["", "json", "jsonl"]) {
       expect(splitMessage(`\`\`\`${tag}\n${line}\n\`\`\``, false), tag).toEqual([{ type: "visual", code: line, open: false }]);
     }
-    expect(splitMessage('```json\n{"a":1}\n```', false)[0].type).toBe("prose");
+    for (const code of ['{"a":1}', '{"op":"add","path":"/port","value":80}', '{"op":"add","path":"/rootDir","value":"src"}']) {
+      expect(splitMessage(`\`\`\`json\n${code}\n\`\`\``, false)[0].type, code).toBe("prose");
+    }
   });
 });
 

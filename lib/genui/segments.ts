@@ -2,7 +2,7 @@
 export type Segment = { type: "prose"; text: string } | { type: "visual"; code: string; open: boolean };
 
 /** The first line of a block the model fenced with another tag. */
-const PATCH = /^\s*\{"op":\s*"\w+",\s*"path":/;
+const PATCH = /^\s*\{"op":\s*"\w+",\s*"path":\s*"\/(?:root"|elements\/)/;
 const FENCE = /^[ \t]*```[ \t]*([\w.+-]*)[ \t]*$/;
 
 export function splitMessage(text: string, streaming: boolean): Segment[] {
