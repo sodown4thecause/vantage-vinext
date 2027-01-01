@@ -171,7 +171,7 @@ describe("offline OpenNext migration crosswalk", () => {
   ])("matches legacy %s entitlement at a fixed clock, endedAt=%s", (status, endedAt, effectivePlan) => {
     const sub = { ...subscription(), status, endedAt };
     const result = dryRunOpenNextMigration({ ...fixture(), subscriptions: [sub] }, { asOf: AS_OF });
-    expect(result.snapshot.billingSubscriptions).toEqual([{ ...sub, workspaceId: W1 }]);
+    expect(result.snapshot.billingSubscriptions).toEqual([{ ...sub, workspaceId: W1, trialEnd: null }]);
     expect(result.snapshot.entitlements).toContainEqual({
       workspaceId: W1, userId: "user-a", effectivePlan, asOf: AS_OF,
       subscriptionIds: effectivePlan === "pro" ? ["polar-sub-a"] : [],

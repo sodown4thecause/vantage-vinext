@@ -122,6 +122,9 @@ describe("experiments:seed", () => {
     const [parts, ...values] = sql.mock.calls[0];
     expect(parts.join("?")).toMatch(/update experiments[\s\S]*workspace_id = \?::uuid[\s\S]*slug = 'ai-citation-share'/i);
     expect(values).toEqual([0.04, workspace]);
+    const before = sql.mock.calls.length;
+    await runSeed(["--citation-baseline", "0.4", "--dry-run"], deps(sql));
+    expect(sql.mock.calls).toHaveLength(before);
     for (const bad of ["", "2", "-1", "x"]) await expect(runSeed(["--citation-baseline", bad], deps(sql))).rejects.toThrow();
     sql.mockResolvedValueOnce([]);
     await expect(runSeed(["--citation-baseline", "0.1"], deps(sql))).rejects.toThrow("not found");
