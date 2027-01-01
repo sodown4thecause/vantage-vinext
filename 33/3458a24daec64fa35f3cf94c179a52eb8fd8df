@@ -1,0 +1,171 @@
+test/watchlist-executor.test.ts
+  s_e4f1252c39f0e9::t_a61904cb8b36dc 64-65
+  s_e4f1252c39f0e9::t_8598ad4d4fb8a7 60-63,66-73
+test/rag-ingest.test.ts
+  s_e4f1252c39f0e9::t_e75adb8765ac61 40-52
+test/advice-resolve.test.ts
+  s_e4f1252c39f0e9::t_438341e7cd35b4 106,185
+  s_e4f1252c39f0e9::t_8598ad4d4fb8a7 121
+  s_e4f1252c39f0e9::t_e75adb8765ac61 124
+  s_e4f1252c39f0e9::t_9d7e46b84af753 120
+lib/chat/tools.ts
+  s_e4f1252c39f0e9::t_426b0b9173836a 33,69-70,383-388
+test/agent-auth-page.test.ts
+  s_e4f1252c39f0e9::t_3c033d7d47a397 16
+lib/jobs/watchlist.ts
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 66-67
+test/treg-usage.test.ts
+  s_e4f1252c39f0e9::t_e75adb8765ac61 42-55,188-192,208
+lib/db/agent-auth-schema.ts
+  s_e4f1252c39f0e9::t_438341e7cd35b4 1-2,34,105
+test/agent-auth-schema.test.ts
+  s_e4f1252c39f0e9::t_3c033d7d47a397 76-77,114
+test/chat-tools.test.ts
+  s_e4f1252c39f0e9::t_e75adb8765ac61 220-226
+lib/billing/store.ts
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 30,68,233
+lib/dataforseo/client.ts
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 415-418
+  s_e4f1252c39f0e9::t_426b0b9173836a 2
+lib/dataforseo/ai-answers.ts
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 15,39,54-55,57
+lib/inbox/platform.ts
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 57
+components/genui/charts.tsx
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 20,142
+lib/advice/types.ts
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 42-43
+lib/treg/client.ts
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 29,89-90,104,122,210,215
+lib/chat/profile-store.ts
+  s_e4f1252c39f0e9::t_426b0b9173836a 1,12-17,23,62,66-68,106-116,129,139
+components/gsc-connection-panel.tsx
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 91-93
+test/ai-check-answers.test.ts
+  s_e4f1252c39f0e9::t_e75adb8765ac61 126
+  s_e4f1252c39f0e9::t_a61904cb8b36dc 176-183
+test/questions-report.test.ts
+  s_e4f1252c39f0e9::t_8598ad4d4fb8a7 235-241
+test/reddit-crawl4ai.test.ts
+  s_e4f1252c39f0e9::t_8598ad4d4fb8a7 127-130
+lib/agent/config.ts
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 14-15
+lib/integrations/google-search-console/api.ts
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 229,242
+test/inbox-collection.test.ts
+  s_e4f1252c39f0e9::t_e75adb8765ac61 87-88
+lib/collectors/thread-pages.ts
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 6-7,35
+lib/rag/ingest.ts
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 99,111,146-147,149
+components/workspace-chat.tsx
+  s_e4f1252c39f0e9::t_426b0b9173836a 258
+test/questions-tools.test.ts
+  s_e4f1252c39f0e9::t_e75adb8765ac61 4,75-81
+lib/chat/service.ts
+  s_e4f1252c39f0e9::t_426b0b9173836a 262
+lib/questions/report.ts
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 249-252,366-368,383
+  s_e4f1252c39f0e9::t_426b0b9173836a 375,389,392-397,407-409,435-436,450
+app/oauth/register/route.ts
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 5,73
+test/onboarding-gsc.test.ts
+  s_e4f1252c39f0e9::t_e75adb8765ac61 96
+lib/advice/text.ts
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 9-10,24,26
+test/billing-webhook.test.ts
+  s_e4f1252c39f0e9::t_f09061221ab20b 139,147
+test/experiment-core.test.ts
+  s_e4f1252c39f0e9::t_3c033d7d47a397 198
+drizzle/pending/0023_agent_auth.sql
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 28,127-128
+lib/firecrawl/search.ts
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 76
+test/onboarding-service.test.ts
+  s_e4f1252c39f0e9::t_8598ad4d4fb8a7 117-126
+functions/tregusage.ts
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 35-37,59-61
+drizzle/pending/0010_billing.sql
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 17
+test/oauth-authorize.test.ts
+  s_e4f1252c39f0e9::t_e75adb8765ac61 3,160,175
+lib/genui/trace.ts
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 25,45,51-52
+test/treg-relay.test.ts
+  s_e4f1252c39f0e9::t_e75adb8765ac61 69-74,79
+test/advice-run.test.ts
+  s_e4f1252c39f0e9::t_e75adb8765ac61 36,210-217
+  s_e4f1252c39f0e9::t_426b0b9173836a 37,180,192,218-219,221
+  s_e4f1252c39f0e9::t_8598ad4d4fb8a7 236
+lib/agent/oauth/flow.ts
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 5,135
+lib/db/schema.ts
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 1129-1130
+test/agent-auth-flag.test.ts
+  s_e4f1252c39f0e9::t_3c033d7d47a397 12
+lib/billing/usage-events.ts
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 22-26
+lib/integrations/google-search-console/sync.ts
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 151-154
+app/api/integrations/google-search-console/callback/route.ts
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 70,76,98-99,111-115
+lib/chat/messages.ts
+  s_e4f1252c39f0e9::t_426b0b9173836a 47
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 41-46,48-53,69
+test/inbox-ui.test.ts
+  s_e4f1252c39f0e9::t_e75adb8765ac61 8,45-55
+test/genui-trace.test.ts
+  s_e4f1252c39f0e9::t_e75adb8765ac61 74-80,94
+test/gsc-routes.test.ts
+  s_e4f1252c39f0e9::t_e75adb8765ac61 206-215,225
+lib/advice/resolve.ts
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 111-112
+lib/billing/webhook.ts
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 146
+test/agent-auth-flow.test.ts
+  s_e4f1252c39f0e9::t_3c033d7d47a397 16
+test/gsc-service.test.ts
+  s_e4f1252c39f0e9::t_e75adb8765ac61 71,262,281,283,316
+lib/chat/profile.ts
+  s_e4f1252c39f0e9::t_426b0b9173836a 45-51
+lib/advice/run.ts
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 158,176,183,208-209
+lib/treg/reconcile.ts
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 28,31,39
+lib/advice/guidance.ts
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 8-9,21-22,37
+lib/collectors/reddit.ts
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 143
+lib/integrations/google-search-console/connections.ts
+  s_e4f1252c39f0e9::t_426b0b9173836a 3
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 208
+test/advice-extract.test.ts
+  s_e4f1252c39f0e9::t_e75adb8765ac61 4,99-108
+  s_e4f1252c39f0e9::t_7c7ed5e7b0ba8c 109-110
+components/inbox/inbox.tsx
+  s_e4f1252c39f0e9::t_426b0b9173836a 12,233,267,273,279,307
+lib/advice/store.ts
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 92-93
+lib/onboarding/service.ts
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 164-167
+lib/billing/neon-store.ts
+  s_e4f1252c39f0e9::t_4156fcf0927bb8 32,106,125
+lib/inbox/state.ts
+  s_e4f1252c39f0e9::t_426b0b9173836a 22-28,30,37,55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "333458a24daec64fa35f3cf94c179a52eb8fd8df",
+  "prompts": {},
+  "sessions": {
+    "s_e4f1252c39f0e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1878952-cc52-4320-be45-99b94399a5d2",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}
