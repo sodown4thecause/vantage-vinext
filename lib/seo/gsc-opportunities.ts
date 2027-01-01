@@ -33,6 +33,7 @@ export const isThinSite = (rows: readonly GscRow[]) =>
 const key = (row: GscRow) => `${row.query}\u0000${row.page}`;
 const ctrOf = (row: GscRow) => (row.impressions > 0 ? row.clicks / row.impressions : 0);
 
+/** Sums visible query rows only. Google hides most queries on a thin site, so these are floors, flagged `thin`. */
 function byPage(rows: readonly GscRow[]): GscRow[] {
   const pages = new Map<string, GscRow>();
   for (const row of rows) {

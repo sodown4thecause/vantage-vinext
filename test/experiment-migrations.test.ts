@@ -32,9 +32,14 @@ describe("experiment migrations", () => {
       const name = getTableName(table);
       const inSql = [...createBlock(sql, name).matchAll(/^\t"([a-z0-9_]+)" /gm)].map((match) => match[1]);
       expect(inSql.sort(), name).toEqual(Object.values(getTableColumns(table)).map((c) => c.name).sort());
-      expect(sql).toMatch(new RegExp(`ALTER TABLE "${name}" ADD CONSTRAINT "[a-z_]+" FOREIGN KEY`));
+      expect(sql).toMatch(new RegExp(`ALTER TABLE "${name}" ADD CONSTRAINT "[a-z_]+" FOREIGN KEY \\("workspace_id"\\) REFERENCES "public"\\."workspaces"\\("id"\\)`));
     }
     expect(sql).not.toMatch(/\b(DROP|DELETE FROM|TRUNCATE|UPDATE "|INSERT INTO)\b/);
+  });
+
+  it("indexes the latest-window lookup and allows one identical snapshot a day", () => {
+    expect(read("0020_gsc_snapshots.sql")).toContain('"gsc_query_snapshots" USING btree ("workspace_id","site_url","day_end","day_start")');
+    expect(read("0019_experiments.sql")).toMatch(/UNIQUE INDEX "competitor_snapshots_day_uidx".*"workspace_id","url","content_sha256"/);
   });
 
   it("enforces the keys the runner and ingest rely on", () => {

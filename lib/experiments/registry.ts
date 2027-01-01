@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isValidConfig } from "./evaluators";
 import { BUDGET_PROVIDERS, NEON_KINDS, ROUTINE_SLUGS, type Charge, type DecisionRule, type ExperimentSeed, type RoutineSlug } from "./types";
 
 export const chargesSchema = z.array(z.strictObject({
@@ -30,6 +31,8 @@ export const experimentSeedSchema = z
       if (!(ROUTINE_SLUGS as readonly unknown[]).includes(seed.config.routine)) fail("unknown routine");
     } else if (!chargesSchema.safeParse(seed.config.charges).success) {
       fail("neon experiments need valid charges");
+    } else if (seed.kind !== "routine" && !isValidConfig(seed.kind, seed.config)) {
+      fail(`config does not fit ${seed.kind}`);
     }
   });
 

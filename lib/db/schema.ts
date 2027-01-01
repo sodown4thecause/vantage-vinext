@@ -710,6 +710,8 @@ export const competitorSnapshots = pgTable(
   },
   (table) => [
     index("competitor_snapshots_latest_idx").on(table.workspaceId, table.url, table.fetchedAt.desc()),
+    uniqueIndex("competitor_snapshots_day_uidx")
+      .on(table.workspaceId, table.url, table.contentSha256, sql`((${table.fetchedAt} at time zone 'utc')::date)`),
   ],
 );
 
@@ -732,6 +734,7 @@ export const gscQuerySnapshots = pgTable(
       name: "gsc_query_snapshots_pk",
       columns: [table.workspaceId, table.siteUrl, table.query, table.page, table.dayStart, table.dayEnd],
     }),
+    index("gsc_query_snapshots_window_idx").on(table.workspaceId, table.siteUrl, table.dayEnd, table.dayStart),
   ],
 );
 

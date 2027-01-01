@@ -37,7 +37,7 @@ export default scheduled("routine-ingest", async ({ scheduledAt }) => {
   `;
   const experiments = pending.length
     ? await sql`
-        select id, slug, decision_rule as rule
+        select id, slug, status, decision_rule as rule
           from experiments
          where workspace_id = ${workspace}::uuid and source = 'aside'
       `
@@ -57,6 +57,8 @@ export default scheduled("routine-ingest", async ({ scheduledAt }) => {
       ? "invalid_payload"
       : !experiment || !rule.success
         ? "unknown_experiment"
+        : experiment.status !== "active"
+          ? "inactive_experiment"
         : runAt > now + HOUR
           ? "future_run"
           : runAt < now - STALE_MS

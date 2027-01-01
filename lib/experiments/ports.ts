@@ -7,7 +7,7 @@ import { z } from "zod";
 
 import { decideChoiceDetailed, type ModelCallLimits } from "@/lib/ai/decision";
 import { generateNeonReply } from "@/lib/ai/neon-gateway";
-import { splitForThread } from "@/lib/exemplars/store";
+import { eligibleForLearning, splitForThread } from "@/lib/exemplars/store";
 import type { ExemplarView } from "@/lib/exemplars/types";
 import type { GateCalibrationRow } from "@/lib/gate/thresholds";
 import type { EvaluatorPorts, GscRow, SearchItem, SearchProvider } from "./evaluators";
@@ -110,9 +110,10 @@ function toView({ community, threadId, permalink, postedAt, createdAt, skipReaso
   };
 }
 
+/** The Reddit collector stores /comments/<id>/ with no community; "reddit" is what the gate uses for those. */
 function isTrainThread(source: string, url: string): boolean {
-  const reddit = /reddit\.com\/r\/([^/]+)\/comments\/([a-z0-9]+)/i.exec(url);
-  return splitForThread(reddit?.[1] ?? source, reddit?.[2] ?? url) === "train";
+  const reddit = /reddit\.com\/(?:r\/([^/]+)\/)?comments\/([a-z0-9]+)/i.exec(url);
+  return (reddit ? splitForThread(reddit[1] ?? "reddit", reddit[2]!) : splitForThread(source, url)) === "train";
 }
 
 export function createNeonPorts(options: {
@@ -169,6 +170,9 @@ export function createNeonPorts(options: {
          order by created_at, id
          limit 500
       `) as ExemplarRow[];
+      // The same opt-in gate the product applies before learning from an example.
+      const views = rows.map(toView).filter(eligibleForLearning);
+      const allowed = new Set(views.map((view) => view.id));
       const embeddings: Record<string, number[]> = {};
       try {
         const vectors = (await sql`
@@ -180,12 +184,12 @@ export function createNeonPorts(options: {
              and embedding is not null
            limit 500
         `) as { id: string; embedding: string }[];
-        for (const row of vectors) embeddings[row.id] = z.array(z.number()).parse(JSON.parse(row.embedding));
+        for (const row of vectors) if (allowed.has(row.id)) embeddings[row.id] = z.array(z.number()).parse(JSON.parse(row.embedding));
       } catch (error) {
         // The embedding column is a pending migration (0017).
         if ((error as { code?: string }).code !== "42703") throw error;
       }
-      return { views: rows.map(toView), embeddings };
+      return { views, embeddings };
     },
 
     async trainThreads(limit) {

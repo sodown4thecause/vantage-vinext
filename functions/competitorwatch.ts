@@ -108,8 +108,8 @@ async function record(
     report.unchanged += 1;
     return;
   }
-  // The guard keeps an overlapping redelivery from inserting the same content twice.
-  await sql`
+  // The guard and the one-per-day index keep an overlapping redelivery from counting the same change twice.
+  const inserted = await sql`
     insert into competitor_snapshots (workspace_id, url, content_sha256, content)
     select ${workspace}::uuid, ${page}, ${hash}, ${content}
      where ${hash} is distinct from (
@@ -117,7 +117,13 @@ async function record(
         where workspace_id = ${workspace}::uuid and url = ${page}
         order by fetched_at desc
         limit 1)
+    on conflict do nothing
+    returning id
   `;
+  if (!inserted.length) {
+    report.unchanged += 1;
+    return;
+  }
   if (!last) {
     report.firstSeen += 1;
     return;

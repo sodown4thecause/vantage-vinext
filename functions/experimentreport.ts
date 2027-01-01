@@ -52,7 +52,7 @@ export default scheduled("experiment-report", async ({ start }) => {
   await sql`
     insert into experiment_reports (workspace_id, day, report)
     values (${workspace}::uuid, ${day}::date, ${JSON.stringify(report)}::jsonb)
-    on conflict (workspace_id, day) do update set report = excluded.report, created_at = now()
+    on conflict (workspace_id, day) do update set report = excluded.report
   `;
   return { ok: true, ...report };
 });

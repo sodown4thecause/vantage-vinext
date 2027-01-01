@@ -96,6 +96,8 @@ export function createTregClient(options: {
   timeoutMs?: number;
   record?: RecordProviderUsage;
 }): TregCall {
+  const wait = options.timeoutMs;
+  const timeoutMs = wait && wait > 0 && wait <= 600_000 ? wait : 30_000;
   return async ({ endpoint, body, maxCostUsd, idempotencyKey, customer, feature, paid, costOf }) => {
     if (!Number.isFinite(maxCostUsd) || maxCostUsd <= 0) throw new Error("treg call needs a positive cost cap");
     const { ok, status, readable, data, costUsd } = await sendToTreg({
@@ -109,7 +111,7 @@ export function createTregClient(options: {
           "Idempotency-Key": idempotencyKey,
         },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(options.timeoutMs ?? 30_000),
+        signal: AbortSignal.timeout(timeoutMs),
       },
       customer, feature, provider: endpoint.split(".")[0]!, costOf, fetcher: options.fetcher ?? fetch, record: options.record,
     });

@@ -106,3 +106,5 @@ CREATE TABLE "competitor_snapshots" (
 ALTER TABLE "competitor_snapshots" ADD CONSTRAINT "competitor_snapshots_workspace_id_workspaces_id_fk" FOREIGN KEY ("workspace_id") REFERENCES "public"."workspaces"("id") ON DELETE cascade ON UPDATE no action;
 --> statement-breakpoint
 CREATE INDEX "competitor_snapshots_latest_idx" ON "competitor_snapshots" USING btree ("workspace_id","url","fetched_at" DESC);
+--> statement-breakpoint
+CREATE UNIQUE INDEX "competitor_snapshots_day_uidx" ON "competitor_snapshots" USING btree ("workspace_id","url","content_sha256",(("fetched_at" at time zone 'utc')::date));

@@ -57,6 +57,22 @@ export function createInboxStore(url: string): InboxStore {
   };
 }
 
+/** Only a missing path is an empty run. Anything else (permissions, I/O) must fail loudly. */
+function missing(error: unknown): boolean {
+  const { code } = (error ?? {}) as { code?: string };
+  return code === "ENOENT" || code === "ENOTDIR";
+}
+
+async function isRealDirectory(fs: CollectorDeps["fs"], path: string): Promise<boolean> {
+  try {
+    const stat = await fs.lstat(path);
+    return stat.isDirectory() && !stat.isSymbolicLink();
+  } catch (error) {
+    if (missing(error)) return false;
+    throw error;
+  }
+}
+
 /** Real subdirectories only; a missing directory has none. */
 async function subdirectories(fs: CollectorDeps["fs"], path: string): Promise<string[]> {
   try {
@@ -65,7 +81,8 @@ async function subdirectories(fs: CollectorDeps["fs"], path: string): Promise<st
       .filter((entry) => entry.isDirectory() && !entry.isSymbolicLink())
       .map((entry) => entry.name)
       .sort();
-  } catch {
+  } catch (error) {
+    if (!missing(error)) throw error;
     return [];
   }
 }
@@ -75,7 +92,8 @@ async function readRoutine(fs: CollectorDeps["fs"], path: string): Promise<strin
     const stat = await fs.lstat(path);
     if (stat.isSymbolicLink() || !stat.isFile() || stat.size > MAX_FILE_BYTES) return "";
     return await fs.readFile(path);
-  } catch {
+  } catch (error) {
+    if (!missing(error)) throw error;
     return "";
   }
 }
@@ -104,10 +122,18 @@ export async function collectRoutines(args: string[], deps: CollectorDeps): Prom
 
   let dirs = values.dir;
   if (!dirs) {
-    const accounts = join(deps.home, ".aside", "u");
-    dirs = (await subdirectories(deps.fs, accounts)).map((account) =>
-      join(accounts, account, "memory", "routines"),
-    );
+    const root = join(deps.home, ".aside");
+    const accounts = join(root, "u");
+    dirs = [];
+    if ((await isRealDirectory(deps.fs, root)) && (await isRealDirectory(deps.fs, accounts))) {
+      for (const account of await subdirectories(deps.fs, accounts)) {
+        const memory = join(accounts, account, "memory");
+        const routines = join(memory, "routines");
+        if ((await isRealDirectory(deps.fs, memory)) && (await isRealDirectory(deps.fs, routines))) dirs.push(routines);
+      }
+    }
+    // Another account's results are private and belong to no Vantage workspace.
+    if (dirs.length > 1) throw new Error("More than one Aside account: name its routines folder with --dir");
   }
 
   const since = deps.now.getTime() - hours * 3_600_000;
@@ -149,7 +175,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     connect: createInboxStore,
   }).catch(() => {
     // Errors can name private paths or carry driver text.
-    console.error("routines:collect failed (check arguments, DATABASE_URL, CLIENT_ZERO_WORKSPACE_ID)");
+    console.error("routines:collect failed (check arguments, DATABASE_URL, CLIENT_ZERO_WORKSPACE_ID; with more than one Aside account, pass --dir)");
     process.exit(1);
   });
 }

@@ -103,6 +103,14 @@ describe("runNext", () => {
     expect(JSON.stringify([result, store.finish.mock.calls])).not.toContain("secret");
   });
 
+  it("never stores text an evaluator returns in details", async () => {
+    for (const details of [{ title: "a thread title" }, { items: ["https://example.invalid/post"] }, { "@handle": 1 }]) {
+      const { deps, store } = fakes({ outcome: async () => ({ ...done, details }) as never });
+      expect(await runNext(deps)).toMatchObject({ status: "failed", verdict: null });
+      expect(JSON.stringify(store.finish.mock.calls)).not.toMatch(/thread title|example\.invalid|@handle/);
+    }
+  });
+
   it("marks unreadable charges failed before spending", async () => {
     const { deps, evaluate, budgetStore } = fakes({ picked: { ...experiment, config: {} } });
     expect(await runNext(deps)).toMatchObject({ status: "failed" });
@@ -146,7 +154,23 @@ describe("Neon experiment store", () => {
     expect(query).toMatch(/insert into eval_results/);
     expect(query).toMatch(/where not exists \(.*from eval_results where workspace_id = \?::uuid and run_key = \? \)/);
     expect(query).toMatch(/on conflict \(experiment_id, run_key\) do nothing returning id/);
-    expect(await recorder([]).store.claim({ experimentId: "e", runKey: "k", runDay: "2027-01-01" })).toBeNull();
+    // The same slot again, on a database that keeps the first claim, for this or any other experiment.
+    const taken = new Set<unknown>();
+    const stateful = createNeonExperimentStore((async (_parts: TemplateStringsArray, ...values: unknown[]) => {
+      const key = values.find((value) => value === "2027-01-01:4");
+      if (taken.has(key)) return [];
+      taken.add(key);
+      return [{ id: "result-2" }];
+    }) as never, workspace);
+    expect(await stateful.claim({ experimentId: "exp-1", runKey: "2027-01-01:4", runDay: "2027-01-01" })).toBe("result-2");
+    expect(await stateful.claim({ experimentId: "exp-2", runKey: "2027-01-01:4", runDay: "2027-01-01" })).toBeNull();
+  });
+
+  it("closes a crashed run as failed when the next slot is claimed", async () => {
+    const { sql, store } = recorder([{ id: "result-1" }]);
+    await store.claim({ experimentId: "exp-1", runKey: "2027-01-01:3", runDay: "2027-01-01" });
+    expect(text(sql.mock.calls[0])).toMatch(
+      /update eval_results set status = 'failed', finished_at = now\(\) where workspace_id = \?::uuid and status = 'running' and started_at < now\(\) - interval '1 hour'/);
   });
 
   it("finishes only its own workspace's row", async () => {

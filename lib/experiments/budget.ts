@@ -67,8 +67,14 @@ export async function withBudget<T>(
   }
   const held: Charge[] = [];
   for (const charge of charges) {
-    if (!(await store.reserve(charge.provider, day, charge.units, dailyLimit(charge.provider, env)))) {
-      for (const taken of held) await store.adjust(taken.provider, day, -taken.units);
+    let reserved = false;
+    try {
+      reserved = await store.reserve(charge.provider, day, charge.units, dailyLimit(charge.provider, env));
+    } finally {
+      // Denied or failed: nothing will run, so give back what was held.
+      if (!reserved) for (const taken of held) await store.adjust(taken.provider, day, -taken.units);
+    }
+    if (!reserved) {
       return { status: "skipped_budget", provider: charge.provider };
     }
     held.push(charge);
