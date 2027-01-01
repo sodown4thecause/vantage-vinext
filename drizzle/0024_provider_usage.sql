@@ -1,8 +1,4 @@
 -- What each paid provider call cost, per customer (lib/db/usage-schema.ts).
--- PINNED UNAPPLIED: deliberately NOT listed in drizzle/meta/_journal.json, so
--- no migrator (including test/global-setup.ts) will apply it. Liam applies it
--- after explicit approval; then move it to drizzle/ and add the journal entry.
--- Amounts and labels only. What was searched for is never stored here.
 CREATE TABLE "provider_usage" (
 	"id" text PRIMARY KEY NOT NULL,
 	"workspace_id" uuid,

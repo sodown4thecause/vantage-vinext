@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { check, date, index, integer, jsonb, pgTable, smallint, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 /**
- * Shared expert guidance (drizzle/pending/0021_expert_guidance.sql). This is
+ * Shared expert guidance (drizzle/0021_expert_guidance.sql). This is
  * public research, never workspace data, so there is no workspace_id: nothing a
  * customer types or connects may be written here.
  */

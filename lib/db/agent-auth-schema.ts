@@ -4,7 +4,7 @@ import { index, integer, pgTable, text, timestamp, uniqueIndex } from "drizzle-o
 import { user } from "./schema";
 
 /**
- * Agent Auth tables (drizzle/pending/0023_agent_auth.sql). The export names are
+ * Agent Auth tables (drizzle/0023_agent_auth.sql). The export names are
  * the model names @better-auth/agent-auth looks up, and the property names are
  * its field names. test/agent-auth-schema.test.ts checks both against the plugin.
  */

@@ -1,4 +1,4 @@
-import { memoryBackend } from "@/lib/workspace/access";
+import { memoryBackend } from "@/lib/workspace/backend";
 import { neonExemplarStore } from "./neon-store";
 import { embedExemplarIfConfigured, exemplarEmbeddingText } from "./embedding";
 import { isSkipReason } from "../gate/abstention-gate";

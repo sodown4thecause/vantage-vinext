@@ -171,8 +171,7 @@ describe("decision call log (#195)", () => {
   });
 
   it("ships the pinned decision_calls table and decision_labels join", () => {
-    const sql = readFileSync("drizzle/pending/0014_decision_calls.sql", "utf8");
-    expect(sql).toContain("PINNED UNAPPLIED");
+    const sql = readFileSync("drizzle/0014_decision_calls.sql", "utf8");
     expect(sql).toContain('CREATE TABLE "decision_calls"');
     for (const column of [
       "workspace_id", "thread_key", "run_id", "stage", "model_id", "state_sha256",

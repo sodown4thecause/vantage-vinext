@@ -25,9 +25,9 @@ function requireTestDatabase(): string {
 }
 
 describe("migration journal", () => {
-  it("parses all approved migrations 0000..0009, 0011..0013, 0018 in strict timestamp order with unique prefixes", () => {
+  it("parses all approved migrations 0000..0024 in strict timestamp order with unique prefixes", () => {
     const migrations = readMigrationFiles({ migrationsFolder: "./drizzle" });
-    expect(migrations).toHaveLength(14);
+    expect(migrations).toHaveLength(25);
 
     for (let i = 1; i < migrations.length; i += 1) {
       expect(migrations[i]!.folderMillis).toBeGreaterThan(
@@ -36,6 +36,7 @@ describe("migration journal", () => {
     }
     for (const migration of migrations) {
       expect(migration.sql.length).toBeGreaterThan(0);
+      expect(migration.sql.join("\n")).not.toContain("PINNED UNAPPLIED");
     }
 
     const journal = JSON.parse(
@@ -56,6 +57,17 @@ describe("migration journal", () => {
       "0012_thread_decision_fields",
       "0013_learning_one_promoted",
       "0018_google_search_console_connections",
+      "0010_billing",
+      "0014_decision_calls",
+      "0015_gate_thresholds",
+      "0016_learning_pairwise",
+      "0017_exemplar_embeddings",
+      "0019_experiments",
+      "0020_gsc_snapshots",
+      "0021_expert_guidance",
+      "0022_workspace_onboarding",
+      "0023_agent_auth",
+      "0024_provider_usage",
     ]);
 
     const rootDir = path.join(process.cwd(), "drizzle");
@@ -115,6 +127,16 @@ run("migrations", () => {
         "scan_picks",
         "thread_decisions",
         "google_search_console_connections",
+        "workspace_usage",
+        "decision_calls",
+        "gate_thresholds",
+        "learning_pairwise",
+        "experiments",
+        "gsc_query_snapshots",
+        "advice_positions",
+        "workspace_onboarding",
+        "agent_host",
+        "provider_usage",
       ]),
     );
 

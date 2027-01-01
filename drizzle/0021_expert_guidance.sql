@@ -1,9 +1,5 @@
 -- Expert guidance: allow-listed sources, their claims, one live position per
 -- topic and the research queue. Public research only: no workspace column.
--- PINNED UNAPPLIED: deliberately NOT listed in drizzle/meta/_journal.json, so
--- no migrator (including test/global-setup.ts) will apply it. Rehearse it on a
--- Neon branch before a long-lived one; then move it to drizzle/ and add the
--- journal entry.
 CREATE TABLE "advice_sources" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"url" text NOT NULL,

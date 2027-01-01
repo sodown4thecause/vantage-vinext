@@ -48,7 +48,7 @@ function toOrder(row: OrderRow): BillingOrder {
   };
 }
 
-/** Neon-backed billing store; requires drizzle/pending/0009_billing.sql to be applied. */
+/** Neon-backed billing store; needs migration drizzle/0010_billing.sql. */
 export const neonBillingStore: BillingStore = {
   async claimWebhook(id, type, now = new Date()) {
     const db = getDb();

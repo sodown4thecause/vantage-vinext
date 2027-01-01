@@ -5,8 +5,8 @@ import { neonBillingStore } from "./neon-store";
  * Billing persistence seam for issue #83.
  *
  * The memory implementation is used by unit tests and local preview; Neon
- * (lib/billing/neon-store.ts) is the production implementation once the pinned
- * migration drizzle/pending/0009_billing.sql is approved. Handlers take the
+ * (lib/billing/neon-store.ts) is the production implementation where
+ * migration drizzle/0010_billing.sql is applied. Handlers take the
  * store as a dependency so no test needs a database or a live Polar call.
  */
 

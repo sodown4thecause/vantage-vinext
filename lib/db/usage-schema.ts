@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { bigint, check, index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { workspaces } from "./schema";
 
-/** One row per paid provider call (drizzle/pending/0024_provider_usage.sql). No workspace means our own shared research. */
+/** One row per paid provider call (drizzle/0024_provider_usage.sql). No workspace means our own shared research. */
 export const providerUsage = pgTable("provider_usage", {
   /** treg's call id, or `event:<usage_events id>` for a direct call. Also Polar's idempotency key. */
   id: text("id").primaryKey(),

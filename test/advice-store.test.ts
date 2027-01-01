@@ -63,12 +63,11 @@ describe("advice store", () => {
 });
 
 describe("expert guidance migration", () => {
-  const sql = readFileSync("drizzle/pending/0021_expert_guidance.sql", "utf8");
+  const sql = readFileSync("drizzle/0021_expert_guidance.sql", "utf8");
   const tables = [schema.adviceSources, schema.adviceClaims, schema.advicePositions, schema.adviceTopicChecks];
 
-  it("is pinned unapplied and only creates", () => {
-    expect(sql).toContain("PINNED UNAPPLIED");
-    expect(readFileSync("drizzle/meta/_journal.json", "utf8")).not.toContain("0021_expert_guidance");
+  it("is in the journal and only creates", () => {
+    expect(readFileSync("drizzle/meta/_journal.json", "utf8")).toContain("0021_expert_guidance");
     expect(sql).not.toMatch(/\b(DROP|DELETE FROM|TRUNCATE|UPDATE "|INSERT INTO)\b/);
   });
 

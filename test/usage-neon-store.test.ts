@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
@@ -8,21 +7,15 @@ import { getDb } from "@/lib/db/client";
 import { workspaces } from "@/lib/db/schema";
 import { describeWithDb } from "./helpers/db";
 
-/** Migration 0010 is not applied yet, so this file adds its one table and takes it away again. */
 describeWithDb("usage limits on Postgres", () => {
   const id = crypto.randomUUID();
   const now = new Date("2027-01-01T12:00:00Z");
   const limits = { ...DEFAULT_LIMITS.free, scored_leads_per_day: 5, deep_searches_per_month: 1 };
 
   beforeAll(async () => {
-    const statements = readFileSync("drizzle/pending/0010_billing.sql", "utf8")
-      .split("--> statement-breakpoint").filter((part) => /(CREATE|ALTER) TABLE "workspace_usage"/.test(part));
-    expect(statements).toHaveLength(2);
-    for (const statement of statements) await getDb().execute(sql.raw(statement));
     await getDb().insert(workspaces).values({ id, name: "Usage test", slug: `usage-${id}` });
   });
   afterAll(async () => {
-    await getDb().execute(sql`drop table if exists workspace_usage`);
     await getDb().execute(sql`delete from workspaces where id = ${id}::uuid`);
   });
 

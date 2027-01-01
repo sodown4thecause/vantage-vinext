@@ -1,6 +1,6 @@
 /**
  * Onboarding progress, one row per workspace. Every query filters workspace_id.
- * The tables are pinned unapplied (drizzle/pending/0022), so readers here treat
+ * A database may not have migration 0022 yet, so readers here treat
  * a missing relation as "not installed".
  */
 import { and, eq, inArray, lt, or, sql } from "drizzle-orm";

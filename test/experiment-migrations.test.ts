@@ -3,7 +3,7 @@ import { getTableColumns, getTableName } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import * as schema from "../lib/db/schema";
 
-const read = (file: string) => readFileSync(`drizzle/pending/${file}`, "utf8");
+const read = (file: string) => readFileSync(`drizzle/${file}`, "utf8");
 const journal = readFileSync("drizzle/meta/_journal.json", "utf8");
 
 const tables = {
@@ -21,9 +21,8 @@ function createBlock(sql: string, table: string): string {
 }
 
 describe("experiment migrations", () => {
-  it.each(Object.entries(tables))("%s is pinned unapplied", (file) => {
-    expect(read(file)).toContain("PINNED UNAPPLIED");
-    expect(journal).not.toContain(file.replace(".sql", ""));
+  it.each(Object.entries(tables))("%s is in the journal", (file) => {
+    expect(journal).toContain(file.replace(".sql", ""));
   });
 
   it.each(Object.entries(tables))("%s matches the Drizzle tables column for column", (file, defined) => {
