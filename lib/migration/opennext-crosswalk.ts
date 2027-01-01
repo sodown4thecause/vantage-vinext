@@ -53,8 +53,9 @@ const targetSchema = z.strictObject({
   members: z.array(z.strictObject({
     workspaceId: uuid, userId: id, role: z.literal("owner"), createdAt: instant,
   })),
-  // Retention/reconciliation records, NOT tables that already exist in vinext.
-  subscriptions: z.array(subscriptionSchema),
+  // Real vinext table shape (lib/db/schema.ts `billing_subscriptions`, added in #83),
+  // minus derived columns. workspaceId is derived from the owner's workspace.
+  billingSubscriptions: z.array(subscriptionSchema.extend({ workspaceId: uuid })),
   entitlements: z.array(z.strictObject({
     workspaceId: uuid, userId: id, effectivePlan: z.enum(["free", "pro"]),
     asOf: instant, subscriptionIds: z.array(id), operatorGranted: z.boolean(),
@@ -131,8 +132,15 @@ function validateTarget(snapshot: MigrationSnapshot) {
   }
   if (snapshot.workspaces.length !== snapshot.members.length) fail("missing workspace owner");
   const customers = new Map<string, string>();
-  for (const subscription of snapshot.subscriptions) {
-    if (!users.has(subscription.userId)) fail("orphan subscription");
+  for (const subscription of snapshot.billingSubscriptions) {
+    if (!users.has(subscription.userId) || !workspaces.has(subscription.workspaceId)) {
+      fail("orphan subscription");
+    }
+    // A subscription must land in its owner's own workspace (cross-tenant rejected).
+    if (!snapshot.members.some((member) =>
+      member.workspaceId === subscription.workspaceId && member.userId === subscription.userId)) {
+      fail("subscription workspace conflict");
+    }
     const owner = customers.get(subscription.polarCustomerId);
     if (owner && owner !== subscription.userId) fail("external customer ownership conflict");
     customers.set(subscription.polarCustomerId, subscription.userId);
@@ -240,7 +248,13 @@ export function dryRunOpenNextMigration(
       // Free-pilot contract: operator 'pro' grants stay in entitlements, never the runtime plan flag.
       ...workspace, plan: "free" as const, slug: `opennext-${workspace.id}`,
     })),
-    subscriptions: source.subscriptions,
+    // Subscriptions land in the real billing_subscriptions table (#83); workspaceId
+    // is derived from the owner's workspace so a subscription cannot cross tenants.
+    billingSubscriptions: source.subscriptions.map((subscription) => {
+      const workspace = source.workspaces.find((row) => row.ownerUserId === subscription.userId);
+      if (!workspace) fail("orphan subscription");
+      return { ...subscription, workspaceId: workspace.id };
+    }),
     entitlements: source.workspaces.map((workspace) => entitlementFor(workspace, source.subscriptions, options.asOf)),
     members: source.workspaces.map((workspace) => ({
       workspaceId: workspace.id, userId: workspace.ownerUserId,
@@ -260,7 +274,9 @@ export function dryRunOpenNextMigration(
   validateTarget(proposed);
   const { snapshot, changes } = merge(proposed, options.existing);
   // documents land in the evidence table; report apply counts under the source name.
-  const targetEntity: Record<string, string> = { documents: "evidence" };
+  const targetEntity: Record<string, string> = {
+    documents: "evidence", subscriptions: "billingSubscriptions",
+  };
   const counts = Object.fromEntries(Object.entries(source).map(([entity, rows]) => {
     const applied = targetEntity[entity] ?? entity;
     return [entity, {
@@ -275,8 +291,10 @@ export function dryRunOpenNextMigration(
     mode: "dry-run" as const,
     reauthRequired: true as const,
     blockers: [
-      ...(snapshot.subscriptions.length || snapshot.entitlements.some((row) => row.operatorGranted)
-        ? ["billing-schema-and-runtime"] : []),
+      // #83 added the billing schema; only the Polar runtime/config and order/webhook
+      // history remain, so the blocker is runtime-only now.
+      ...(snapshot.billingSubscriptions.length || snapshot.entitlements.some((row) => row.operatorGranted)
+        ? ["billing-runtime"] : []),
       ...(snapshot.opportunities.length ? ["opportunity-schema"] : []),
     ],
     snapshot, changes, counts,

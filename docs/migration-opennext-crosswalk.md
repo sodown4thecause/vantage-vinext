@@ -16,7 +16,7 @@ OpenNext identity is **Neon Auth (managed Better Auth)**: users live in `neon_au
 | --- | --- | --- |
 | `neon_auth.user` (exported fields) | `user` | ID preserved verbatim; email normalized `trim().toLowerCase()` (Better Auth OTP lookup is lowercase); duplicate emails (case-insensitive, across distinct IDs) rejected. |
 | `workspace` | `workspaces` + `workspace_members` | UUID preserved; `slug = opennext-<uuid>` (deterministic, unique); projected `plan` is always `free` (free-pilot contract — operator `pro` grants are retained only in `entitlements`); `ownerUserId` → member row `role: owner`, `createdAt` from workspace. Source `ownerUserId` is nullable; the export requires it non-null (ownerless workspaces must be inventoried manually, not dropped). |
-| `billing_subscription` | **retention record** `subscriptions` (no vinext table) | Verbatim, incl. `polarCustomerId`, Polar subscription ID, `polarModifiedAt`. One Polar customer → one user enforced. |
+| `billing_subscription` | `billing_subscriptions` (real table, #83) | Verbatim incl. `polarCustomerId`, Polar subscription ID and `polarModifiedAt`; `workspaceId` derived from the owner's workspace (cross-tenant rejected). One Polar customer → one user enforced. |
 | (derived) | `entitlements` retention record | Exact legacy semantics from `lib/billing/entitlement.ts`: `plan = 'pro'`, status ∈ {active, trialing, past_due}, `endedAt` null or > `asOf`; operator grant = source `workspace.plan = 'pro'`. Computed per workspace owner at a fixed `asOf`. The projection forces every target `workspaces[].plan` to `free`; the operator `pro` grant lives solely in this retention record, never in the runtime plan flag. |
 | `document` (sanitized) | `evidence` (real table shape) | `id` = document UUID preserved; `externalId` = document UUID (the `test/rag-golden.test.ts` convention); `source` = platform; `url` = urlCanonical (target `url` is nullable, matching `evidence.url`, so existing evidence rows without URLs remain importable; source `urlCanonical` itself is NOT NULL); `author` = authorRef; `title ?? ""`; `body` = contentMd; `publishedAt` = postedAt; `contentHash` preserved. Matches `evidence_identity_uidx (workspaceId, source, externalId, contentHash)`. `searchVector` is generated; embeddings/chunks re-derived after cutover. |
 | `opportunity` | **retention record** `opportunities` (no vinext table) | Queue rows preserved incl. status ∈ {ignore, monitor, opportunity, review} and `clusterKey`; `unique(workspaceId, clusterKey)` enforced. `features` vector omitted (re-derivable ranking detail). |
@@ -24,7 +24,7 @@ OpenNext identity is **Neon Auth (managed Better Auth)**: users live in `neon_au
 
 **Stable external IDs:** Polar customer/subscription IDs, workspace UUIDs, document UUIDs (as evidence `id` + `externalId`) and opportunity UUIDs are preserved, so retries and rollback reconciliation join on the same keys. Where a target table does not exist, the record is retained and a blocker is raised instead of inventing a landing spot.
 
-**Blockers reported by the dry-run:** `billing-schema-and-runtime` (any subscription or operator-pro source workspace, detected via `entitlements.operatorGranted` since target plans are always `free`) and `opportunity-schema` (any opportunity). Free-pilot data with neither projects cleanly.
+**Blockers reported by the dry-run:** `billing-runtime` (any subscription or operator-pro source workspace — the #83 schema now exists, so this is the unconfigured Polar runtime and the order/webhook history that is not exported) and `opportunity-schema` (any opportunity). Free-pilot data with neither projects cleanly.
 
 ## Idempotency, conflicts, isolation
 
@@ -36,7 +36,7 @@ OpenNext identity is **Neon Auth (managed Better Auth)**: users live in `neon_au
 
 ## Gap list (decisions needed before a real apply)
 
-1. **Billing (#83):** vinext has no `billing_subscription`, `billing_order` or `billing_webhook_event` and no Polar runtime. Subscriptions are reconciliation records only; paid launch stays blocked. Orders/webhook history remain in the old DB for rollback reconciliation.
+1. **Billing (#83):** #83 landed `billing_subscriptions`, `billing_orders` and `billing_webhook_events` plus the Polar code path, so subscriptions now project into the real `billing_subscriptions` table. The Polar runtime/config and the order/webhook history are still not migrated (history stays in the old DB for rollback reconciliation), so paid launch stays blocked.
 2. **Opportunity queue/picks:** no vinext opportunity tables; saved-artifact lanes (`gtm/seo/geo/content`) have no honest opportunity lane. Retention records + `opportunity-schema` blocker until a schema decision lands. `opportunity_pick` (daily ranked shortlist) is regenerable operational output — not migrated.
 3. **`saved_artifact` → `saved_artifacts`:** not mapped by this crosswalk. Source rows carry `createdBy`; the target table has no such column. With one workspace per user, ownership is derivable from membership, but per-row saver attribution would be lost — needs an explicit decision before migrating saved artifacts.
 4. **Never exported (sanitization contract):** `byokKeys` (encrypted provider keys), scan/digest lease tokens, `budgetUsdMonth`, `laneConsents`, `postingHealth`, digest settings/emails, `activationEmail`; document `metadata`, `rawSnapshotRef`, `sourceId`, embedding fields; opportunity `features`; auth passwords/tokens, `session`/`verification`/`account` rows.
@@ -49,7 +49,7 @@ The crosswalk is a **dry-run projection**: it writes nothing, changes no vinext 
 
 ## Verification
 
-- `pnpm vitest run test/opennext-migration-crosswalk.test.ts` → 36 passed (identity/IDs, email lowercase normalization, duplicate-retry idempotency, conflict rejection, legacy entitlement matrix, operator grants with free-plan projection, saved opportunities/evidence incl. null-URL rows, cross-tenant and orphan rejection, reconciliation, path-only parse diagnostics).
+- `pnpm vitest run test/opennext-migration-crosswalk.test.ts` → 38 passed (identity/IDs, email lowercase normalization, duplicate-retry idempotency, conflict rejection, legacy entitlement matrix, operator grants with free-plan projection, billing subscriptions into the real `billing_subscriptions` table with derived workspace, saved opportunities/evidence incl. null-URL rows, cross-tenant and orphan rejection, reconciliation, path-only parse diagnostics).
 - `pnpm typecheck` → pass.
 - Full `pnpm vitest run` → 57 files passed / 8 skipped; 391 tests passed / 64 skipped / 0 failed. Skips are the DB lane (`TEST_DATABASE_URL` unset in this worktree — no database is touched by this work) and live smoke (`SMOKE` unset).
 - Build time / bundle KiB / staging latency: not measured for this change (offline module, not imported by the Worker entry); marked unknown rather than invented.
