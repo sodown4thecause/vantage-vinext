@@ -9,7 +9,7 @@
  */
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -63,7 +63,7 @@ function resolveBin() {
 
 const research = join(root, "docs/research");
 // The research is private and not in git, so a fresh checkout does not have it.
-if (!dryRun && ["research-refresh", "plan-diff"].includes(name) && !existsSync(research)) {
+if (!dryRun && ["research-refresh", "plan-diff"].includes(name) && !statSync(research, { throwIfNoEntry: false })?.isDirectory()) {
   fail(`${name} needs the private docs/research/ folder. Copy it into this checkout first.`);
 }
 
