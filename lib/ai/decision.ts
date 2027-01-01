@@ -124,6 +124,9 @@ export type DecisionInput =
   | Readonly<Record<string, JSONValue | undefined>>
   | readonly JSONValue[];
 
+/** Optional SDK limits. Callers that charge per attempt set maxRetries to 0. */
+export type ModelCallLimits = { maxRetries?: number; abortSignal?: AbortSignal };
+
 export type DecideChoiceInput = {
   modelId?: string;
   state: unknown;
@@ -133,6 +136,7 @@ export type DecideChoiceInput = {
   };
   /** Logging context: stage/thread key/verdict/sink. Never raw thread text. */
   call?: DecisionCallContext;
+  limits?: ModelCallLimits;
 };
 
 /**
@@ -154,6 +158,7 @@ export async function decideChoiceDetailed({
   state,
   question,
   call,
+  limits,
 }: DecideChoiceInput): Promise<DecideChoiceResult> {
   const resolvedModelId = resolveDecisionModelId(modelId);
   // The provider package ships its own v4 structural types that are narrower
@@ -172,6 +177,7 @@ export async function decideChoiceDetailed({
         criteria: question.criteria,
       },
     },
+    ...limits,
   });
   const latencyMs = performance.now() - started;
   const answer = result.answers?.answer;

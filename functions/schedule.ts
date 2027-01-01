@@ -1,10 +1,11 @@
 import { parseTriggerDelivery } from "@neon/functions/triggers";
 
-type Window = { start: string; end: string };
+/** start/end are whole UTC days before the run; scheduledAt is the exact slot. */
+type Window = { start: string; end: string; scheduledAt: string };
 type Summary = { ok: boolean } & Record<string, unknown>;
 
 // Only expose through Neon's proxy, which strips caller-supplied x-neon-* headers.
-// Both jobs are read-only. Use scheduled time, even on redelivery after midnight.
+// Use scheduled time, even on redelivery after midnight.
 export function scheduled(
   name: string,
   run: (window: Window) => Promise<Summary>,
@@ -24,6 +25,7 @@ export function scheduled(
       }
       const midnight = new Date(invocation.data.scheduledAt);
       if (!Number.isFinite(midnight.getTime())) return new Response(null, { status: 400 });
+      const scheduledAt = midnight.toISOString();
       midnight.setUTCHours(0, 0, 0, 0);
       const days =
         Number.isInteger(options.days) && (options.days ?? 0) > 0 ? options.days! : 1;
@@ -33,7 +35,7 @@ export function scheduled(
       const day = start.slice(0, 10);
       const operation = { job: name, day, invocationId: invocation.invocationId };
       try {
-        const summary = await run({ start, end });
+        const summary = await run({ start, end, scheduledAt });
         const report = { ...operation, ...summary };
         console.info(JSON.stringify(report));
         return Response.json(report, { status: summary.ok ? 200 : 500 });

@@ -210,9 +210,10 @@ describe("hybrid exemplar retrieval (#200)", () => {
 
   it("ships the pinned exemplar embedding migration", () => {
     const sql = readFileSync("drizzle/pending/0017_exemplar_embeddings.sql", "utf8");
+    // Postgres needs an index expression that is not one function call in its own parentheses.
+    expect(sql).toMatch(/USING gin \(\(to_tsvector[\s\S]*\)\);\s*$/);
     expect(sql).toContain("PINNED UNAPPLIED");
     expect(sql).toContain('ADD COLUMN "embedding" halfvec(1024)');
     expect(sql).toContain('USING hnsw ("embedding" halfvec_cosine_ops)');
-    expect(sql).toContain('USING gin (to_tsvector');
   });
 });

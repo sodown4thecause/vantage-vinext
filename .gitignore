@@ -16,6 +16,10 @@ next-env.d.ts
 tsconfig.tsbuildinfo
 skills-lock.json
 
+# Local working notes and unproven defect tests (never committed)
+/notes/
+/test/defects/
+
 # Playwright artifacts
 playwright-report/
 test-results/

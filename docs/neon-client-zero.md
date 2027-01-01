@@ -1,5 +1,7 @@
 # Client Zero scheduled checks
 
+The seven experiment functions are described in [automations.md](automations.md). This page covers the four earlier ones.
+
 [Issue #176](https://github.com/sodown4thecause/vantage-vinext/issues/176) and learning-loop issues #196/#201 add four Neon Functions. The schedules below are declarations in `neon.ts`. Verify deployment separately. The existing Cloudflare Worker remains the only owner of scan dispatch. None enqueues work, sends messages or calls a model: `evalreplay`, `clientzerostats` and `learningdrift` are read-only, while `calibrate` writes active rows to `gate_thresholds`.
 
 | UTC | Trigger | Function | Output |

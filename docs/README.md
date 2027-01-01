@@ -1,5 +1,8 @@
 # Documentation index
 
+- [The next road](nextroad.md): the evidence-backed plan, with [research](research/) behind each claim.
+- [Automations](automations.md): the daily experiment loop, how to turn it on and off, and OpenCode commands.
+- [Aside routines](aside-routines.md): paste-in prompts for the nine daily and weekly routines.
 - [Product frame](product-frame.md): active SaaS decisions and what is deferred.
 - [Claim verification](claim-verification.md): evidence receipts, abstention and the learning evaluation contract.
 - [Developer benchmark validation](eval-benchmark.md): permissioned manifest, blank spot-check review, honest coverage, holdout freeze and candidate sources (#144).

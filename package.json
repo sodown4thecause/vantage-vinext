@@ -71,6 +71,9 @@
     "eval:offline": "tsx scripts/eval/offline.ts",
     "eval:blind:audit": "tsx scripts/eval/blind-benchmark.ts audit",
     "eval:blind:pack": "tsx scripts/eval/blind-benchmark.ts pack",
-    "eval:blind:score": "tsx scripts/eval/blind-benchmark.ts score"
+    "eval:blind:score": "tsx scripts/eval/blind-benchmark.ts score",
+    "experiments:seed": "tsx scripts/experiments/seed.ts",
+    "experiments:report": "tsx scripts/experiments/report.ts",
+    "routines:collect": "tsx scripts/experiments/collect-routines.ts"
   }
 }
