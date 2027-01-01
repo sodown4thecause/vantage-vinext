@@ -1,0 +1,21 @@
+.gitignore
+  s_e4f1252c39f0e9::t_195861f12d5a08 40-42
+scripts/opencode/run.mjs
+  s_e4f1252c39f0e9::t_cc88006848b99e 12,66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7b5e63a18c5ba923ecc67e79056c4b7584328c96",
+  "prompts": {},
+  "sessions": {
+    "s_e4f1252c39f0e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1878952-cc52-4320-be45-99b94399a5d2",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "sodown4thecause <211441383+sodown4thecause@users.noreply.github.com>"
+    }
+  }
+}
