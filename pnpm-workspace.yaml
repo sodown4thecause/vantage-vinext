@@ -11,7 +11,6 @@ allowBuilds:
   core-js-pure: false
   protobufjs: false
   # Its postinstall only sends install telemetry to PostHog, so it never executes.
-  "@openuidev/lang-core": false
 minimumReleaseAgeExclude:
   - "@cloudflare/vitest-plugin@1.6.1"
   - "@cloudflare/workerd-darwin-64@1.20261109.1"

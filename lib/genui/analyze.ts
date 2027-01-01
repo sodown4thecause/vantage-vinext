@@ -1,35 +1,67 @@
-/** Decides whether a block is safe to draw and whether all of it will show. */
-import { createParser } from "@openuidev/lang-core";
-import { visualSpec } from "./spec";
+/** Turns a block into a spec that is safe to draw, and says whether all of it will show. */
+import { parseSpecStreamLine } from "@json-render/core";
+import { COMPONENT_SPECS, type ComponentName } from "./spec";
 
-export const MAX_PROGRAM_CHARS = 12_000;
+export const MAX_SPEC_CHARS = 20_000;
 export type Verdict = "ok" | "partial" | "failed";
+export type VisualSpec = { root: string; elements: Record<string, { type: ComponentName; props: Record<string, unknown>; children: string[] }> };
 
-/** Too long, or carrying OpenUI protocol markers or script blocks. */
-export const isForbiddenProgram = (code: string) =>
-  code.length > MAX_PROGRAM_CHARS || code.includes("]]>") || /openui-js/i.test(code);
+const MAX_DEPTH = 12;
+const isName = (type: unknown): type is ComponentName => typeof type === "string" && Object.hasOwn(COMPONENT_SPECS, type);
 
-const LAYOUT = new Set(["Stack", "Section", "StatRow"]);
+/**
+ * Builds the spec again from only what we allow: known components, props that
+ * match their schema, and children that exist. State, actions, visibility and
+ * repeats are never copied, so a block can only draw.
+ */
+export function analyzeVisual(code: string): { verdict: Verdict; spec: VisualSpec | null } {
+  const failed = { verdict: "failed" as const, spec: null };
+  if (code.length > MAX_SPEC_CHARS) return failed;
 
-function hasContent(node: unknown, depth = 0): boolean {
-  if (depth > 12) return false;
-  if (Array.isArray(node)) return node.some((child) => hasContent(child, depth + 1));
-  const element = node as { type?: unknown; typeName?: string; props?: Record<string, unknown> } | null;
-  if (element?.type !== "element" || !element.typeName) return false;
-  if (!LAYOUT.has(element.typeName)) return true;
-  return hasContent(element.props?.children ?? element.props?.stats, depth + 1);
-}
-
-export function analyzeVisual(code: string): Verdict {
-  if (isForbiddenProgram(code)) return "failed";
-  try {
-    const result = createParser(visualSpec.toJSONSchema(), "Stack").parse(code);
-    // No tools exist here, so a program asking for one is refused whole.
-    if (result.queryStatements.length || result.mutationStatements.length) return "failed";
-    if (!hasContent(result.root)) return "failed";
-    const broken = result.meta.errors.some((error) => error.severity !== "warning");
-    return broken || result.meta.incomplete || result.meta.unresolved.length ? "partial" : "ok";
-  } catch {
-    return "failed";
+  let root: unknown;
+  let broken = false;
+  const written = new Map<string, unknown>();
+  for (const line of code.split("\n")) {
+    if (!line.trim()) continue;
+    const patch = parseSpecStreamLine(line);
+    const key = /^\/elements\/([\w-]+)$/.exec(patch?.path ?? "")?.[1];
+    if (patch?.op !== "add" && patch?.op !== "replace") broken = true;
+    else if (patch.path === "/root") root = patch.value;
+    else if (key) written.set(key, patch.value);
+    else broken = true;
   }
+
+  const elements: [string, VisualSpec["elements"][string]][] = [];
+  const seen = new Set<string>();
+  let content = false;
+  /** Adds an element and its children; false when it cannot be drawn. */
+  const add = (key: unknown, depth: number, only?: ComponentName): boolean => {
+    if (typeof key !== "string" || seen.has(key) || depth > MAX_DEPTH) return false;
+    const element = written.get(key) as { type?: unknown; props?: unknown; children?: unknown } | null | undefined;
+    const type = element?.type;
+    if (!isName(type) || (only && type !== only)) return false;
+    const props = COMPONENT_SPECS[type].props.safeParse(element?.props ?? {});
+    if (!props.success) return false;
+    // Only a drawn element is used up; one refused here may still fit elsewhere.
+    seen.add(key);
+    const node = { type, props: props.data as Record<string, unknown>, children: [] as string[] };
+    elements.push([key, node]);
+    const children: unknown[] = Array.isArray(element?.children) ? element.children : [];
+    if (element?.children != null && !Array.isArray(element.children)) broken = true;
+    if (!("slots" in COMPONENT_SPECS[type])) {
+      content = true;
+      if (children.length) broken = true;
+      return true;
+    }
+    const row = type === "StatRow";
+    const limit = row ? 6 : 20;
+    if (children.length > limit) broken = true;
+    for (const child of children.slice(0, limit)) {
+      if (add(child, depth + 1, row ? "Stat" : undefined)) node.children.push(child as string);
+      else broken = true;
+    }
+    return true;
+  };
+  if (!add(root, 0) || !content) return failed;
+  return { verdict: broken ? "partial" : "ok", spec: { root: root as string, elements: Object.fromEntries(elements) } };
 }

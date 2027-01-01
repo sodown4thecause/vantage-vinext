@@ -1,6 +1,8 @@
-/** Splits an answer into prose and OpenUI blocks, tolerating a half-streamed fence. */
+/** Splits an answer into prose and json-render blocks, tolerating a half-streamed fence. */
 export type Segment = { type: "prose"; text: string } | { type: "visual"; code: string; open: boolean };
 
+/** The first line of a block the model fenced with another tag. */
+const PATCH = /^\s*\{"op":\s*"\w+",\s*"path":\s*"\/(?:root"|elements\/)/;
 const FENCE = /^[ \t]*```[ \t]*([\w.+-]*)[ \t]*$/;
 
 export function splitMessage(text: string, streaming: boolean): Segment[] {
@@ -24,7 +26,7 @@ export function splitMessage(text: string, streaming: boolean): Segment[] {
     while (end < lines.length && !/^[ \t]*```[ \t]*\r?$/.test(lines[end])) end += 1;
     const body = lines.slice(i + 1, end).join("\n");
     const tag = fence[1].toLowerCase();
-    if (tag.startsWith("openui") || (tag === "" && /^\s*root\s*=/.test(body))) {
+    if (tag === "spec" || (["", "json", "jsonl"].includes(tag) && PATCH.test(body))) {
       flush();
       const open = end >= lines.length;
       segments.push({ type: "visual", code: open ? body.replace(/\n[ \t]*`{1,3}$/, "") : body, open });

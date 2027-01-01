@@ -169,7 +169,7 @@ export function planForProduct(
   productId: string,
   env: Env = process.env,
 ): ConfiguredBillingPlan | undefined {
-  return configuredPlans(env).find((plan) => plan.productId === productId);
+  return configuredPlans(env).find((plan) => plan.productId.toLowerCase() === productId.toLowerCase());
 }
 
 export function billingConfig(env: Env = process.env): BillingConfig {

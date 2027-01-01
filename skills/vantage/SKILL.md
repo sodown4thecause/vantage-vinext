@@ -48,8 +48,8 @@ rotated-away token revokes the whole grant. Respect `429` and `Retry-After`.
 | `list_saved_artifacts` | `vantage.read` | Saved drafts and analyses across the four lanes, newest first, metadata only. |
 | `search_evidence` | `vantage.read` | Hybrid lexical + vector search over the workspace's evidence, reranked, with citations — or an explicit refusal. |
 | `draft_reply` | `vantage.draft` | A grounded reply as text plus citations. Nothing is saved, sent or posted. |
-| `list_gsc_properties` | `vantage.read` | Google Search Console properties available to the workspace's connected Google account and the selected property. |
-| `gsc_performance` | `vantage.read` | Search Console clicks, impressions, CTR and average position for a property and date range, grouped by dimensions. |
+| `list_gsc_properties` | `vantage.search_console` | Google Search Console properties available to the workspace's connected Google account and the selected property. |
+| `gsc_performance` | `vantage.search_console` | Search Console clicks, impressions, CTR and average position for a property and date range, grouped by dimensions. |
 
 Every query is scoped to the token's workspace. No tool takes a workspace id,
 and one workspace's data never appears in another's responses.

@@ -16,6 +16,8 @@ const assistant = (text: string, output?: unknown) => ({
     { type: "text", text },
   ],
 });
+const stat = (value: number, type = "Stat") =>
+  ["```spec", '{"op":"add","path":"/root","value":"a"}', JSON.stringify({ op: "add", path: "/elements/a", value: { type, props: { label: "Threads", value, unit: "count" } } }), "```"].join("\n");
 const chipsBeforeComposer = (html: string, label: string) => {
   expect(html).toContain('aria-label="Suggested prompts"');
   expect(html.indexOf(label)).toBeGreaterThan(-1);
@@ -31,23 +33,23 @@ describe("WorkspaceChat", () => {
   });
 
   it("draws prose around a visual, never the raw code, and offers copy", () => {
-    const html = render({ initialMessages: [assistant('You have **7** threads.\n\n```openui-lang\nroot = Stack([Stat("Threads", 7, "count")])\n```\n\nNext, reply.', { count: 7 })] });
+    const html = render({ initialMessages: [assistant(`You have **7** threads.\n\n${stat(7)}\n\nNext, reply.`, { count: 7 })] });
     for (const part of ["<strong", "Threads", "Next, reply.", "Copy", "Reading your data: done"]) expect(html).toContain(part);
-    expect(html).not.toContain("root = Stack");
+    expect(html).not.toContain("/elements/");
     expect(html).not.toContain("Estimate");
   });
 
   it("flags numbers the tools did not return and explains a broken chart", () => {
-    const html = render({ initialMessages: [assistant('```openui-lang\nroot = Stack([Stat("Threads", 9, "count")])\n```', { count: 7 })] });
+    const html = render({ initialMessages: [assistant(stat(9), { count: 7 })] });
     expect(html).toContain("Estimate, not from your data");
-    const broken = render({ initialMessages: [assistant("Here.\n\n```openui-lang\nroot = Chart(1,2)\n```")] });
+    const broken = render({ initialMessages: [assistant(`Here.\n\n${stat(1, "Chart")}`)] });
     expect(broken).toContain("This chart couldn&#x27;t be drawn");
     expect(broken).toContain("Here.");
-    expect(broken).not.toContain("root = Chart");
+    expect(broken).not.toContain("/elements/");
   });
 
   it("shows user text as typed, without running it", () => {
-    const html = render({ initialMessages: [{ id: "u", role: "user", parts: [{ type: "text", text: '```openui-lang\nroot = Stack([Text("mine")])\n```' }] }] });
-    expect(html).toContain("root = Stack");
+    const html = render({ initialMessages: [{ id: "u", role: "user", parts: [{ type: "text", text: stat(3) }] }] });
+    expect(html).toContain("/elements/a");
   });
 });

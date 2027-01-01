@@ -12,17 +12,6 @@ import { GenUiContext, TraceBadge } from "./context";
 const marked = (...texts: unknown[]) => texts.flatMap((text) => claimsFromText(text, "marked"));
 const clip = (text: unknown, max = 400) => String(text ?? "").slice(0, max);
 
-/** Only parsed components are drawn inside a layout; loose strings and numbers are dropped. */
-export function elements(value: unknown, type?: string): unknown[] {
-  if (!Array.isArray(value)) return [];
-  return value
-    .filter((item) => {
-      const node = item as { type?: unknown; typeName?: unknown } | null;
-      return node?.type === "element" && (!type || node.typeName === type);
-    })
-    .slice(0, type ? 6 : 20);
-}
-
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="flex min-w-0 flex-col gap-3">

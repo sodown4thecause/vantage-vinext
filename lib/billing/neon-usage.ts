@@ -98,9 +98,8 @@ export const neonUsageStore: UsageStore = {
       credits: Math.max(0, Math.floor(limits.seo_credits_per_month)),
       questions: Math.max(0, Math.floor(limits.seo_questions_per_month)),
     };
-    const requested = sql`(values ${requestedValues(rows)}) as req(period, scored_leads, deep_searches, seo_credits, seo_questions)`;
     const result = await getDb().execute(sql`
-      with req as (${requested}),
+      with req(period, scored_leads, deep_searches, seo_credits, seo_questions) as (values ${requestedValues(rows)}),
       guard as (
         select bool_and(
           (req.scored_leads = 0 or coalesce(u.scored_leads, 0) + req.scored_leads <= ${caps.scored}::int)
